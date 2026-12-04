@@ -18,12 +18,13 @@ namespace KMHPatch.Features.Chat
         {
             KMHPatchSettings s = KMHPatchMod.Settings;
             if (m == null || s == null) return;
-            if (KmhSession.Same(m.FromUsername, KmhSession.Me)) return;
+            string me = ChatMentions.SelfIn(m.Channel);
+            if (KmhSession.Same(m.FromUsername, me)) return;
             if (s.ChatNotificationsMuted) return;
             if (Comms.CommsFocus.IsViewing(m.Channel)) return;
 
             // Being named cuts through a silenced channel; the global mute still wins, since it means "leave me alone".
-            bool atMe = ChatMentions.MentionsMe(m.Body, KmhSession.Me);
+            bool atMe = ChatMentions.MentionsMe(m.Body, me);
             CommsNotifyLevel level = LevelFor(m.Channel, s);
             if (atMe && level == CommsNotifyLevel.Silent) level = CommsNotifyLevel.Toast;
             if (level == CommsNotifyLevel.Silent) return;
@@ -32,13 +33,13 @@ namespace KMHPatch.Features.Chat
             if (ToastWanted(atMe, ChatOverlay.WillShow(m.Channel)))
             {
                 bool global    = ChatChannels.IsGlobal(m.Channel);
-                string who     = global ? GlobalWho(m) : LinkedAccountsCache.Format(m.FromUsername);
+                string who     = global ? GlobalWho(m) : ServerWho(m);
                 string preview = ChatOverlay.OneLine(m.Body, 80);
                 string mark    = atMe ? "@ " : "";
                 string line    = $"{mark}{Label(m.Channel)}{who}: {preview}";
-                // Global speaks as Colony Nexus; everything else came through this server and wears its name.
-                if (global) KmhNotifications.Neutral(line);
-                else KmhNotifications.FromServer(line);
+                // Global speaks as Colony Nexus; everything else came through this server and wears its name. The log gets
+                // only the channel, never the words.
+                KmhNotifications.Chat(line, global, $"{mark}{Label(m.Channel)}message shown");
             }
 
             // Fires on the network thread; audio is main-thread only.
@@ -57,6 +58,13 @@ namespace KMHPatch.Features.Chat
             string name = UI.KmhDisplayText.Inert(m.FromUsername ?? "");
             if (m.FromDiscord) return (m.UnverifiedSender ? "[D?] " : "[D] ") + name;
             return m.SenderVerified ? name : "[relayed] " + name;
+        }
+
+        // The marks its chat row wears: a Discord name says so, and one nobody proved never gets a staff badge.
+        internal static string ServerWho(ChatMessage m)
+        {
+            if (!m.FromDiscord) return LinkedAccountsCache.Format(m.FromUsername);
+            return m.UnverifiedSender ? "[D?] " + UI.KmhDisplayText.Inert(m.FromUsername ?? "") : "[D] " + LinkedAccountsCache.Format(m.FromUsername);
         }
 
         internal static CommsNotifyLevel LevelFor(string channel, KMHPatchSettings s)

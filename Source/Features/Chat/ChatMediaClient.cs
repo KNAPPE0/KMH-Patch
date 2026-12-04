@@ -157,6 +157,15 @@ namespace KMHPatch.Features.Chat
             Request(id);
         }
 
+        internal static void HoldForTest(string id, byte[] bytes, string mime)
+        {
+            Forget(id);
+            _byId[id] = new Entry { State = State.Ready, Bytes = bytes, Mime = mime, LastUsed = UnityEngine.Time.realtimeSinceStartup };
+            _heldBytes += bytes?.Length ?? 0;
+        }
+
+        internal static void ForgetForTest(string id) => Forget(id);
+
         private static void Forget(string id)
         {
             if (!_byId.TryGetValue(id, out Entry e)) return;
@@ -217,6 +226,9 @@ namespace KMHPatch.Features.Chat
             foreach (string id in late) Fail(id, "the server did not finish preparing this in time");
         }
 
+        // The timeout counts from the last thing that arrived, so a large transfer still coming in is not failed.
+        private static void Progress(Entry e) => e.StartedAt = UnityEngine.Time.realtimeSinceStartup;
+
         private static void OnMeta(KmhEnvelope env)
         {
             string id = env?.GetString("id") ?? "";
@@ -240,6 +252,7 @@ namespace KMHPatch.Features.Chat
             e.State = State.Waiting;
             e.Mime = building.Mime;
             e.Building = building;
+            Progress(e);
             KmhLog.Debug($"Chat media {id}: {building.Mime}, {building.Total} bytes in {building.Chunks} chunk(s), "
                        + $"{env.GetInt("w", 0)}x{env.GetInt("h", 0)}, {env.GetInt("frames", 0)} frame(s)");
         }
@@ -255,6 +268,7 @@ namespace KMHPatch.Features.Chat
             catch { Fail(id, "the media stream is corrupt"); return; }
 
             if (!e.Building.Add(env.GetInt("i", -1), env.GetInt("n", -1), part)) { Fail(id, e.Building.Error); return; }
+            Progress(e);
             if (!e.Building.Complete) return;
 
             byte[] all = e.Building.Take();

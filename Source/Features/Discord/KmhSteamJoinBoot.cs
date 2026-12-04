@@ -43,10 +43,5 @@ namespace KMHPatch.Features.Discord
                 KmhLog.Debug("Steam: Join Game is not available in this session.");
             }
         }
-
-        internal static void ResetForTest()
-        {
-            _done = false; _next = DateTime.MinValue; _deadline = DateTime.MinValue;
-        }
     }
 }

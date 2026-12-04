@@ -33,6 +33,8 @@ namespace KMHPatch.UI
             _onConfirm    = onConfirm;
 
             doCloseX                = true;
+            // Enter is a new line here: accepting would close the window and drop what was typed.
+            closeOnAccept           = false;
             absorbInputAroundWindow = true;
             forcePause              = false;
             draggable               = true;
@@ -76,7 +78,7 @@ namespace KMHPatch.UI
             const float btnW = 130f;
             float btnY = rect.height - btnH - 4f;
 
-            if (Widgets.ButtonText(new Rect(0f, btnY, btnW, btnH), "Cancel"))
+            if (Widgets.ButtonText(new Rect(0f, btnY, btnW, btnH), KmhText.Get("KMH_Common_Cancel", "Cancel")))
             {
                 Close();
             }

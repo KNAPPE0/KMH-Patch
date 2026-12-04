@@ -5,26 +5,23 @@ namespace KMHPatch.Features.Auctions
 {
     public static class AuctionCache
     {
-        public static AuctionSnapshot Snapshot       { get; private set; }
-        public static DateTime        LastUpdatedUtc { get; private set; } = DateTime.MinValue;
-        public static bool            HasSnapshot    => Snapshot != null;
+        private static readonly KmhSnapshotCache<AuctionSnapshot> _c = new KmhSnapshotCache<AuctionSnapshot>("Auction", s => s.Revision, Inert);
 
-        public static event Action Updated;
+        public static AuctionSnapshot Snapshot       => _c.Snapshot;
+        public static DateTime        LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool            HasSnapshot    => _c.HasSnapshot;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
-        internal static void Apply(AuctionSnapshot snapshot)
+        internal static void Apply(AuctionSnapshot snapshot) => _c.Apply(snapshot);
+        internal static void Clear() => _c.Clear();
+
+        // The note carries the seller's own item label, and boards draw it as rich text.
+        private static AuctionSnapshot Inert(AuctionSnapshot s)
         {
-            // Transports reorder; the disconnect clear is what lets a new server's lower revision still apply.
-            if (snapshot == null) return;
-            if (Snapshot != null && snapshot.Revision < Snapshot.Revision) return;
-            Snapshot       = snapshot;
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Auction");
-        }
-
-        internal static void Clear()
-        {
-            Snapshot       = null;
-            LastUpdatedUtc = DateTime.MinValue;
+            if (s.Auctions != null)
+                foreach (AuctionDto a in s.Auctions)
+                    if (a != null) a.StateNote = UI.KmhDisplayText.InertLine(a.StateNote, 96);
+            return s;
         }
     }
 }

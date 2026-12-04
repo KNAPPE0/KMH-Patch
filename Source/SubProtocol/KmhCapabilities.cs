@@ -21,6 +21,12 @@ namespace KMHPatch.SubProtocol
         public const string Federation      = "federation";
         // Absent on an older server, which reads only whole silver for a want, so a fractional price is not offered there.
         public const string WantDecimalPrices = "want_decimal_prices";
+        // Present on a server that verifies v2 join tickets, so the client asks Global for the one naming its Discord link.
+        public const string JoinTicketV2      = "join-ticket-v2";
+        // Present only while the server's Discord is on; a server with join-ticket-v2 but not this one does not use Discord.
+        public const string DiscordLinks      = "discord_links";
+        // Absent on an older server, which has no FourthSpeed switch, so RimWorld's own rule stays in force there.
+        public const string FourthSpeed       = "fourth_speed";
 
         // Capabilities every KMH server has, so they hold even when no manifest is sent.
         private static readonly string[] Baseline = { DecimalPrices };

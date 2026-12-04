@@ -49,6 +49,7 @@ namespace KMHPatch.Features.Mods
 
             Dictionary<string, List<InstalledMod>> byName = ByName(installed);
             Dictionary<string, List<InstalledMod>> byWorkshop = ByWorkshopId(installed);
+            bool byFolder = MatchesByFolder(profile.RwtVersion);
 
             HashSet<string> wanted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             List<string> order = new List<string>();
@@ -56,7 +57,7 @@ namespace KMHPatch.Features.Mods
             // The plan is the server's allowed set; anything else stays out of the written list, which disables it.
             foreach (Global.ModEntryDto e in profile.Entries)
             {
-                InstalledMod match = Resolve(e, byName, byWorkshop, out string ambiguity);
+                InstalledMod match = Resolve(e, byName, byWorkshop, byFolder, out string ambiguity);
                 if (ambiguity != null) { plan.Blocked = ambiguity; return plan; }
 
                 if (match == null)
@@ -245,13 +246,48 @@ namespace KMHPatch.Features.Mods
             return null;
         }
 
-        private static bool IsCopyOf(string packageId, string bare)
-            => string.Equals(packageId, bare, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(packageId, bare + SteamDuplicateSuffix, StringComparison.OrdinalIgnoreCase);
+        // Compared in place; concatenating allocated once per installed mod per published id.
+        internal static bool IsCopyOf(string packageId, string bare)
+        {
+            if (packageId == null || bare == null) return false;
+            if (packageId.Length == bare.Length) return string.Equals(packageId, bare, StringComparison.OrdinalIgnoreCase);
+            return packageId.Length == bare.Length + SteamDuplicateSuffix.Length
+                && packageId.EndsWith(SteamDuplicateSuffix, StringComparison.OrdinalIgnoreCase)
+                && string.Compare(packageId, 0, bare, 0, bare.Length, StringComparison.OrdinalIgnoreCase) == 0;
+        }
 
-        // Exact packageId (a name-only match is then another mod), else a unique Workshop id, else a unique name.
+        internal const string FolderRuleSince = "26.11.2.1";
+
+        // RWT matches a mod by its folder, a Workshop mod's being its id, so a hand copy is refused.
+        internal static bool MatchesByFolder(string serverRwt)
+            => !string.IsNullOrEmpty(Rwt.RwtVersionText.Normalize(serverRwt)) && Rwt.RwtVersionText.Compare(serverRwt, FolderRuleSince) >= 0;
+
         private static InstalledMod Resolve(Global.ModEntryDto e, Dictionary<string, List<InstalledMod>> byName,
-                                             Dictionary<string, List<InstalledMod>> byWorkshop, out string ambiguity)
+                                             Dictionary<string, List<InstalledMod>> byWorkshop, bool byFolder, out string ambiguity)
+        {
+            InstalledMod legacy = ResolveByIdentity(e, byName, byWorkshop, out ambiguity);
+            if (!byFolder || !e.Subscribable || (legacy != null && IsProtected(legacy.PackageId))) return legacy;
+            ambiguity = null;
+            return InFolder(e.Id, byWorkshop);
+        }
+
+        internal static InstalledMod InFolder(string workshopId, Dictionary<string, List<InstalledMod>> byWorkshop)
+        {
+            string key = (workshopId ?? "").Trim();
+            if (byWorkshop == null || !byWorkshop.TryGetValue(key, out List<InstalledMod> copies) || copies.Count == 0) return null;
+            return ByWorkshopId(key, byWorkshop) ?? copies[0];
+        }
+
+        internal static bool IsProtected(string packageId)
+        {
+            string bare = Bare(packageId);
+            return string.Equals(bare, CoreId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(bare, RwtId, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(bare, KmhId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static InstalledMod ResolveByIdentity(Global.ModEntryDto e, Dictionary<string, List<InstalledMod>> byName,
+                                                      Dictionary<string, List<InstalledMod>> byWorkshop, out string ambiguity)
         {
             ambiguity = null;
             InstalledMod exact = ByPackageId(e.PackageId, byName);

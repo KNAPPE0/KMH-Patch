@@ -44,7 +44,5 @@ namespace KMHPatch.Features.Discord
             return UI.KmhText.Get("KMH_RP_ArtStatus", "logo found; activity pictures: {0} found, {1} missing, {2} not shown yet",
                                   found, missing, keys.Count - found - missing);
         }
-
-        internal static void ResetForTest() { lock (Gate) _found.Clear(); }
     }
 }

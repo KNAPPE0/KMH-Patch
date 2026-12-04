@@ -49,38 +49,51 @@ namespace KMHPatch.UI
         public static bool TryRemoveSilver(Caravan caravan, int amount) => TryRemove(caravan, Silver, amount);
 
 
-        // Returns false if the give threw, so a grant caller can flag charged-but-undelivered goods.
-        public static bool Give(Caravan caravan, ThingDef def, int qty)
+        private static PayloadDelivery GiveResult(Caravan caravan, ThingDef def, int qty)
         {
-            if (caravan == null || def == null || qty <= 0) return false;
+            if (caravan == null || def == null || qty <= 0) return PayloadDelivery.Failed;
+            if (TooManyStacks(def.stackLimit, qty))
+            {
+                Diagnostics.KmhLog.Warn($"ColonyGoods.Give: refused {qty} {def.defName} - more than {MaxStacksPerDelivery} stacks in one delivery.");
+                return PayloadDelivery.Failed;
+            }
+            var stacks = new List<Thing>();
             try
             {
-                int remaining  = qty;
-                int stackLimit = Math.Max(1, def.stackLimit);
-                while (remaining > 0)
+                for (int remaining = qty, limit = Math.Max(1, def.stackLimit); remaining > 0; remaining -= limit)
                 {
-                    int take  = Math.Min(stackLimit, remaining);
-                    Thing t   = ThingMaker.MakeThing(def, def.MadeFromStuff ? GenStuff.DefaultStuffFor(def) : null);
-                    t.stackCount = take;
-                    CaravanInventoryUtility.GiveThing(caravan, t);
-                    remaining -= take;
+                    Thing t = ThingMaker.MakeThing(def, def.MadeFromStuff ? GenStuff.DefaultStuffFor(def) : null);
+                    t.stackCount = Math.Min(limit, remaining);
+                    stacks.Add(t);
                 }
-                return true;
             }
-            catch (Exception ex) { Diagnostics.KmhLog.Warn($"ColonyGoods.Give failed for {def.defName} x{qty}: {ex.Message}"); return false; }
+            catch (Exception ex) { Diagnostics.KmhLog.Warn($"ColonyGoods.Give failed for {def.defName} x{qty}: {ex.Message}"); return PayloadDelivery.Failed; }
+            return GiveStacks(caravan, stacks, def.defName);
         }
 
-        public static bool GiveSilver(Caravan caravan, int amount) => Give(caravan, Silver, amount);
-
-        public static bool Deliver(ThingDef def, int qty)
+        // Stack by stack, so a throw part-way reports what already landed instead of passing for nothing placed.
+        private static PayloadDelivery GiveStacks(Caravan caravan, List<Thing> stacks, string what)
         {
-            if (def == null || qty <= 0) return false;
-            Caravan caravan = CaravanReader.GetSelectedCaravan();
-            if (caravan != null) return Give(caravan, def, qty);
-            return DropToHomeMap(def, qty);
+            int given = 0;
+            try
+            {
+                foreach (Thing t in stacks) { CaravanInventoryUtility.GiveThing(caravan, t); given++; }
+                return PayloadDelivery.Delivered;
+            }
+            catch (Exception ex)
+            {
+                Diagnostics.KmhLog.Warn($"ColonyGoods: giving {what} to the caravan failed after {given} of {stacks.Count} stack(s): {ex.Message}");
+                return given > 0 ? PayloadDelivery.Partial : PayloadDelivery.Failed;
+            }
         }
 
-        public static bool DeliverSilver(int amount) => Deliver(Silver, amount);
+        internal static PayloadDelivery LandSilver(int amount)
+        {
+            if (amount <= 0) return PayloadDelivery.Failed;
+            Caravan caravan = CaravanReader.GetSelectedCaravan();
+            if (caravan != null) return GiveResult(caravan, Silver, amount);
+            return DropToHomeMap(Silver, amount) ? PayloadDelivery.Delivered : PayloadDelivery.Failed;
+        }
 
         // Mid-load the World is null and AnyPlayerHomeMap NREs via FactionManager, which is when a replay arrives.
         internal static Map DeliveryMap()
@@ -206,12 +219,16 @@ namespace KMHPatch.UI
 
             if (!ok)
             {
-                foreach ((Thing piece, bool split) in taken) if (split) DeliverThing(piece);
+                // A split piece goes back by drop pod; one that cannot land is said, never reported as kept.
+                int unreturned = 0;
+                foreach ((Thing piece, bool split) in taken) if (split && !DeliverThing(piece)) unreturned++;
                 // Payload count is the diagnosis: a fungible def should fold to one, so a large number means it did not.
-                Diagnostics.KmhLog.Warn($"KMH capture ABORTED for {defName} x{qty} - {failReason}; {caps.Count} payload(s) from {taken.Count} stack(s); items kept (nothing removed).");
+                Diagnostics.KmhLog.Warn($"KMH capture ABORTED for {defName} x{qty} - {failReason}; {caps.Count} payload(s) from {taken.Count} stack(s); "
+                                      + (unreturned == 0 ? "items kept (nothing removed)." : $"{unreturned} split piece(s) could NOT be returned."));
                 refusal = totalBytes > MaxPayloadBytesPerTransaction
                     ? $"Too much condition data in one deposit ({caps.Count} separate stacks). Deposit a smaller amount."
                     : "Could not take those items - nothing was removed.";
+                if (unreturned > 0) refusal += $" {unreturned} split stack(s) could not be dropped back - tell the server owner.";
                 captured = new List<Items.KmhThingPayload>();
                 return false;
             }
@@ -221,17 +238,23 @@ namespace KMHPatch.UI
             return true;
         }
 
-        public static bool DeliverPayloads(IEnumerable<Items.KmhThingPayload> payloads)
-            => DeliverPayloads(payloads, out _, out _) == PayloadDelivery.Delivered;
-
         internal enum PayloadDelivery { Delivered, Blocked, Partial, Failed }
+
+        internal static PayloadDelivery DeliverPayloads(IEnumerable<Items.KmhThingPayload> payloads, out string blocked, out string failed)
+            => DeliverPayloads(payloads, Items.KmhThingCapture.Restore, LandKey, out blocked, out failed);
 
         // Every stack is rebuilt before any is placed, so one that cannot load never leaves others for a replay to place again.
         // Blocked names what is missing; Partial means some landed before a failure.
-        internal static PayloadDelivery DeliverPayloads(IEnumerable<Items.KmhThingPayload> payloads, out string blocked, out string failed)
+        internal static PayloadDelivery DeliverPayloads(IEnumerable<Items.KmhThingPayload> payloads, Func<Items.KmhThingPayload, Thing> restore,
+                                                        Func<string, int, PayloadDelivery> landKey, out string blocked, out string failed)
         {
             blocked = null; failed = null;
             if (payloads == null) return PayloadDelivery.Delivered;
+            if (PayloadsTooLarge(payloads))
+            {
+                blocked = KmhText.Get("KMH_Item_TooManyStacks", "It is more than one delivery can carry ({0} stacks).", MaxStacksPerDelivery);
+                return PayloadDelivery.Blocked;
+            }
             var built = new List<Thing>();
             var keyed = new List<(string key, int qty)>();
             foreach (Items.KmhThingPayload p in payloads)
@@ -242,7 +265,7 @@ namespace KMHPatch.UI
                 while (remaining > 0 && guard++ < 100000)
                 {
                     Thing t = null;
-                    try { t = Items.KmhThingCapture.Restore(p); }
+                    try { t = restore(p); }
                     catch (Exception ex) { Diagnostics.KmhLog.Warn($"KMH restore threw for {p.DefName}: {ex.Message}"); }
                     if (t == null)
                     {
@@ -262,7 +285,13 @@ namespace KMHPatch.UI
 
             int placed = 0, lost = 0;
             foreach (Thing t in built) { if (DeliverThing(t)) placed++; else { lost++; failed = failed ?? t.LabelCap; } }
-            foreach ((string key, int qty) in keyed) { if (DeliverKey(key, qty)) placed++; else { lost++; failed = failed ?? ItemKeys.LabelForKey(key); } }
+            // A leg that landed part-way counts as placed too, so the grant is acknowledged and never re-sent whole.
+            foreach ((string key, int qty) in keyed)
+            {
+                PayloadDelivery leg = landKey(key, qty);
+                if (leg == PayloadDelivery.Delivered || leg == PayloadDelivery.Partial) placed++;
+                if (leg != PayloadDelivery.Delivered) { lost++; failed = failed ?? ItemKeys.LabelForKey(key); }
+            }
             if (lost == 0) return PayloadDelivery.Delivered;
             return placed > 0 ? PayloadDelivery.Partial : PayloadDelivery.Failed;
         }
@@ -299,41 +328,39 @@ namespace KMHPatch.UI
             catch (Exception ex) { Diagnostics.KmhLog.Warn($"ColonyGoods.DeliverThing failed for {t.def?.defName}: {ex.Message}"); return false; }
         }
 
-        // An unknown def - a removed mod - fails rather than spawning something else.
-        public static bool DeliverKey(string key, int qty)
+        // An unknown def - a removed mod - fails rather than spawning something else. Every refusal comes before anything is placed.
+        internal static PayloadDelivery LandKey(string key, int qty)
         {
-            if (string.IsNullOrEmpty(key) || qty <= 0) return false;
+            if (string.IsNullOrEmpty(key) || qty <= 0) return PayloadDelivery.Failed;
             ItemKeys.Split(key, out string defName, out string stuffName, out int q);
             ThingDef def = Def(defName);
-            if (def == null) { Diagnostics.KmhLog.Warn($"ColonyGoods.DeliverKey: unknown def '{defName}'"); return false; }
-            if (!Items.KmhItemSafety.IsDeliverable(def)) { Diagnostics.KmhLog.Warn($"ColonyGoods.DeliverKey: refused '{defName}' - not an item"); return false; }
+            if (def == null) { Diagnostics.KmhLog.Warn($"ColonyGoods.DeliverKey: unknown def '{defName}'"); return PayloadDelivery.Failed; }
+            if (!Items.KmhItemSafety.IsDeliverable(def)) { Diagnostics.KmhLog.Warn($"ColonyGoods.DeliverKey: refused '{defName}' - not an item"); return PayloadDelivery.Failed; }
             // def+stuff+quality yields a crate with nothing inside; refusing keeps the payload owed and retryable.
             if (Items.KmhItemSafety.IsMinifiedDef(def))
             {
                 Diagnostics.KmhLog.Warn($"ColonyGoods.DeliverKey: refused to build minified '{defName}' from a key - it has no inner building.");
-                return false;
+                return PayloadDelivery.Failed;
             }
             if (TooManyStacks(def.stackLimit, qty))
             {
                 Diagnostics.KmhLog.Warn($"ColonyGoods.DeliverKey: refused {qty} {defName} - more than {MaxStacksPerDelivery} stacks in one delivery.");
-                return false;
+                return PayloadDelivery.Failed;
             }
             ThingDef stuff = string.IsNullOrEmpty(stuffName) ? null : Def(stuffName);
             // Never another material: a steel copy of a bioferrite sword is a different item.
             if (!string.IsNullOrEmpty(stuffName) && stuff == null)
             {
                 Diagnostics.KmhLog.Warn($"ColonyGoods.DeliverKey: unknown material '{stuffName}' for '{defName}'");
-                return false;
+                return PayloadDelivery.Failed;
             }
 
             Caravan caravan = CaravanReader.GetSelectedCaravan();
-            if (caravan != null)
-            {
-                foreach (Thing t in MakeStacks(def, stuff, q, qty))
-                    CaravanInventoryUtility.GiveThing(caravan, t);
-                return true;
-            }
-            return DropToHomeMap(def, stuff, q, qty);
+            if (caravan == null) return DropToHomeMap(def, stuff, q, qty) ? PayloadDelivery.Delivered : PayloadDelivery.Failed;
+            List<Thing> stacks;
+            try { stacks = MakeStacks(def, stuff, q, qty); }
+            catch (Exception ex) { Diagnostics.KmhLog.Warn($"ColonyGoods.DeliverKey: could not build {qty} {defName}: {ex.Message}"); return PayloadDelivery.Failed; }
+            return GiveStacks(caravan, stacks, defName);
         }
 
         // Only stored, unforbidden items count: anything else is not the player's to deposit.
@@ -454,6 +481,29 @@ namespace KMHPatch.UI
 
         internal static bool TooManyStacks(int stackLimit, int qty)
             => ((long)qty + Math.Max(1, stackLimit) - 1) / Math.Max(1, stackLimit) > MaxStacksPerDelivery;
+
+        // The same cap over a whole payload grant; a def this game lacks counts one per stack.
+        internal static bool PayloadsTooLarge(IEnumerable<Items.KmhThingPayload> payloads)
+        {
+            long stacks = 0;
+            if (payloads == null) return false;
+            foreach (Items.KmhThingPayload p in payloads)
+            {
+                if (p == null) continue;
+                long lim = Math.Max(1, Def(p.DefName)?.stackLimit ?? 1);
+                stacks += (Math.Max(1L, p.StackCount) + lim - 1) / lim;
+                if (stacks > MaxStacksPerDelivery) return true;
+            }
+            return false;
+        }
+
+        // A null key means silver; 0 for a def this game lacks.
+        internal static int MostPerDelivery(string key)
+        {
+            ThingDef def = Silver;
+            if (key != null) { ItemKeys.Split(key, out string defName, out _, out _); def = Def(defName); }
+            return def == null ? 0 : (int)Math.Min(int.MaxValue, (long)MaxStacksPerDelivery * Math.Max(1, def.stackLimit));
+        }
 
         private static List<Thing> MakeStacks(ThingDef def, ThingDef stuff, int qualityIndex, int qty)
         {

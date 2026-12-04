@@ -17,7 +17,7 @@ namespace KMHPatch.Features.Discord
 
         private static string _lastConnect = "";
         internal static string LastConnectForTest => _lastConnect;
-        internal static bool SuppressForTest;
+        internal static Func<string, bool> SetForTest;
 
         // Same rules as the Discord join: a password or an unlisted server is not ours to hand to a friend.
         internal static string ConnectFor(ServerCardDto card)
@@ -28,14 +28,10 @@ namespace KMHPatch.Features.Discord
         }
 
         internal static bool TryReadServerId(string connect, out string serverId)
-        {
-            serverId = "";
-            if (string.IsNullOrEmpty(connect) || !connect.StartsWith(Prefix, StringComparison.Ordinal)) return false;
-            string id = connect.Substring(Prefix.Length).Trim();
-            if (!KmhPresenceJoin.IsIssuedServerId(id)) return false;
-            serverId = id;
-            return true;
-        }
+            => KmhPresenceJoin.TryReadServerId(connect, Prefix, out serverId);
+
+        // Presence off hides which server you are on, so Steam's Join Game (which names it) is withdrawn too.
+        internal static bool MayOffer(KMHPatchSettings s, bool onKmhServer) => s.DiscordPresenceEnabled && s.AllowDiscordJoin && onKmhServer;
 
         // Throttled: Tick runs every frame and finding the card walks the whole directory under a lock.
         private static readonly TimeSpan Recheck = TimeSpan.FromSeconds(1);
@@ -48,16 +44,15 @@ namespace KMHPatch.Features.Discord
                 if (DateTime.UtcNow < _nextCheck) return;
                 _nextCheck = DateTime.UtcNow + Recheck;
 
-                string wanted = KMHPatchMod.SettingsOrDefault.AllowDiscordJoin && SubProtocol.KmhDispatcher.IsKmhServer
+                string wanted = MayOffer(KMHPatchMod.SettingsOrDefault, SubProtocol.KmhDispatcher.IsKmhServer)
                     ? ConnectFor(KmhRichPresence.CardForCurrentServer())
                     : "";
 
                 if (wanted == _lastConnect) return;
+                // Recorded only once Steam took it: a withdrawal Steam missed would keep advertising a server left behind.
+                if (!(SetForTest ?? (v => Set(ConnectKey, v)))(wanted)) return;
                 _lastConnect = wanted;
-                if (SuppressForTest) return;
-
-                if (wanted.Length == 0) { Set(ConnectKey, ""); KmhLog.Debug("Steam: Join Game withdrawn."); }
-                else if (Set(ConnectKey, wanted)) KmhLog.Debug("Steam: Join Game offered to friends.");
+                KmhLog.Debug(wanted.Length == 0 ? "Steam: Join Game withdrawn." : "Steam: Join Game offered to friends.");
             }
             catch (Exception ex) { KmhLog.Debug($"Steam presence: tick failed ({ex.GetType().Name})."); }
         }
@@ -81,18 +76,6 @@ namespace KMHPatch.Features.Discord
             catch (Exception ex) { KmhLog.Debug($"Steam presence: could not set '{key}' ({ex.GetType().Name})."); return false; }
         }
 
-        public static void Clear()
-        {
-            _lastConnect = "";
-            if (SuppressForTest) return;
-            try
-            {
-                Type friends = Features.Account.KmhSteamInterop.Find("Steamworks.SteamFriends");
-                friends?.GetMethod("ClearRichPresence", BindingFlags.Public | BindingFlags.Static)?.Invoke(null, null);
-            }
-            catch (Exception) { }
-        }
-
-        internal static void ResetForTest() { _lastConnect = ""; _nextCheck = DateTime.MinValue; }
+        internal static void ResetForTest(string last = "") { _lastConnect = last; _nextCheck = DateTime.MinValue; }
     }
 }

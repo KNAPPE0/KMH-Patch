@@ -66,8 +66,12 @@ cp -r KMH-Patch/Templates/ClientExtension/ ./my-mod
 cd my-mod
 ```
 
-The example is a fully working RimWorld mod that toasts the player
-when their marketplace listing count goes up.
+The example ("My KMH Accent") is a fully working RimWorld mod that
+toasts the player when their marketplace listing count goes up, and
+starts counting again on each server. It holds `About/About.xml` (the
+Colony Nexus dependency declared, RimWorld 1.6 and 1.7 listed),
+`MyAccent.csproj` (references the SDK only; adjust its HintPath to your
+`KMH.Sdk.Client.dll`) and `Source/MyAccentExtension.cs`.
 
 For a richer, code-focused reference — reacting to the *actionable*
 events (payouts, offline notifications, world events) and reading caches, all
@@ -97,13 +101,18 @@ as a separate Steam Workshop item.
 In-game: enable KMH: Colony Nexus *first*, then your extension. Restart
 RimWorld.
 
-You'll see in the KMH log:
+You'll see in Player.log (or the Colony Nexus log file):
 
 ```
-[KMH] [ext:My KMH Accent] Registered. Will cheer on new listings.
-[KMH] Extensions: scanned 1 candidate assembly/ies, loaded 1.
-[KMH] Bootstrap complete - N method(s) patched, 1 extension(s) loaded
+[Colony Nexus] [ext:My KMH Accent] Registered. Will cheer on new listings.
+[Colony Nexus] Extensions: scanned 1 candidate assembly/ies, loaded 1.
+[Colony Nexus] Bootstrap complete - patches queued, 1 extension(s), N ms
 ```
+
+Post a marketplace listing in game and the toast fires.
+
+The example is a separate RimWorld mod, not a fork of Colony Nexus,
+so you choose its licence (see "License" below).
 
 
 ## SDK reference
@@ -114,7 +123,11 @@ Implement this. The loader requires:
 - A parameterless public constructor
 - `Name` (display string)
 - `Version` (semver string)
-- `Register(IKmhClientHost)` - called once at mod init
+- `Register(IKmhClientHost)` - called once at mod init. Wire handlers
+  registered here go live when `Register` returns. If the constructor,
+  `Name`, `Version` or `Register` throws, only that extension is
+  disabled, it claims no wire kinds, and the log has a warning naming
+  it (event subscriptions and patches it made before the throw stay).
 - `Shutdown()` - called on RimWorld quit (best-effort)
 
 ### `IKmhClientHost`
@@ -165,7 +178,12 @@ listing never goes up at a price you did not ask for.
 
 Reading a listing back, `UnitPrice` is the exact silver price as a
 decimal. `UnitPriceSilver` stays whole-silver and rounds, so a listing
-under half a silver reads as `0`.
+under half a silver reads as `0`. `Visibility` is the listing's own
+(`public` or `guild_only`).
+
+The highest price the wire carries is 2,147,483 silver per unit. A
+higher price returns `false` from either `TryPost` overload; before
+SDK 1.4.0 the whole-number overload clamped it instead.
 
 ### Events (`IKmhClientEvents`)
 
@@ -221,8 +239,9 @@ host.Events.WorldEventFired += e =>
 `GrantReceived` fires for immediate *and* held-then-delivered payouts, so a running total never misses one. `WorldEventFired` is seeded silently on connect — you won't get "fired" for events already running when you joined.
 
 Handlers fire on RimWorld's main thread (snapshot callbacks arrive
-via the patch's main-thread queue). Long-running work should queue
-to your own background worker.
+via the patch's main-thread queue); an event raised on another thread
+reaches you a frame later, still on the main thread. Long-running work
+should queue to your own background worker.
 
 **Subscriber-throw protection** is identical to the server side -
 one bad handler can't break other extensions or KMH itself.
@@ -269,7 +288,36 @@ PresenceProviders.Unregister("myname.outposts");
 
 Claims appear only while the player has gameplay activity turned on. Markup is stripped and each line is
 capped at 64 bytes; a provider that throws three times in a row is dropped (`PresenceProviders.ProviderDisabled`
-names it). Never put player names, private messages or anything else the player has not chosen to share in a claim.
+names it), but one you register again under the same id meanwhile is kept. Never put player names, private
+messages or anything else the player has not chosen to share in a claim.
+
+
+## Changes in client SDK 1.4.0 (Colony Nexus v1.4.0)
+
+`KMH.Sdk.Client` is 1.4.0. Nothing was removed from it, so extensions built
+against 1.3.1.x keep working.
+- `RegisterHandler` calls made in `Register` take effect when it returns; a
+  throwing extension is disabled alone and claims no kinds (see
+  `IKmhClientExtension`).
+- Every event reaches its handler on the main thread.
+- `IMarketplaceCache.Listings` reports each listing's real `Visibility`; it
+  read `public` for every listing before.
+- The whole-number `TryPost` returns `false` above 2,147,483 silver instead of
+  clamping the price.
+- `TryPostDeliverItem` and `TryPostBounty` send the full quest draft the Post
+  Quest window sends, so two different quests with the same title and bounty
+  are no longer taken for one repeated post.
+- A presence provider registered again while its old instance was failing stays
+  registered.
+- `ILinkedAccountsCache` is unchanged and still lists only the links made with
+  a server's `/kmh link` code. A Discord link a player accepted on that server
+  through Colony Nexus Global (new in v1.4.0) is not in it, so `IsLinked` can
+  be false for a player whose Discord the server does use.
+- Outside the SDK: `MarketplaceHandler.VisibilityPublic` and
+  `QuestHandler.QuestVisibilityPublic` in Colony Nexus's own code are gone; code
+  that referenced them passes `"public"`.
+- The `ClientExtension` template lists RimWorld 1.7, names the real Colony
+  Nexus Workshop item and resets its counts when you leave a server.
 
 
 ## License - same as server side
@@ -289,7 +337,7 @@ The two SDKs are designed to be used together. A typical
 
 1. **Server-side mod**: a .dll dropped in `kmh-extensions/` that
    adds custom wire kinds and persists state in
-   `kmh-data/extensions/<name>/`.
+   `KMH-Data/extensions/<name>/`.
 2. **Client-side mod**: a RimWorld mod that subscribes to the
    server's custom wire kinds and shows UI.
 

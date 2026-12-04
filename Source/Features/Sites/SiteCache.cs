@@ -5,29 +5,19 @@ namespace KMHPatch.Features.Sites
 {
     public static class SiteCache
     {
-        public static SiteSnapshot Snapshot       { get; private set; }
-        public static DateTime     LastUpdatedUtc { get; private set; } = DateTime.MinValue;
+        private static readonly KmhSnapshotCache<SiteSnapshot> _c = new KmhSnapshotCache<SiteSnapshot>("Site", s => s.Revision);
 
-        public static bool HasSnapshot => Snapshot != null;
+        public static SiteSnapshot Snapshot       => _c.Snapshot;
+        public static DateTime     LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool         HasSnapshot    => _c.HasSnapshot;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
-        public static event Action Updated;
-
+        // Handlers run off the main thread and WorldObjects are main-thread only; a paused map never ticks.
         internal static void Apply(SiteSnapshot snapshot)
         {
-            // Two transports can deliver out of order; Clear() on disconnect lets a new server's lower revision apply.
-            if (snapshot == null) return;
-            if (Snapshot != null && snapshot.Revision < Snapshot.Revision) return;
-            Snapshot       = snapshot;
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Site");
-            // Handlers run off the main thread and WorldObjects are main-thread only; a paused map never ticks.
-            Diagnostics.KmhMainThread.Post(() => WorldComponent_KMHSiteMarkers.TryReconcile(0f));
+            if (_c.Apply(snapshot)) Diagnostics.KmhMainThread.Post(() => WorldComponent_KMHSiteMarkers.TryReconcile(0f));
         }
 
-        internal static void Clear()
-        {
-            Snapshot       = null;
-            LastUpdatedUtc = DateTime.MinValue;
-        }
+        internal static void Clear() => _c.Clear();
     }
 }

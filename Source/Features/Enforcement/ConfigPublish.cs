@@ -86,6 +86,7 @@ namespace KMHPatch.Features.Enforcement
 
         private static async Task RunAsync(long expectedRevision, CancellationToken ct)
         {
+            _worker.Value = ct;
             Stopwatch all = Stopwatch.StartNew();
             try
             {
@@ -167,7 +168,7 @@ namespace KMHPatch.Features.Enforcement
 
                 if ((bool?)result["ok"] != true)
                 {
-                    Fail((string)result["message"] ?? $"The server refused the publish ({(string)result["error"]}).");
+                    Fail(UI.KmhDisplayText.Inert((string)result["message"] ?? $"The server refused the publish ({(string)result["error"]}).", 400));
                     return;
                 }
 
@@ -184,9 +185,10 @@ namespace KMHPatch.Features.Enforcement
                             $"{BytesReused / 1024}KB reused, {FramesSent} frame(s), " +
                             $"manifest {ManifestMs}ms, transfer {TransferMs}ms, total {TotalMs}ms.");
             }
-            catch (OperationCanceledException) { Set(PublishPhase.Cancelled, "Publish cancelled."); }
+            catch (OperationCanceledException) { if (Phase != PublishPhase.Failed) Set(PublishPhase.Cancelled, "Publish cancelled."); }
             catch (Exception ex) { Fail($"Publish failed: {ex.Message}"); }
-            finally { lock (_gate) { _cts?.Dispose(); _cts = null; } }
+            // Only its own: a worker ending after a newer Start must not dispose that publish's token.
+            finally { lock (_gate) { if (_cts != null && _cts.Token == ct) { _cts.Dispose(); _cts = null; } } }
         }
 
         // Deflated whole: the manifest caps a file at 8MB, so the buffer is bounded without a streaming inflater.
@@ -233,12 +235,14 @@ namespace KMHPatch.Features.Enforcement
         private static async Task HandleEarlyResultAsync()
         {
             JObject r = await _result.Task.ConfigureAwait(false);
-            Fail((string)r["message"] ?? "The server refused the publish.");
+            Fail(UI.KmhDisplayText.Inert((string)r["message"] ?? "The server refused the publish.", 400));
         }
 
         private static async Task<JObject> WithTimeout(Task<JObject> task, TimeSpan timeout, CancellationToken ct, string onTimeout)
         {
             Task done = await Task.WhenAny(task, Task.Delay(timeout, ct)).ConfigureAwait(false);
+            // A cancel or a disconnect ends the wait too, and must not be reported as the server going quiet.
+            ct.ThrowIfCancellationRequested();
             if (done != task) { Fail(onTimeout); return null; }
             return await task.ConfigureAwait(false);
         }
@@ -269,7 +273,9 @@ namespace KMHPatch.Features.Enforcement
         {
             _configRoot = configRoot;
             Reset();
-            return RunAsync(0, ct);
+            CancellationTokenSource mine = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            lock (_gate) _cts = mine;
+            return RunAsync(0, mine.Token);
         }
 
         private static int[] ReadIndices(JToken token)
@@ -281,23 +287,40 @@ namespace KMHPatch.Features.Enforcement
         }
 
         public static void OnAccepted(JObject body) => _accepted?.TrySetResult(body);
-        public static void OnResult(JObject body)   => _result?.TrySetResult(body);
+        public static void OnResult(JObject body) { if (ForThisUpload(body)) _result?.TrySetResult(body); }
 
         public static void OnAck(JObject body)
         {
+            if (!ForThisUpload(body)) return;
             try { _credit?.Release(); } catch (SemaphoreFullException) { }
         }
 
-        // A disconnect mid-publish must not leave the window claiming it is still uploading.
+        // A late answer to a cancelled upload must not settle or pace the next one.
+        internal static bool ForThisUpload(JObject body)
+        {
+            string id = (string)body?["upload_id"];
+            return string.IsNullOrEmpty(_uploadId) || string.IsNullOrEmpty(id) || id == _uploadId;
+        }
+
+        // Ends the worker too: it would wait forever on acks that cannot come, and every later Start would be refused.
         public static void OnDisconnected()
         {
-            if (Active) Fail("Disconnected before the profile was committed.");
+            CancellationTokenSource cts;
+            lock (_gate) cts = _cts;
+            if (cts == null || !Active) return;
+            Fail("Disconnected before the profile was committed.");
+            try { cts.Cancel(); } catch { }
         }
 
         private static void Fail(string why) => Set(PublishPhase.Failed, why);
 
+        // A worker speaks only for its own publish: one still hashing after a cancel and a new Start must not end that one.
+        private static readonly AsyncLocal<CancellationToken?> _worker = new AsyncLocal<CancellationToken?>();
+
         private static void Set(PublishPhase phase, string message)
         {
+            CancellationToken? mine = _worker.Value;
+            if (mine.HasValue) lock (_gate) if (_cts == null || _cts.Token != mine.Value) return;
             Phase = phase;
             Message = message ?? "";
         }

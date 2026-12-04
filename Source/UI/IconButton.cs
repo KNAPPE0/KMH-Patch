@@ -26,11 +26,6 @@ namespace KMHPatch.UI
             return new Rect(rect.x + IconPadding, rect.y + (rect.height - size) / 2f, size, size);
         }
 
-        public static bool DrawListingButton(Listing_Standard listing, Texture2D icon, string label, string tooltip = null)
-        {
-            Rect rect = listing.GetRect(ListingLineHeight);
-            return Draw(rect, icon, label, tooltip);
-        }
 
         // Shown but not pressable, with the reason on hover, so a blocked action reads as "not here" rather than broken.
         public static void DrawDisabled(Rect rect, Texture2D icon, string label, string reason)

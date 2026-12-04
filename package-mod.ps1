@@ -1,9 +1,11 @@
 ﻿# KMH: Colony Nexus - build the official GitHub release assets.
-# Usage: .\package-mod.ps1 [-Stage <folder>] [-Directory official|preview]   (preview = staging directory, ...-playtest.zip)
+# Usage: .\package-mod.ps1 [-Stage <folder>] [-Directory official|preview] [-Replace]   (preview = staging directory, ...-playtest.zip)
+# A version's zip is built once: a published version is never rebuilt (fix = new version). -Replace only before it is uploaded.
 param(
     # The folder players unzip; the loader carries settings over from the old KMHPatch folder.
     [string]$Stage = (Join-Path $PSScriptRoot "Releases\ColonyNexus"),
-    [ValidateSet("official", "preview")][string]$Directory = "official"
+    [ValidateSet("official", "preview")][string]$Directory = "official",
+    [switch]$Replace
 )
 $dirArg = "-p:KmhDirectory=$Directory"
 $zipSuffix = if ($Directory -eq "preview") { "-playtest" } else { "" }
@@ -54,12 +56,19 @@ function Assert-OnlyExpectedBinaries {
     Write-Host "[mod] Binary check OK - only expected KMH assemblies staged."
 }
 
+# Only this script's own output: a folder under Releases, or a previous stage of this mod. -Stage . would otherwise empty the repo.
 function Remove-IfExists {
     param([string]$Path)
 
-    if (Test-Path $Path) {
-        Remove-Item $Path -Recurse -Force
+    $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path).TrimEnd('\')
+    if (-not (Test-Path -LiteralPath $full)) { return }
+    $releases = (Join-Path $PSScriptRoot "Releases").TrimEnd('\') + '\'
+    $about = Join-Path $full "About\About.xml"
+    $isStage = (Test-Path -LiteralPath $about) -and (Select-String -LiteralPath $about -Pattern "<packageId>knappe\.kmh\.patch</packageId>" -Quiet)
+    if (-not ($full + '\').StartsWith($releases, [StringComparison]::OrdinalIgnoreCase) -and -not $isStage) {
+        throw "Refusing to delete '$full': it is neither under $releases nor a previous Colony Nexus stage."
     }
+    Remove-Item -LiteralPath $full -Recurse -Force
 }
 
 # A stale flavour payload left in the output dir would otherwise ship silently inside the release.
@@ -91,6 +100,12 @@ function Assert-AssemblyVersions {
     $wantTag = $tag.Groups[1].Value
     $wantInfo = "$Expected+$wantTag"
 
+    # The update letter and What's New read DisplayVersion, never the assembly version.
+    $display = [regex]::Match([System.IO.File]::ReadAllText($protoPath), 'const\s+string\s+DisplayVersion\s*=\s*"([^"]*)"')
+    if (-not $display.Success -or $display.Groups[1].Value -ne $Expected) {
+        throw "KmhProtocol.DisplayVersion is '$($display.Groups[1].Value)' but About.xml's modVersion is '$Expected' - bump both together."
+    }
+
     foreach ($p in $Paths) {
         $got = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($p).ProductVersion
         if ($got -ne $wantInfo) {
@@ -104,6 +119,9 @@ function Assert-AssemblyVersions {
 $project = Join-Path $PSScriptRoot "Source\KMHPatch.csproj"
 $releases = Join-Path $PSScriptRoot "Releases"
 $version = Get-ModVersion
+if (-not $Replace -and (Test-Path (Join-Path $releases "KMH-ColonyNexus-v$version$zipSuffix.zip"))) {
+    throw "KMH-ColonyNexus-v$version$zipSuffix.zip already exists. A version that may be published is not rebuilt in place: raise the version, or pass -Replace if nothing was uploaded."
+}
 
 if (-not (Test-Path $project)) {
     throw "Project not found: $project"
@@ -169,7 +187,7 @@ Remove-IfExists $Stage
 Remove-IfExists (Join-Path $PSScriptRoot "Releases\KMHPatch")
 New-Item -ItemType Directory -Path $Stage -Force | Out-Null
 
-foreach ($item in @("About", "1.6", "1.7", "Textures", "Languages", "LoadFolders.xml", "LICENSE")) {
+foreach ($item in @("About", "1.6", "1.7", "Textures", "Languages", "LoadFolders.xml", "LICENSE", "PRIVACY.md", "SECURITY.md")) {
     $src = Join-Path $PSScriptRoot $item
     if (Test-Path $src) {
         Write-Host "[mod] Staging $item"
@@ -213,7 +231,7 @@ try {
     $top = Split-Path $Stage -Leaf
     foreach ($required in @("$top/About/About.xml", "$top/LoadFolders.xml", "$top/1.6/Assemblies/KMHPatch.dll",
                             "$top/Languages/English/Keyed/KMH.xml", "$top/Languages/German/Keyed/KMH.xml",
-                            "$top/Languages/Spanish/Keyed/KMH.xml")) {
+                            "$top/Languages/Spanish/Keyed/KMH.xml", "$top/PRIVACY.md")) {
         if (-not ($modCheck.Entries | Where-Object { $_.FullName -eq $required })) {
             throw "Mod zip is missing $required - the archive layout is wrong and RimWorld will not load the mod."
         }
@@ -261,7 +279,8 @@ try {
     $sdkKb = [Math]::Round((Get-Item $sdkZip).Length / 1KB, 1)
 }
 finally {
-    Remove-IfExists $sdkStage
+    # This run's own temp folder (a fresh GUID above), so the Releases-or-stage guard does not apply to it.
+    if (Test-Path -LiteralPath $sdkStage) { Remove-Item -LiteralPath $sdkStage -Recurse -Force }
 }
 
 $count = (Get-ChildItem $Stage -Recurse -File).Count

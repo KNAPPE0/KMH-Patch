@@ -18,23 +18,31 @@ namespace KMHPatch.Features.Quests
 
         private const int RetryTicks = 1800;
 
-        private HashSet<long>        _sent         = new HashSet<long>();
-        private Dictionary<long, int> _huntBaseline = new Dictionary<long, int>();
-        private Dictionary<long, int> _sentAtTick   = new Dictionary<long, int>();
+        private HashSet<long>        _sent          = new HashSet<long>();
+        private Dictionary<long, int> _huntBaseline  = new Dictionary<long, int>();
+        private Dictionary<long, int> _buildBaseline = new Dictionary<long, int>();
+        private Dictionary<long, int> _sentAtTick    = new Dictionary<long, int>();
+        // Session-only: after a reload the tick record alone paces the first retry.
+        private readonly Dictionary<long, float> _sentAtReal = new Dictionary<long, float>();
 
         public QuestAutoVerify(Game game) { }
 
-        // Persist quest progress so reloads don't replay completions or reset hunt baselines.
+        // The server's floor is real time, so a retry is paced no faster than third speed would pace it.
+        internal static bool RetryDue(int ticksSince, float realSecondsSince) => Speed.KmhGamePace.Due(ticksSince, realSecondsSince, RetryTicks);
+
+        // Persist quest progress so reloads don't replay completions or reset hunt and build baselines.
         public override void ExposeData()
         {
             base.ExposeData();
             Scribe_Collections.Look(ref _sent, "kmhQavSent", LookMode.Value);
             Scribe_Collections.Look(ref _huntBaseline, "kmhQavHuntBaseline", LookMode.Value, LookMode.Value);
+            Scribe_Collections.Look(ref _buildBaseline, "kmhQavBuildBaseline", LookMode.Value, LookMode.Value);
             Scribe_Collections.Look(ref _sentAtTick, "kmhQavSentTick", LookMode.Value, LookMode.Value);
             if (Scribe.mode == LoadSaveMode.PostLoadInit)
             {
                 _sent ??= new HashSet<long>();
                 _huntBaseline ??= new Dictionary<long, int>();
+                _buildBaseline ??= new Dictionary<long, int>();
                 _sentAtTick ??= new Dictionary<long, int>();
             }
         }
@@ -55,11 +63,13 @@ namespace KMHPatch.Features.Quests
             string me = KmhSession.Me;
             if (string.IsNullOrEmpty(me)) return;
 
+            var mine = new HashSet<long>();
             foreach (QuestEntry q in snap.Quests)
             {
                 if (q == null) continue;
                 if (q.State != QuestEntry.StateClaimed) continue;   // acceptance changes the state, ending the loop
                 if (!KmhSession.Same(q.ClaimedByUsername, me)) continue;
+                mine.Add(q.Id);
 
                 bool done = q.Kind == QuestEntry.KindHunt  ? HuntDone(q)
                           : q.Kind == QuestEntry.KindBuild ? BuildDone(q)
@@ -69,48 +79,38 @@ namespace KMHPatch.Features.Quests
                 {
                     // Retried while Claimed: the server's anti-macro floor rejects a legitimately fast completion once.
                     int nowTick = Find.TickManager.TicksGame;
+                    float nowReal = UnityEngine.Time.realtimeSinceStartup;
                     bool first = !_sent.Contains(q.Id);
-                    if (!first && _sentAtTick.TryGetValue(q.Id, out int last) && nowTick - last < RetryTicks) continue;
+                    if (!first && _sentAtTick.TryGetValue(q.Id, out int last)
+                        && !RetryDue(nowTick - last, _sentAtReal.TryGetValue(q.Id, out float lastReal) ? nowReal - lastReal : float.MaxValue)) continue;
                     QuestHandler.TryVerify(q.Id);
                     _sent.Add(q.Id);
                     _sentAtTick[q.Id] = nowTick;
+                    _sentAtReal[q.Id] = nowReal;
                     if (first) KmhLog.Info($"KMH: auto-verified claimed quest #{q.Id} ({q.Kind}).");
                 }
             }
+
+            // A quest no longer mine starts over if claimed again: kills or builds in between never count.
+            KmhQuestProgress.Prune(_huntBaseline, mine);
+            KmhQuestProgress.Prune(_buildBaseline, mine);
+            KmhQuestProgress.Prune(_sentAtTick, mine);
+            KmhQuestProgress.Prune(_sentAtReal, mine);
+            _sent.IntersectWith(mine);
         }
 
         private bool HuntDone(QuestEntry q)
+            => !string.IsNullOrEmpty(q.HuntTargetDefName) && q.HuntTargetCount > 0
+               && KmhQuestProgress.Since(_huntBaseline, q.Id, Patch_Pawn_Kill_HuntTally.KillsOf(q.HuntTargetDefName)) >= q.HuntTargetCount;
+
+        // Structures standing when the quest was first seen never count: the server pays on this report alone.
+        private bool BuildDone(QuestEntry q)
         {
-            if (string.IsNullOrEmpty(q.HuntTargetDefName) || q.HuntTargetCount <= 0) return false;
-            int now = Patch_Pawn_Kill_HuntTally.KillsOf(q.HuntTargetDefName);
-            if (!_huntBaseline.TryGetValue(q.Id, out int baseline)) { _huntBaseline[q.Id] = now; baseline = now; }
-            return now - baseline >= q.HuntTargetCount;
+            if (q.BuildCount <= 0) return false;
+            ThingDef def = KmhQuestProgress.ResolveThingDef(q.BuildStructureDefName);
+            return def != null && KmhQuestProgress.Since(_buildBaseline, q.Id, KmhQuestProgress.CountStanding(def)) >= q.BuildCount;
         }
 
-        private static bool BuildDone(QuestEntry q)
-        {
-            if (string.IsNullOrEmpty(q.BuildStructureDefName) || q.BuildCount <= 0) return false;
-            // Exact match, then a case-insensitive fallback so a "sandbags" vs "Sandbags" typo still tracks.
-            ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(q.BuildStructureDefName)
-                        ?? DefDatabase<ThingDef>.AllDefsListForReading.Find(d => string.Equals(d.defName, q.BuildStructureDefName, StringComparison.OrdinalIgnoreCase));
-            if (def == null) return false;
-
-            int count = 0;
-            List<Map> maps = Find.Maps;
-            for (int i = 0; i < maps.Count; i++)
-            {
-                Map map = maps[i];
-                // Own colonies only: a visited player's map shows their structures as Faction.OfPlayer too.
-                if (map?.listerThings == null || !map.IsPlayerHome) continue;
-                List<Thing> things = map.listerThings.ThingsOfDef(def);
-                for (int j = 0; j < things.Count; j++)
-                {
-                    Thing t = things[j];
-                    if (t != null && t.Spawned && t.Faction == Faction.OfPlayer) count++;
-                }
-                if (count >= q.BuildCount) return true;
-            }
-            return count >= q.BuildCount;
-        }
+        internal bool BuildDoneForTest(QuestEntry q) => BuildDone(q);
     }
 }

@@ -8,10 +8,11 @@ namespace KMHPatch.Patches
     [HarmonyPatch(typeof(Map), nameof(Map.PlayerWealthForStoryteller), MethodType.Getter)]
     internal static class Patch_Map_PlayerWealthForStoryteller_KmhWealth
     {
+        // Only one home map carries it, or every quest site map draws colony-sized raids.
         [HarmonyPostfix]
-        private static void Postfix(ref float __result)
+        private static void Postfix(Map __instance, ref float __result)
         {
-            try { __result += KmhWealthLedger.Total(); }
+            try { if (__instance != null && __instance == Find.AnyPlayerHomeMap) __result += KmhWealthLedger.Total(); }
             catch { /* never let wealth injection break the storyteller's wealth read */ }
         }
     }

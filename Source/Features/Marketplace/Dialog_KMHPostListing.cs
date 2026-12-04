@@ -10,25 +10,16 @@ namespace KMHPatch.Features.Marketplace
     {
         public override Vector2 InitialSize => KMHPatch.UI.DialogLayout.FitToScreen(580f, 440f);
 
-        // The vault as it looked at open only, so anything shown or bounding a quantity reads Live* instead.
-        private readonly Dictionary<string, int> _treasuryItems;
-        private readonly List<KMHPatch.Items.KmhThingPayload> _payloads;
-        private bool _subscribed;
+        private readonly Treasury.TreasuryItemChoice _item;
 
-        private string _itemDefName    = "";
-        private string _fingerprint    = "";
-        private int    _itemAvailable  = 0;
-        private string _qty            = "";
         private string _unitPriceSilver = "";
-        private string _visibility     = MarketplaceHandler.VisibilityPublic;
+        private string _visibility     = KmhVisibility.Public;
         // Auto-cancel after this many hours; 0 / blank = the longest the server allows (it has no "never").
         private string _expiresHours   = "0";
 
-        private Dialog_KMHPostListing(Dictionary<string, int> treasuryItems, List<KMHPatch.Items.KmhThingPayload> payloads)
+        private Dialog_KMHPostListing(Treasury.TreasuryItemChoice item)
         {
-            _treasuryItems = treasuryItems ?? new Dictionary<string, int>();
-            _payloads      = payloads ?? new List<KMHPatch.Items.KmhThingPayload>();
-
+            _item = item;
             doCloseX                = true;
             absorbInputAroundWindow = true;
             forcePause              = false;
@@ -37,21 +28,12 @@ namespace KMHPatch.Features.Marketplace
 
         public static bool Open()
         {
-            Treasury.Dto.TreasurySnapshot snap = Treasury.TreasuryCache.Snapshot;
-            bool hasSimple  = snap?.Items != null && snap.Items.Count > 0;
-            bool hasPayload = snap?.ItemPayloads != null && snap.ItemPayloads.Count > 0;
-            if (!hasSimple && !hasPayload)
-            {
-                int pending = Treasury.TreasuryCache.PendingItemUnits();
-                Notifications.KmhNotifications.Rejected(
-                    pending == 1 ? KmhText.Get("KMH_PostListing_PendingOne", "You have 1 item pending in your treasury - save your game to finalize it before listing")
-                  : pending > 1  ? KmhText.Get("KMH_PostListing_PendingMany", "You have {0} items pending in your treasury - save your game to finalize them before listing", pending)
-                  : KmhText.Get("KMH_PostListing_NoItems", "Your treasury has no items to list - deposit some to your vault first"));
-                return false;
-            }
-            Find.WindowStack.Add(new Dialog_KMHPostListing(
-                hasSimple ? new Dictionary<string, int>(snap.Items, System.StringComparer.OrdinalIgnoreCase) : null,
-                hasPayload ? new List<KMHPatch.Items.KmhThingPayload>(snap.ItemPayloads) : null));
+            Treasury.TreasuryItemChoice item = Treasury.TreasuryItemChoice.FromVault(pending =>
+                pending == 1 ? KmhText.Get("KMH_PostListing_PendingOne", "You have 1 item pending in your treasury - save your game to finalize it before listing")
+              : pending > 1  ? KmhText.Get("KMH_PostListing_PendingMany", "You have {0} items pending in your treasury - save your game to finalize them before listing", pending)
+              : KmhText.Get("KMH_PostListing_NoItems", "Your treasury has no items to list - deposit some to your vault first"));
+            if (item == null) return false;
+            Find.WindowStack.Add(new Dialog_KMHPostListing(item));
             return true;
         }
 
@@ -62,67 +44,23 @@ namespace KMHPatch.Features.Marketplace
 
             const float labelW = 180f;
 
-            DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), KmhText.Get("KMH_Market_ColItem", "Item"));
-            string itemDisplay = string.IsNullOrEmpty(_itemDefName)
-                ? "<color=#A9AFB9>" + KmhText.Get("KMH_PostListing_PickFromTreasury", "(pick from treasury)") + "</color>"
-                : ItemKeys.LabelForKey(_itemDefName) + "  <color=#A9AFB9>"
-                  + KmhText.Get("KMH_PostListing_Available", "(available x{0})", _itemAvailable) + "</color>";
-            if (Widgets.ButtonText(new Rect(labelW, y, rect.width - labelW, 26f), itemDisplay))
-            {
-                UI.KmhItemPickerService.Open(
-                    title:           KmhText.Get("KMH_PostListing_PickTitle", "Pick item to list"),
-                    pickActionLabel: KmhText.Get("KMH_PostListing_Select", "Select"),
-                    source:          _treasuryItems,
-                    onPick:          (defName, qty) =>
-                    {
-                        _itemDefName   = defName;
-                        _fingerprint   = "";
-                        _itemAvailable = LiveCount(defName);
-                        _qty           = qty.ToString();
-                    },
-                    refreshSource:   () => Treasury.TreasuryCache.Snapshot?.Items,
-                    payloads:        _payloads,
-                    onPickPayload:   (pl, qty) =>
-                    {
-                        _itemDefName   = pl.DisplayLabel;
-                        _fingerprint   = pl.Fingerprint;
-                        _itemAvailable = pl.StackCount;
-                        _qty           = qty.ToString();
-                    },
-                    refreshPayloads: () => Treasury.TreasuryCache.Snapshot?.ItemPayloads,
-                    closeOnPick:     true);
-            }
+            _item.DrawRow(rect, y, labelW, KmhText.Get("KMH_PostListing_PickTitle", "Pick item to list"));
             y += 30f;
 
-            y = DrawTextRow(rect, y, KmhText.Get("KMH_PostListing_Quantity", "Quantity"), ref _qty);
+            y = DrawTextRow(rect, y, KmhText.Get("KMH_PostListing_Quantity", "Quantity"), ref _item.Qty);
             y = DrawTextRow(rect, y, KmhText.Get("KMH_PostListing_UnitPrice", "Unit price (silver, e.g. 0.55)"), ref _unitPriceSilver);
             y = DrawTextRow(rect, y, KmhText.Get("KMH_PostListing_ExpiresHours", "Expires in (hours, 0 = longest allowed)"), ref _expiresHours);
 
-            DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), KmhText.Get("KMH_PostListing_Visibility", "Visibility"));
-            string visPublic = KmhText.Get("KMH_PostListing_VisPublic", "Public (all servers)");
-            string visGuild  = KmhText.Get("KMH_PostListing_VisGuild", "Guild + allies only");
-            string visLabel = _visibility == MarketplaceHandler.VisibilityGuildOnly ? visGuild : visPublic;
-            if (Widgets.ButtonText(new Rect(labelW, y, rect.width - labelW, 26f), visLabel))
-            {
-                List<FloatMenuOption> opts = new List<FloatMenuOption>
-                {
-                    new FloatMenuOption(visPublic,
-                        () => _visibility = MarketplaceHandler.VisibilityPublic),
-                    new FloatMenuOption(visGuild,
-                        () => _visibility = MarketplaceHandler.VisibilityGuildOnly),
-                };
-                Find.WindowStack.Add(new FloatMenu(opts));
-            }
+            KmhVisibility.Row(rect, y, labelW, _visibility, v => _visibility = v);
             y += 30f;
 
             // Estimated payout after the server tax (guild sale tax / world events can shift it - hence "~").
-            if (int.TryParse((_qty ?? "").Trim(), out int pvQty) && pvQty > 0
+            if (int.TryParse((_item.Qty ?? "").Trim(), out int pvQty) && pvQty > 0
                 && TryParseMilli(_unitPriceSilver, out int pvMilli)
                 && MarketplaceCache.HasSnapshot)
             {
                 int pct = System.Math.Max(0, MarketplaceCache.Snapshot?.ServerTaxPercent ?? 0);
-                long gross = (long)System.Math.Round((long)pvMilli * (double)pvQty / 1000.0);   // rounded whole silver, like the sale
-                long net   = gross - (long)System.Math.Round(gross * (pct / 100.0));
+                (long gross, long net) = Payout(pvMilli, pvQty, pct);
                 DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 20f),
                     "<color=#A9AFB9>" + KmhText.Get("KMH_PostListing_Payout", "If it fully sells: buyer pays {0}, you receive ~{1} after the {2}% server tax.",
                         "<b>" + SilverFmt.Format(gross) + "</b>", "<b>" + SilverFmt.Format(net) + "</b>", pct) + "</color>");
@@ -144,37 +82,31 @@ namespace KMHPatch.Features.Marketplace
         }
 
         // The label wraps and the row grows with it: "Expires in (hours, 0 = longest allowed)" does not fit 180px.
-        private static float DrawTextRow(Rect rect, float y, string label, ref string value)
-        {
-            const float labelW = 180f;
-            float labelH = DialogLayout.LabelWrapped(0f, y + 4f, labelW - 4f, label);
-            value = Widgets.TextField(new Rect(labelW, y, rect.width - labelW, 26f), value ?? "");
-            return y + Mathf.Max(30f, labelH + 8f);
-        }
+        private static float DrawTextRow(Rect rect, float y, string label, ref string value) => DialogLayout.FormField(rect, y, 180f, label, ref value, wrapLabel: true);
 
         private void Submit()
         {
-            if (string.IsNullOrEmpty(_itemDefName))
+            if (!_item.Picked)
             {
                 Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_PostListing_PickItemFirst", "Pick an item first"));
                 return;
             }
-            if (!int.TryParse((_qty ?? "").Trim(), out int qty) || qty <= 0)
+            if (!int.TryParse((_item.Qty ?? "").Trim(), out int qty) || qty <= 0)
             {
                 Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_PostListing_BadQty", "Quantity: enter a positive whole number"));
                 return;
             }
             // Re-read: the vault can change between the draw and Post.
-            _itemAvailable = CurrentAvailable();
-            if (_itemAvailable <= 0)
+            int have = _item.Recount();
+            if (have <= 0)
             {
                 Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_PostListing_NoLongerHeld", "{0} is no longer in your treasury",
-                    ItemKeys.LabelForKey(_itemDefName)));
+                    ItemKeys.LabelForKey(_item.Key)));
                 return;
             }
-            if (qty > _itemAvailable)
+            if (qty > have)
             {
-                Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_PostListing_OnlyHave", "You only have {0} of that to list", _itemAvailable));
+                Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_PostListing_OnlyHave", "You only have {0} of that to list", have));
                 return;
             }
             if (!TryParseMilli(_unitPriceSilver, out int priceMilli, out bool ambiguous))
@@ -195,51 +127,25 @@ namespace KMHPatch.Features.Marketplace
                     return;
                 }
             }
-            bool ok = string.IsNullOrEmpty(_fingerprint)
-                ? MarketplaceHandler.TryPost(_itemDefName, qty, priceMilli, _visibility, expHours)
-                : MarketplaceHandler.TryPostPayload(_fingerprint, qty, priceMilli, _visibility, expHours);
+            bool ok = string.IsNullOrEmpty(_item.Fingerprint)
+                ? MarketplaceHandler.TryPost(_item.Key, qty, priceMilli, _visibility, expHours)
+                : MarketplaceHandler.TryPostPayload(_item.Fingerprint, qty, priceMilli, _visibility, expHours);
             if (ok) Close();
         }
 
-        public override void PreOpen()
-        {
-            base.PreOpen();
-            if (!_subscribed) { Treasury.TreasuryCache.Updated += OnTreasuryUpdated; _subscribed = true; }
-        }
+        public override void PreOpen() { base.PreOpen(); _item.Watch(true); }
 
-        public override void PostClose()
-        {
-            if (_subscribed) { Treasury.TreasuryCache.Updated -= OnTreasuryUpdated; _subscribed = false; }
-            base.PostClose();
-        }
-
-        // A deposit, sale or compaction can land while the composer sits open - re-read what's about to be listed.
-        private void OnTreasuryUpdated()
-        {
-            if (!string.IsNullOrEmpty(_itemDefName)) _itemAvailable = CurrentAvailable();
-        }
-
-        // The one answer to "how many right now", so the drawn number and the validated number can never differ.
-        private int CurrentAvailable()
-        {
-            if (string.IsNullOrEmpty(_fingerprint)) return LiveCount(_itemDefName);
-
-            List<KMHPatch.Items.KmhThingPayload> live = Treasury.TreasuryCache.Snapshot?.ItemPayloads;
-            if (live == null) return _itemAvailable;   // no snapshot cached: keep what we have, never read null as "empty"
-            foreach (KMHPatch.Items.KmhThingPayload p in live)
-                if (p != null && p.Fingerprint == _fingerprint) return p.StackCount;
-            return 0;                                  // that exact stack is gone (withdrawn, sold, or merged by compaction)
-        }
-
-        // The opening copy is a fallback only when no snapshot exists, so null is never mistaken for an empty vault.
-        private int LiveCount(string defName)
-        {
-            Dictionary<string, int> live = Treasury.TreasuryCache.Snapshot?.Items;
-            if (live != null) return live.TryGetValue(defName, out int n) ? n : 0;
-            return _treasuryItems.TryGetValue(defName, out int copy) ? copy : 0;
-        }
+        public override void PostClose() { _item.Watch(false); base.PostClose(); }
 
         // decimal, not double: 0.55 is exact in decimal, so the typed price cannot drift on the way to the wire.
+        // The server's own arithmetic: the buyer pays whole silver rounded up (at least 1), the tax is rounded on that.
+        internal static (long Gross, long Net) Payout(int unitMilli, int qty, int taxPercent)
+        {
+            long gross = System.Math.Max(1L, ((long)System.Math.Max(0, unitMilli) * System.Math.Max(0, qty) + 999) / 1000);
+            long tax = System.Math.Min(gross, System.Math.Max(0L, (long)System.Math.Round(gross * (System.Math.Max(0, taxPercent) / 100.0))));
+            return (gross, gross - tax);
+        }
+
         private static bool TryParseMilli(string s, out int milli) => TryParseMilli(s, out milli, out _);
 
         private static bool TryParseMilli(string s, out int milli, out bool ambiguous)

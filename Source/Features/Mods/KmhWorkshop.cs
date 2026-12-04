@@ -49,24 +49,8 @@ namespace KMHPatch.Features.Mods
 
         // Steam's own answer, not a cached guess: a player who subscribes outside the game must not still be told to.
         public static WorkshopItemState StateOf(string id)
-        {
-            if (!Available || !IsWorkshopId(id)) return WorkshopItemState.Unavailable;
-            try
-            {
-                object handle = FileId(id);
-                if (handle == null) return WorkshopItemState.Unavailable;
-
-                MethodInfo m = UgcType.GetMethod("GetItemState", BindingFlags.Public | BindingFlags.Static);
-                if (m == null) return WorkshopItemState.Unavailable;
-
-                return FromFlags(Convert.ToUInt32(m.Invoke(null, new[] { handle })));
-            }
-            catch (Exception ex)
-            {
-                KmhLog.Debug($"Workshop: reading the state of {id} failed ({ex.GetType().Name}).");
-                return WorkshopItemState.Unavailable;
-            }
-        }
+            => Call(id, "GetItemState", "reading the state of", false, h => new[] { h }, out object flags, out _)
+                ? FromFlags(Convert.ToUInt32(flags)) : WorkshopItemState.Unavailable;
 
         internal static WorkshopItemState FromFlags(uint flags)
         {
@@ -79,98 +63,56 @@ namespace KMHPatch.Features.Mods
         }
 
         public static bool RequestDownload(string id)
-        {
-            if (!Available || !IsWorkshopId(id)) return false;
-            try
-            {
-                object handle = FileId(id);
-                MethodInfo dl = handle == null ? null : UgcType.GetMethod("DownloadItem", BindingFlags.Public | BindingFlags.Static);
-                if (dl == null) return false;
-                return Convert.ToBoolean(dl.Invoke(null, new object[] { handle, true }));
-            }
-            catch (Exception ex)
-            {
-                KmhLog.Warn($"Workshop: asking Steam to download {id} failed: {ex.Message}");
-                return false;
-            }
-        }
+            => Call(id, "DownloadItem", "asking Steam to download", true, h => new object[] { h, true }, out object ok, out _) && Convert.ToBoolean(ok);
 
         public static bool DownloadInfo(string id, out ulong done, out ulong total)
         {
             done = 0; total = 0;
-            if (!Available || !IsWorkshopId(id)) return false;
-            try
-            {
-                object handle = FileId(id);
-                MethodInfo m = handle == null ? null : UgcType.GetMethod("GetItemDownloadInfo", BindingFlags.Public | BindingFlags.Static);
-                if (m == null) return false;
-                object[] args = { handle, 0UL, 0UL };
-                if (!Convert.ToBoolean(m.Invoke(null, args))) return false;
-                done = Convert.ToUInt64(args[1]);
-                total = Convert.ToUInt64(args[2]);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                KmhLog.Debug($"Workshop: reading download progress of {id} failed ({ex.GetType().Name}).");
-                return false;
-            }
+            if (!Call(id, "GetItemDownloadInfo", "reading download progress of", false, h => new object[] { h, 0UL, 0UL }, out object ok, out object[] args)
+                || !Convert.ToBoolean(ok)) return false;
+            done = Convert.ToUInt64(args[1]);
+            total = Convert.ToUInt64(args[2]);
+            return true;
         }
 
         public static bool Subscribe(string id)
         {
-            if (!Available || !IsWorkshopId(id)) return false;
-            try
-            {
-                object handle = FileId(id);
-                if (handle == null) return false;
-
-                MethodInfo sub = UgcType.GetMethod("SubscribeItem", BindingFlags.Public | BindingFlags.Static);
-                if (sub == null) { KmhLog.Warn("Workshop: this Steamworks build has no SubscribeItem."); return false; }
-                sub.Invoke(null, new[] { handle });
-
-                // Subscribing only queues the download; requesting it makes Steam start now, not at the next restart.
-                MethodInfo dl = UgcType.GetMethod("DownloadItem", BindingFlags.Public | BindingFlags.Static);
-                if (dl != null) dl.Invoke(null, new object[] { handle, true });
-
-                KmhLog.Info($"Workshop: subscribed to {id}.");
-                return true;
-            }
-            catch (Exception ex)
-            {
-                KmhLog.Warn($"Workshop: subscribing to {id} failed: {ex.Message}");
-                return false;
-            }
+            if (!Call(id, "SubscribeItem", "subscribing to", true, h => new[] { h }, out _, out _)) return false;
+            // Subscribing only queues the download; requesting it makes Steam start now, not at the next restart.
+            Call(id, "DownloadItem", "asking Steam to download", false, h => new object[] { h, true }, out _, out _);
+            KmhLog.Info($"Workshop: subscribed to {id}.");
+            return true;
         }
 
         // RimWorld lists only subscribed items, so it drops this one at the next start; Steam removes the files later.
         public static bool Unsubscribe(string id)
         {
+            if (!Call(id, "UnsubscribeItem", "unsubscribing from", true, h => new[] { h }, out _, out _)) return false;
+            KmhLog.Info($"Workshop: unsubscribed from {id}.");
+            return true;
+        }
+
+        // One SteamUGC call on an item; false when Steam, the item id or the method is missing, or the call threw (loud: a Warn, else Debug).
+        private static bool Call(string id, string method, string doing, bool loud, Func<object, object[]> argsFor, out object result, out object[] args)
+        {
+            result = null; args = null;
             if (!Available || !IsWorkshopId(id)) return false;
             try
             {
                 object handle = FileId(id);
-                MethodInfo unsub = handle == null ? null : UgcType.GetMethod("UnsubscribeItem", BindingFlags.Public | BindingFlags.Static);
-                if (unsub == null) { KmhLog.Warn("Workshop: this Steamworks build has no UnsubscribeItem."); return false; }
-                unsub.Invoke(null, new[] { handle });
-                KmhLog.Info($"Workshop: unsubscribed from {id}.");
+                if (handle == null) return false;
+                MethodInfo m = UgcType.GetMethod(method, BindingFlags.Public | BindingFlags.Static);
+                if (m == null) { KmhLog.WarnOnce("workshop-" + method, $"Workshop: this Steamworks build has no {method}."); return false; }
+                args = argsFor(handle);
+                result = m.Invoke(null, args);
                 return true;
             }
             catch (Exception ex)
             {
-                KmhLog.Warn($"Workshop: unsubscribing from {id} failed: {ex.Message}");
+                if (loud) KmhLog.Warn($"Workshop: {doing} {id} failed: {ex.Message}");
+                else KmhLog.Debug($"Workshop: {doing} {id} failed ({ex.GetType().Name}).");
                 return false;
             }
-        }
-
-        public static int SubscribeAll(IEnumerable<string> ids)
-        {
-            int done = 0;
-            if (ids == null) return 0;
-            HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string id in ids)
-                if (seen.Add(id) && Subscribe(id)) done++;
-            return done;
         }
 
         private static Type _fileIdType;

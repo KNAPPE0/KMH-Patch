@@ -10,8 +10,6 @@ namespace KMHPatch.UI
         private static bool _haveCapabilities;
         private static bool _confirmedThisConnection;
 
-        public static bool HaveCapabilities => _haveCapabilities;
-
         // Survives a re-handshake, so feature buttons do not vanish mid-session.
         public static bool KmhConfirmed => _confirmedThisConnection;
 
@@ -37,6 +35,9 @@ namespace KMHPatch.UI
         }
 
         public static bool IsEnabled(string feature) => !_disabled.Contains(feature);
+
+        // False until this connection's hello has said what is switched off; until then nothing is known to be on.
+        public static bool HaveDisabledList => _haveCapabilities;
 
         internal static string DisabledList()
         {

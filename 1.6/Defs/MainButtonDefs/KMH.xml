@@ -13,5 +13,6 @@
     <tabWindowClass>KMHPatch.Tabs.MainTabWindow_KMH</tabWindowClass>
     <order>9999</order>
     <minimized>false</minimized>
+    <hotKey>KMH_OpenColonyNexusTab</hotKey>
   </MainButtonDef>
 </Defs>

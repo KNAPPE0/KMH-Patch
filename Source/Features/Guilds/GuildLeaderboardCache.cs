@@ -5,23 +5,14 @@ namespace KMHPatch.Features.Guilds
 {
     public static class GuildLeaderboardCache
     {
-        public static GuildLeaderboardSnapshot Snapshot       { get; private set; }
-        public static DateTime                 LastUpdatedUtc { get; private set; } = DateTime.MinValue;
-        public static bool HasSnapshot => Snapshot != null;
+        private static readonly KmhSnapshotCache<GuildLeaderboardSnapshot> _c = new KmhSnapshotCache<GuildLeaderboardSnapshot>("Guild leaderboard");
 
-        public static event Action Updated;
+        public static GuildLeaderboardSnapshot Snapshot       => _c.Snapshot;
+        public static DateTime                 LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool                     HasSnapshot    => _c.HasSnapshot;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
-        internal static void Apply(GuildLeaderboardSnapshot snapshot)
-        {
-            Snapshot       = snapshot ?? new GuildLeaderboardSnapshot();
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Guild leaderboard");
-        }
-
-        internal static void Clear()
-        {
-            Snapshot       = null;
-            LastUpdatedUtc = DateTime.MinValue;
-        }
+        internal static void Apply(GuildLeaderboardSnapshot snapshot) => _c.Apply(snapshot ?? new GuildLeaderboardSnapshot());
+        internal static void Clear() => _c.Clear();
     }
 }

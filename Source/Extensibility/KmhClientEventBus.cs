@@ -90,9 +90,16 @@ namespace KMHPatch.Extensibility
         internal void RaiseWorldEventFired(KmhWorldEventFiredEvent e) => SafeRaise(WorldEventFired, e, nameof(WorldEventFired));
         internal void RaiseWorldEventEnded(KmhWorldEventEndedEvent e) => SafeRaise(WorldEventEnded, e, nameof(WorldEventEnded));
 
+        // The SDK promises extensions the main thread, but some events are raised from pool threads.
         private static void SafeRaise<T>(Action<T> evt, T payload, string name)
         {
             if (evt == null) return;
+            if (KmhMainThread.OffMainThread) { KmhMainThread.Post(() => Dispatch(evt, payload, name)); return; }
+            Dispatch(evt, payload, name);
+        }
+
+        private static void Dispatch<T>(Action<T> evt, T payload, string name)
+        {
             foreach (Delegate d in evt.GetInvocationList())
             {
                 try { ((Action<T>)d)(payload); }

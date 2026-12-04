@@ -65,11 +65,9 @@ namespace KMHPatch.Features.Sites
 
             int cap  = StorageCapacity(site);
             int held = StoredUnits(site);
-            // Storage fills only when the destination is Storage; nothing else on screen says a warehouse is inert.
-            bool storesHere = site.OwnerRewardDestination == SiteEntry.DestStorage;
             string storageNote = cap == 0
                 ? "  <color=#A9AFB9>- none built, output is delivered every cycle</color>"
-                : (storesHere ? "" : "  <color=#f0c04f>- unused: this site's reward destination is not Storage</color>");
+                : (StoresHere(site) ? "" : "  <color=#f0c04f>- unused: no reward on this site is sent to Storage</color>");
             DialogLayout.LabelTrunc(new Rect(0f, y, rect.width - 130f, 22f),
                 $"<color=#82acff>Storage:</color> {held}/{cap} held{storageNote}");
             if (held > 0 && Widgets.ButtonText(new Rect(rect.width - 126f, y - 2f, 126f, 24f), "Collect all"))
@@ -83,10 +81,12 @@ namespace KMHPatch.Features.Sites
                 + (housing > 0 ? $"  <color=#A9AFB9>(+{housing} of that from housing)</color>" : ""));
             y += 22f;
 
-            int outBonus = HasProduction(site) ? Mathf.Min(Econ.MaxProductionPct, Econ.ProductionBonusPct) : 0;
+            int outBonus = OutputBonusPct(site);
             DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f),
                 $"<color=#82acff>Output:</color> "
-                + (outBonus > 0 ? $"+{outBonus}% from the production building" : "<color=#A9AFB9>no production building built</color>"));
+                + (outBonus > 0 ? $"+{outBonus}% from the production building"
+                   : HasProduction(site) ? "<color=#f0c04f>the production building is not operational</color>"
+                   : "<color=#A9AFB9>no production building built</color>"));
             y += 24f;
             DialogLayout.DrawSectionDivider(rect, ref y);
 
@@ -187,6 +187,13 @@ namespace KMHPatch.Features.Sites
                 if (b != null && b.Kind == kind && b.State == SiteBuilding.StateOperational) n++;
             return n;
         }
+
+        // As the server pays it: only an operational building, though any one still blocks a second.
+        internal static int OutputBonusPct(SiteEntry s)
+            => CountOf(s, SiteBuilding.KindProduction) > 0 ? Mathf.Min(Econ.MaxProductionPct, Econ.ProductionBonusPct) : 0;
+
+        // As the server stores: only the site's own account's share; another worker's goes to their treasury.
+        internal static bool StoresHere(SiteEntry s) => s != null && s.OwnerRewardDestination == SiteEntry.DestStorage;
 
         private static bool HasProduction(SiteEntry s)
         {

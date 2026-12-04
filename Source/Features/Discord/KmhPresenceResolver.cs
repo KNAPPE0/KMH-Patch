@@ -56,7 +56,9 @@ namespace KMHPatch.Features.Discord
 
             foreach (PresenceCandidate c in live)
             {
-                bool returning = _lastSeen.TryGetValue(c.Kind, out DateTime seen) && now - seen <= GraceFor(c.Tier) + SampleGap;
+                // Every extension claim is one kind, so within a sample the most severe keeps the slot.
+                if (_lastSeen.TryGetValue(c.Kind, out DateTime seen) && seen == now && _held[c.Kind].Tier >= c.Tier) continue;
+                bool returning = _lastSeen.ContainsKey(c.Kind) && now - seen <= GraceFor(c.Tier) + SampleGap;
                 if (!returning) _firstSeen[c.Kind] = now;
                 _lastSeen[c.Kind] = now;
                 _held[c.Kind] = c;

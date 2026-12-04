@@ -83,10 +83,12 @@ namespace KMHPatch.Features.Reports
             if (Widgets.ButtonText(new Rect(0f, by, w1, 30f), report))
             {
                 Close(false);
-                string title = string.Format(KmhText.Get("KMH_ErrorOffer_ReportTitle", "Error: {0}"), _signature);
+                // Redacted before it is shown, so the player reviews exactly what can leave this machine.
+                KmhReportDiagnostics.Redactor redact = KmhReportDiagnostics.Redactor.ForThisMachine();
+                string title = KmhText.Get("KMH_ErrorOffer_ReportTitle", "Error: {0}", redact.Apply(_signature));
                 KmhReportClient.Open(ReportKinds.Bug, title.Length > 120 ? title.Substring(0, 119) + "…" : title,
                                      KmhText.Get("KMH_ErrorOffer_ReportBody", "What I was doing when it happened:") + "\n\n\n"
-                                     + KmhText.Get("KMH_ErrorOffer_ReportError", "The error Colony Nexus logged:") + "\n" + _error);
+                                     + KmhText.Get("KMH_ErrorOffer_ReportError", "The error Colony Nexus logged:") + "\n" + redact.Apply(_error));
             }
             if (Widgets.ButtonText(new Rect(w1 + gap, by, w2, 30f), later)) Close(false);
             if (Widgets.ButtonText(new Rect(w1 + w2 + gap * 2f, by, Mathf.Min(w3, r.width - w1 - w2 - gap * 2f), 30f), never))

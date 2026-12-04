@@ -17,6 +17,7 @@ namespace KMHPatch.SubProtocol
             KmhDispatcher.RegisterHandler(KmhProtocol.Kind.Notice, OnNotice);
             KmhDispatcher.RegisterHandler(KmhProtocol.Kind.OpResult, OnOpResult);
             KmhDispatcher.RegisterHandler(KmhProtocol.Kind.Incompatible, OnIncompatible);
+            // No handler for "unchanged": every transport replays it through KmhHeldReplies before dispatch sees it.
         }
 
         // The server reached the same verdict first, and may be about to disconnect us - say why before it does.
@@ -62,20 +63,21 @@ namespace KMHPatch.SubProtocol
              + $"{Compat.KmhGameVersion.MajorMinorOf(serverGame)} (Steam: RimWorld > Properties > Betas). (This is the game version, not Colony Nexus or RimWorld Together.)";
 
         // Named as a KMH problem, never an RWT one: they are separate compatibility contracts.
-        internal static void NotifyMismatch(int serverVersion)
+        internal static void NotifyMismatch(int serverVersion, string serverBuild = null)
+            => KmhNotifications.Rejected(MismatchText(serverVersion, serverBuild));
+
+        // Release versions first, protocol numbers last: players know "1.4.0", not "v3".
+        internal static string MismatchText(int serverVersion, string serverBuild)
         {
             // Equal versions are no mismatch; claiming one sends a player hunting for an update that does not exist.
             if (serverVersion == KmhProtocol.CurrentVersion || serverVersion <= 0)
-            {
-                KmhNotifications.Rejected(
-                    "The server refused this Colony Nexus session even though both sides speak Colony Nexus Protocol v"
-                  + $"{KmhProtocol.CurrentVersion}. Reconnect; if it keeps happening the server's log says why. "
-                  + "(This is Colony Nexus, not RimWorld Together.)");
-                return;
-            }
-            KmhNotifications.Rejected(
-                $"Colony Nexus version mismatch. This server requires Colony Nexus Protocol v{serverVersion}; your client is using "
-              + $"v{KmhProtocol.CurrentVersion}. Update Colony Nexus to match the server. (This is Colony Nexus, not RimWorld Together.)");
+                return UI.KmhText.Get("KMH_Handshake_Refused", "The server ended this Colony Nexus session although both sides are compatible. Join again; if it keeps happening, use Report on the main menu or tell the server owner. (Colony Nexus, not RimWorld Together.)");
+            string theirs = string.IsNullOrEmpty(serverBuild) ? "?" : UI.KmhDisplayText.InertLine(serverBuild, 32);
+            return serverVersion > KmhProtocol.CurrentVersion
+                ? UI.KmhText.Get("KMH_Handshake_UpdateClient", "This server runs a newer Colony Nexus ({0}) than yours ({1}). Update Colony Nexus through the Steam Workshop and restart RimWorld. (Colony Nexus protocol v{2} here, v{3} on the server.)",
+                    theirs, KmhProtocol.DisplayVersion, KmhProtocol.CurrentVersion, serverVersion)
+                : UI.KmhText.Get("KMH_Handshake_ServerOlder", "This server runs an older Colony Nexus ({0}) than yours ({1}), so its features stay off. Ask the server owner to update. (Colony Nexus protocol v{2} here, v{3} on the server.)",
+                    theirs, KmhProtocol.DisplayVersion, KmhProtocol.CurrentVersion, serverVersion);
         }
 
         private static void OnOpResult(KmhEnvelope env) => KmhOpId.SettledById(env?.GetString("op"));
@@ -147,12 +149,12 @@ namespace KMHPatch.SubProtocol
         private static void OnHello(KmhEnvelope env)
         {
             // A join rerouted to this PC must have reached the server the player picked, not another one on that port.
-            if (!Features.Global.KmhLocalServer.HelloMatches(env.GetString("server_id")))
+            if (!Features.Global.KmhLocalServer.HelloAccepted(TCPNetwork.Network.Ip, TCPNetwork.Network.Port, env.GetString("server_id")))
             {
                 KmhLog.Warn($"Join: the server on this PC's port {TCPNetwork.Network.Port} is not the one picked in the browser - leaving it");
                 KmhDispatcher.IsKmhServer = false;
-                KmhNotifications.Rejected($"A different server is running on this PC's port {TCPNetwork.Network.Port}, so Colony Nexus left it "
-                                        + "instead of joining the wrong one. Stop that server, or join it from RimWorld Together directly.");
+                KmhNotifications.AfterLeaving($"A different server is running on this PC's port {TCPNetwork.Network.Port}, so Colony Nexus left it "
+                                            + "instead of joining the wrong one. Stop that server, or join it from RimWorld Together directly.");
                 KmhMainThread.Post(() => RwtCompat.DisconnectToMainMenu());
                 return;
             }
@@ -162,6 +164,8 @@ namespace KMHPatch.SubProtocol
             if (string.IsNullOrEmpty(serverGame))
                 serverGame = Features.Global.KmhDirectoryClient.CardById(env.GetString("server_id") ?? "")?.RimWorldVersion ?? "";
             if (RefuseGameVersion(serverGame)) return;
+            // Read from the held hello too, so the log names an outdated client even when admission restarts the game.
+            KmhClientUpdate.Heard(env.GetString("client_release"));
             if (!Features.Enforcement.EnforcementAdmission.Begin(env)) return;
             Features.KmhFeatures.SetDisabled(env.GetString("disabled"));   // null when omitted -> keep last-known-good
             string caps = env.GetString("capabilities");
@@ -171,6 +175,8 @@ namespace KMHPatch.SubProtocol
             KmhDispatcher.ServerId = env.GetString("server_id") ?? "";
             // An older server omits it and takes no reports; one without reports_v ignores destinations.
             Features.Reports.KmhReportClient.ApplyHello(env.GetString("reports"), env.GetInt("reports_v", 0));
+            // This session's own nonce, signed into a v2 ticket so the server can tell it was asked for here.
+            Features.Global.KmhJoinTicketClient.SessionNonce = env.GetString("session_nonce") ?? "";
             // Asked for now that the audience is known. A player with no Global account simply stays unverified.
             Features.Global.KmhJoinTicketClient.PresentAsync(KmhDispatcher.ServerId);
             // A REQUEST only. It never starts a transmission - the pump raises a consent prompt and the player decides.
@@ -189,6 +195,11 @@ namespace KMHPatch.SubProtocol
 
             if (!ActivateSession(env.GetInt("v", 0), env.GetString("build") ?? "", KmhTransportStatus.ChatFallback))
                 return;
+            // A reload that turns fourth speed off reaches a running game as this hello.
+            Features.Speed.KmhFourthSpeed.PolicyChanged();
+            // After activation, which clears the last server's state; an older server omits it and the push goes as before.
+            Features.Catalog.SiteMetadataSender.ServerHoldsAtJoin(env.GetString("site_catalog"));
+            Features.Catalog.ItemLabelsSender.ServerHasAtJoin(Features.Catalog.ItemLabelsSender.HaveFrom(env.Data?["catalog_have"]));
 
             // The one-time token arrives here and nowhere earlier, so this is the only place the API can be dialled.
             bool apiComing = KMHPatchMod.Settings?.UseKmhApiTransport == true && env.GetBool("api_enabled");
@@ -213,7 +224,11 @@ namespace KMHPatch.SubProtocol
                         KmhApiClient.Connect(host, port, SessionHandler.Username, env.GetString("api_token") ?? "", effFallback,
                                              advertisedUsed ? TCPNetwork.Network.Ip : null);
                     }
-                    else KmhApiClient.SetChatFallbackAllowed(effFallback);
+                    else
+                    {
+                        KmhApiClient.SetChatFallbackAllowed(effFallback);
+                        KmhApiClient.AdoptToken(env.GetString("api_token"));
+                    }
                 }
             }
             catch (Exception ex) { KmhLog.Warn($"KMH API: connect attempt threw: {ex.Message}"); apiComing = false; }
@@ -235,7 +250,7 @@ namespace KMHPatch.SubProtocol
                 KmhDispatcher.IsKmhServer = false;
                 UI.KmhDashboardState.ClearConfirmed();   // real mismatch: don't let the sticky flag mask it
                 KmhTransport.Status = KmhTransportStatus.VersionMismatch;
-                if (!wasMismatch) NotifyMismatch(serverVersion);
+                if (!wasMismatch) NotifyMismatch(serverVersion, serverBuild);
                 return false;
             }
 
@@ -250,11 +265,16 @@ namespace KMHPatch.SubProtocol
             KmhDispatcher.ServerBuild = serverBuild ?? "";
             // Before any hydration, or the router's handshake gate drops every label and snapshot request.
             KmhDispatcher.Send(KmhProtocol.Kind.HelloAck,
-                new { v = KmhProtocol.CurrentVersion, client_capabilities = KmhClientCapabilities.All, rimworld = Compat.KmhGameVersion.Full });
+                new { v = KmhProtocol.CurrentVersion, client_capabilities = KmhClientCapabilities.All, rimworld = Compat.KmhGameVersion.Full,
+                      client_build = KmhProtocol.ClientBuild });
             if (status == KmhTransportStatus.ApiConnected || KmhTransport.Status != KmhTransportStatus.ApiConnected)
                 KmhTransport.Status = status;   // don't downgrade a live API link to chat
 
-            if (status == KmhTransportStatus.ApiConnected) TryHydrateSession();
+            if (status == KmhTransportStatus.ApiConnected)
+            {
+                NoteApiLink(UnityEngine.Time.realtimeSinceStartup);
+                TryHydrateSession();
+            }
 
             if (!first) return true;
 
@@ -308,6 +328,37 @@ namespace KMHPatch.SubProtocol
         private static int _hydrationAttempts;
         internal const int MaxHydrationAttempts = 5;
 
+        // A later API link in one session replaced one that dropped, taking whatever was still queued for it (answers,
+        // pushed snapshots), so every snapshot is asked for again; spaced, so a link that keeps dropping is no storm.
+        private static int _apiLinks;
+        private static float _lastRehydrateReal = -999f;
+        internal const float RehydrateSpacingSeconds = 30f;
+        // A relink inside the spacing lost its old link's queue too, so its re-request waits for the spacing instead of never coming.
+        private static bool _rehydrateDue;
+
+        internal static bool NoteApiLink(float nowReal)
+        {
+            if (++_apiLinks < 2 || !_snapshotsRequested) return false;
+            if (WithinSpacing(nowReal)) { _rehydrateDue = true; return false; }
+            return StartRehydrate(nowReal);
+        }
+
+        internal static bool RehydrateDue(float nowReal) => _rehydrateDue && !WithinSpacing(nowReal) && StartRehydrate(nowReal);
+
+        private static bool WithinSpacing(float nowReal) => nowReal - _lastRehydrateReal < RehydrateSpacingSeconds && nowReal >= _lastRehydrateReal;
+
+        private static bool StartRehydrate(float nowReal)
+        {
+            _rehydrateDue = false;
+            _lastRehydrateReal = nowReal;
+            _snapshotsRequested = false;
+            _pendingHydration.Clear();
+            _hydrationAttempts = 0;
+            return true;
+        }
+
+        internal static bool SnapshotsRequestedForTest { get => _snapshotsRequested; set => _snapshotsRequested = value; }
+
         internal static void TryHydrateSession()
         {
             if (Features.Enforcement.EnforcementAdmission.Pending) return;
@@ -338,6 +389,7 @@ namespace KMHPatch.SubProtocol
         internal static void RetryPendingHydration()
         {
             if (!MayRetryHydration(KmhDispatcher.IsKmhServer, Features.Enforcement.EnforcementAdmission.Pending)) return;
+            if (RehydrateDue(UnityEngine.Time.realtimeSinceStartup)) { TryHydrateSession(); return; }
             bool catalogPending = !_catalogPushed;
             if (_pendingHydration.Count == 0 && !catalogPending) return;
             if (_hydrationAttempts >= MaxHydrationAttempts) return;
@@ -364,13 +416,10 @@ namespace KMHPatch.SubProtocol
         {
             _catalogPushed = false; _snapshotsRequested = false;
             _pendingHydration.Clear(); _hydrationAttempts = 0;
+            _apiLinks = 0; _lastRehydrateReal = -999f; _rehydrateDue = false;
             Features.Catalog.SiteMetadataSender.ResetForServerSwitch();
         }
 
-        internal static bool HydrationComplete => HydrationCompleteWhen(_snapshotsRequested, _pendingHydration.Count);
-
-        // The rule alone, so a test can prove a pending request blocks completion without a live transport.
-        internal static bool HydrationCompleteWhen(bool requested, int pending) => requested && pending == 0;
 
         private static void TryPushCatalog()
         {

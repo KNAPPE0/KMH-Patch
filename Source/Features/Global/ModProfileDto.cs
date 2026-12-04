@@ -32,6 +32,8 @@ namespace KMHPatch.Features.Global
         public long   Revision;
         // Empty on older servers, which is why the name lists above remain what is compared.
         public List<ModEntryDto> Entries = new List<ModEntryDto>();
+        // Copied from the server's card, never parsed from this answer.
+        public string RwtVersion = "";
 
         public ModEntryDto EntryFor(string name)
         {
@@ -94,6 +96,7 @@ namespace KMHPatch.Features.Global
         public List<string> Disallowed = new List<string>();
         public List<string> OptionalNotInstalled = new List<string>();
         public bool OrderMismatch;
+        public bool ByFolder;
 
         // Empty when the server publishes no entries; Missing is then all that is known.
         public List<ModEntryDto> MissingWorkshop = new List<ModEntryDto>();
@@ -132,6 +135,9 @@ namespace KMHPatch.Features.Global
 
             HashSet<string> mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (activeModNames != null) foreach (string m in activeModNames) if (!string.IsNullOrEmpty(m)) mine.Add(m);
+            c.ByFolder = Mods.KmhModPlan.MatchesByFolder(profile.RwtVersion);
+            List<ModEntryDto> elsewhere = c.ByFolder ? RunningElsewhere(profile, installed) : new List<ModEntryDto>();
+            foreach (ModEntryDto e in elsewhere) mine.Remove(e.Name);
 
             HashSet<string> allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string m in profile.Required) { allowed.Add(m); if (!mine.Contains(m)) c.Missing.Add(m); }
@@ -142,6 +148,8 @@ namespace KMHPatch.Features.Global
                 foreach (string m in activeModNames)
                     if (!string.IsNullOrEmpty(m) && !allowed.Contains(m) && !c.Disallowed.Contains(m))
                         c.Disallowed.Add(m);
+            foreach (ModEntryDto e in elsewhere)
+                if (!c.Disallowed.Contains(e.Name)) c.Disallowed.Add(e.Name);
 
             c.OrderMismatch = OrderDiffers(profile, KmhLocalMods.ActivePackageIds());
             Classify(c, profile, installed);
@@ -187,13 +195,14 @@ namespace KMHPatch.Features.Global
         private static void Classify(ModComparison c, ModProfileDto profile, IList<Mods.InstalledMod> installed)
         {
             if (profile.Entries.Count == 0) return;
-            FindShadowing(c, profile, installed);
+            Dictionary<string, List<Mods.InstalledMod>> byWorkshop = Mods.KmhModPlan.ByWorkshopId(installed);
+            FindShadowing(c, profile, installed, byWorkshop);
 
             foreach (string name in c.Missing)
             {
                 ModEntryDto e = profile.EntryFor(name) ?? new ModEntryDto { Name = name };
                 // An owned expansion that is switched off is a mod-list fix, not a purchase.
-                if (IsInstalled(e, installed)) c.MissingDisabled.Add(e);
+                if (IsInstalled(e, installed, byWorkshop, c.ByFolder)) c.MissingDisabled.Add(e);
                 else if (e.Kind == ModKindNames.Expansion) c.MissingExpansions.Add(e);
                 else if (e.Subscribable) c.MissingWorkshop.Add(e);
                 else c.MissingLocal.Add(e);
@@ -202,16 +211,16 @@ namespace KMHPatch.Features.Global
             foreach (string name in c.OptionalNotInstalled)
             {
                 ModEntryDto e = profile.EntryFor(name);
-                if (e != null && e.Subscribable && !IsInstalled(e, installed)) c.OptionalWorkshop.Add(e);
+                if (e != null && e.Subscribable && !IsInstalled(e, installed, byWorkshop, c.ByFolder)) c.OptionalWorkshop.Add(e);
             }
         }
 
         // An optional mod's other copy only matters while it runs; a required mod's matters as soon as it is installed.
-        private static void FindShadowing(ModComparison c, ModProfileDto profile, IList<Mods.InstalledMod> installed)
+        private static void FindShadowing(ModComparison c, ModProfileDto profile, IList<Mods.InstalledMod> installed,
+                                          Dictionary<string, List<Mods.InstalledMod>> byWorkshop)
         {
             if (installed == null) return;
             HashSet<string> required = new HashSet<string>(profile.Required, StringComparer.OrdinalIgnoreCase);
-            Dictionary<string, List<Mods.InstalledMod>> byWorkshop = Mods.KmhModPlan.ByWorkshopId(installed);
             foreach (ModEntryDto e in profile.Entries)
             {
                 if (e == null || !e.Subscribable) continue;
@@ -230,21 +239,58 @@ namespace KMHPatch.Features.Global
         }
 
         // Must resolve as the mod plan does: packageId, else a unique Workshop id, then name.
-        internal static bool IsInstalled(ModEntryDto e, IList<Mods.InstalledMod> installed)
+        internal static bool IsInstalled(ModEntryDto e, IList<Mods.InstalledMod> installed, bool byFolder) => IsInstalled(e, installed, null, byFolder);
+
+        internal static bool IsInstalled(ModEntryDto e, IList<Mods.InstalledMod> installed, Dictionary<string, List<Mods.InstalledMod>> byWorkshop, bool byFolder)
         {
             if (e == null || installed == null) return false;
-            if (string.IsNullOrEmpty(e.PackageId) && Mods.KmhModPlan.ByWorkshopId(e.Id, Mods.KmhModPlan.ByWorkshopId(installed)) != null) return true;
+            byWorkshop = byWorkshop ?? Mods.KmhModPlan.ByWorkshopId(installed);
+            Mods.InstalledMod legacy = ByIdentity(e, installed, byWorkshop);
+            if (!byFolder || !e.Subscribable || (legacy != null && Mods.KmhModPlan.IsProtected(legacy.PackageId))) return legacy != null;
+            return Mods.KmhModPlan.InFolder(e.Id, byWorkshop) != null;
+        }
+
+        private static Mods.InstalledMod ByIdentity(ModEntryDto e, IList<Mods.InstalledMod> installed, Dictionary<string, List<Mods.InstalledMod>> byWorkshop)
+        {
+            if (string.IsNullOrEmpty(e.PackageId))
+            {
+                Mods.InstalledMod sameId = Mods.KmhModPlan.ByWorkshopId(e.Id, byWorkshop);
+                if (sameId != null) return sameId;
+            }
             foreach (Mods.InstalledMod m in installed)
             {
                 if (m == null) continue;
                 if (!string.IsNullOrEmpty(e.PackageId))
                 {
                     // Another Workshop item sharing the packageId is a different mod (RoM's 1.6 original beside its continuation).
-                    if (SamePackage(m, e.PackageId) && (!e.Subscribable || !Mods.KmhWorkshop.IsWorkshopId(m.WorkshopId) || SameItem(m, e))) return true;
+                    if (SamePackage(m, e.PackageId) && (!e.Subscribable || !Mods.KmhWorkshop.IsWorkshopId(m.WorkshopId) || SameItem(m, e))) return m;
                 }
-                else if (!string.IsNullOrEmpty(e.Name) && string.Equals(m.Name, e.Name, StringComparison.OrdinalIgnoreCase)) return true;
+                else if (!string.IsNullOrEmpty(e.Name) && string.Equals(m.Name, e.Name, StringComparison.OrdinalIgnoreCase)) return m;
             }
-            return false;
+            return null;
+        }
+
+        // To RWT, a running copy of a Workshop entry outside its folder is missing and disallowed.
+        internal static List<ModEntryDto> RunningElsewhere(ModProfileDto profile, IList<Mods.InstalledMod> installed)
+        {
+            List<ModEntryDto> found = new List<ModEntryDto>();
+            if (profile == null || installed == null) return found;
+            foreach (ModEntryDto e in profile.Entries)
+            {
+                if (e == null || !e.Subscribable || string.IsNullOrEmpty(e.Name)) continue;
+                bool inFolder = false, elsewhere = false;
+                foreach (Mods.InstalledMod m in installed)
+                {
+                    if (m == null || !m.Active) continue;
+                    bool copy = !string.IsNullOrEmpty(e.PackageId) ? SamePackage(m, e.PackageId)
+                              : string.Equals(m.Name, e.Name, StringComparison.OrdinalIgnoreCase);
+                    if (!copy) continue;
+                    if (SameItem(m, e) || Mods.KmhModPlan.IsProtected(m.PackageId)) inFolder = true;
+                    else elsewhere = true;
+                }
+                if (elsewhere && !inFolder) found.Add(e);
+            }
+            return found;
         }
 
         private static bool SamePackage(Mods.InstalledMod m, string packageId)

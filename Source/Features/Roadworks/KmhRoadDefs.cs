@@ -21,7 +21,6 @@ namespace KMHPatch.Features.Roadworks
         };
 
         private static readonly Dictionary<string, RoadDef> _resolved = new Dictionary<string, RoadDef>();
-        private static readonly HashSet<string> _warned = new HashSet<string>();
 
         public static string Normalize(string tier)
         {
@@ -41,12 +40,12 @@ namespace KMHPatch.Features.Roadworks
             {
                 found = DefDatabase<RoadDef>.GetNamedSilentFail(defName);
                 if (found == null) continue;
-                if (defName != Candidates[t][0] && _warned.Add(t))
-                    KmhLog.Warn($"Roadworks: this game has no '{Candidates[t][0]}' road, so {t} roads will be built as '{defName}'.");
+                if (defName != Candidates[t][0])
+                    KmhLog.WarnOnce("road def " + t, $"Roadworks: this game has no '{Candidates[t][0]}' road, so {t} roads will be built as '{defName}'.");
                 break;
             }
-            if (found == null && _warned.Add(t))
-                KmhLog.Warn($"Roadworks: no usable RoadDef for tier '{t}' - roads of that tier cannot be drawn on this game.");
+            if (found == null)
+                KmhLog.WarnOnce("road def " + t, $"Roadworks: no usable RoadDef for tier '{t}' - roads of that tier cannot be drawn on this game.");
 
             _resolved[t] = found;
             return found;
@@ -70,18 +69,5 @@ namespace KMHPatch.Features.Roadworks
         }
 
         public static bool AllowedAtSiteTier(string tier, int siteTier) => TierRankAllowed(RankOf(tier), siteTier);
-
-        // Read off the resolved def rather than a second hard-coded ladder.
-        public static int PriorityOf(string tier)
-        {
-            RoadDef d = ForTier(tier);
-            return d?.priority ?? 0;
-        }
-
-        internal static void ResetCacheForTesting()
-        {
-            _resolved.Clear();
-            _warned.Clear();
-        }
     }
 }

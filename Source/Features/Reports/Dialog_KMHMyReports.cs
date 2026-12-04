@@ -34,7 +34,7 @@ namespace KMHPatch.Features.Reports
                 : KmhMyReports.Fetching ? KmhText.Get("KMH_MyReports_Checking", "Asking Colony Nexus for news on your reports…")
                 : KmhMyReports.LastProblem.Length > 0 ? KmhMyReports.LastProblem
                 : KmhMyReports.LastFetchUtc == DateTime.MinValue ? ""
-                : string.Format(KmhText.Get("KMH_MyReports_Checked", "Developer status checked {0} ago."), Ago(DateTime.UtcNow - KmhMyReports.LastFetchUtc));
+                : KmhText.Get("KMH_MyReports_Checked", "Developer status checked {0} ago.", Ago(DateTime.UtcNow - KmhMyReports.LastFetchUtc));
             float refreshW = KmhMyReports.Linked ? Mathf.Max(110f, Text.CalcSize(KmhText.Get("KMH_MyReports_Refresh", "Check now")).x + 24f) : 0f;
             DialogLayout.LabelTrunc(new Rect(0f, y, inRect.width - refreshW - 8f, 28f), $"<color=#A9AFB9>{state}</color>", TextAnchor.MiddleLeft);
             if (refreshW > 0f && !KmhMyReports.Fetching
@@ -104,7 +104,7 @@ namespace KMHPatch.Features.Reports
             }
             else if (!string.IsNullOrEmpty(row.Server))
                 DialogLayout.LabelTrunc(new Rect(x, r.y + 3f + line * 2f, w, line),
-                    "<color=#A9AFB9>" + string.Format(KmhText.Get("KMH_MyReports_SentFrom", "Sent while on {0}"), KmhDisplayText.Inert(row.Server, 60)) + "</color>");
+                    "<color=#A9AFB9>" + KmhText.Get("KMH_MyReports_SentFrom", "Sent while on {0}", KmhDisplayText.Inert(row.Server, 60)) + "</color>");
         }
 
         private static List<Row> Rows()

@@ -58,14 +58,15 @@ namespace KMHPatch.Features.PlayerStats
 
         private List<(string title, int rank, int total, bool reported)> _ranks; private string _ranksKey = "";
 
-        public PlayerProfilePanel(string username, string focusColonist = null) => Focus(username, focusColonist);
+        public PlayerProfilePanel(string username, string focusColonist = null, string colonistId = null) => Focus(username, focusColonist, colonistId);
 
         // Retargets in place, so clicking down a board never stacks windows.
-        public void Focus(string username, string focusColonist = null)
+        public void Focus(string username, string focusColonist = null, string colonistId = null)
         {
             bool same = KmhSession.Same(Username, username ?? "");
             Username = username ?? "";
             _focusColonist = string.IsNullOrEmpty(focusColonist) ? null : focusColonist;
+            _focusId = string.IsNullOrEmpty(colonistId) ? null : colonistId;
             if (_focusColonist != null) { _tab = Tab.Colonists; _scrollToFocus = true; }
             else if (!same) _tab = Tab.Overview;
             if (!same) { _scroll = Vector2.zero; _colScroll = Vector2.zero; CloseChild(); }
@@ -269,8 +270,9 @@ namespace KMHPatch.Features.PlayerStats
             DateTime at = PlayerStatsCache.LastUpdatedUtc;
             double age = at == DateTime.MinValue ? -1 : (DateTime.UtcNow - at).TotalSeconds;
             string when = age < 0 ? KmhText.Get("KMH_PP_FootWaiting", "waiting for the server")
-                        : age < 60 ? KmhText.Get("KMH_PP_FootJustNow", "updated just now")
-                        : KmhText.Get("KMH_PP_FootAgo", "updated {0} ago", KmhAgo.Span((long)age));
+                        // When the server last answered, which an "unchanged" reply also is: never a claim the stats changed.
+                        : age < 60 ? KmhText.Get("KMH_PP_FootJustNow", "checked just now")
+                        : KmhText.Get("KMH_PP_FootAgo", "checked {0} ago", KmhAgo.Span((long)age));
             string text = KmhText.Get("KMH_PP_Footer", "Stats {0}  ·  totals on this server", when);
             DialogLayout.LabelTrunc(r, age > StaleSeconds ? $"<color=#f0c04f>{text}</color>" : $"<color=#A9AFB9>{text}</color>");
             Text.Font = GameFont.Small;
@@ -306,7 +308,7 @@ namespace KMHPatch.Features.PlayerStats
                 (KmhText.Get("KMH_PP_TileRep", "Reputation"), string.IsNullOrEmpty(tier) && rep == 0 ? "—" : rep.ToString("N0"),
                     string.IsNullOrEmpty(tier) ? KmhText.Get("KMH_PP_TileRepNone", "No reputation recorded yet.") : tier),
                 (KmhText.Get("KMH_PP_TileTrade", "Trade volume"), S(e.SalesEarned + e.PurchasesSpent),
-                    KmhText.Get("KMH_PP_TileTradeTip", "{0} earned from sales, {1} spent on purchases.", S(e.SalesEarned), S(e.PurchasesSpent))),
+                    KmhText.Get("KMH_PP_TileTradeTip", "{0} earned from marketplace sales, {1} spent on marketplace purchases.", S(e.SalesEarned), S(e.PurchasesSpent))),
                 (KmhText.Get("KMH_PP_TileDonated", "Donated"), S(e.SilverDonated),
                     KmhText.Get("KMH_PP_TileDonatedTip", "Silver given to guild vaults and server projects.")),
                 (KmhText.Get("KMH_PP_TileTime", "Time played"), Reported(e, e.TimePlayedHours > 0 ? $"{e.TimePlayedHours:N0}h" : "—"),
@@ -632,8 +634,11 @@ namespace KMHPatch.Features.PlayerStats
             }, empty);
         }
 
+        // By id when one was given, so namesakes are not both highlighted; by name for servers that send no id.
         private bool IsFocus(ColonistEntry c)
-            => _focusColonist != null && c != null && string.Equals(c.Name ?? "", _focusColonist, StringComparison.OrdinalIgnoreCase);
+            => c != null && (_focusId != null ? string.Equals(c.Id, _focusId, StringComparison.Ordinal)
+                           : _focusColonist != null && string.Equals(c.Name ?? "", _focusColonist, StringComparison.OrdinalIgnoreCase));
+        private string _focusId;
 
         private static void DrawFocus(Rect r)
         {

@@ -57,7 +57,7 @@ namespace KMHPatch.Features.Chat
                 rx -= VolW;
                 Rect volR = new Rect(rx, bar.y + 6f, VolW, h - 12f);
                 float shown = ChatVideoPlayer.Muted ? 0f : ChatVideoPlayer.Volume;
-                if (Bar(volR, "vol", shown, out float picked)) ChatVideoPlayer.SetVolume(picked);
+                if (Bar(volR, inFullscreen ? "full:vol" : "vol", shown, out float picked)) ChatVideoPlayer.SetVolume(picked);
                 TooltipHandler.TipRegion(new Rect(rx, bar.y, VolW, h),
                     "Volume. This is scaled by RimWorld's master volume, so the game's own slider still applies.");
                 rx -= Gap;
@@ -96,7 +96,8 @@ namespace KMHPatch.Features.Chat
                 if (ChatVideoPlayer.CanSeek)
                 {
                     float fill = len > 0d ? (float)(ChatVideoPlayer.Position / len) : 0f;
-                    if (Bar(seekR, "seek", fill, out float at)) ChatVideoPlayer.Seek(at * len);
+                    // Per bar, so a drag started on the inline bar never moves the fullscreen one, or the reverse.
+                    if (Bar(seekR, inFullscreen ? "full:seek" : "seek", fill, out float at)) ChatVideoPlayer.Seek(at * len);
                     TooltipHandler.TipRegion(new Rect(x, bar.y, seekW, h), "Click or drag to seek. Arrow keys jump 5 seconds in fullscreen.");
                 }
                 else

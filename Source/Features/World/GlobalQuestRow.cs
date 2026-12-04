@@ -54,8 +54,9 @@ namespace KMHPatch.Features.World
 
                 GameFont   pf = Text.Font;   Text.Font   = GameFont.Small;
                 // The game's own label: "Meat_Horse" is a def name, not something a player should read.
-                string targetLabel = deliver ? UI.ItemLabels.ResolveLabel(q.TargetDefName)
-                                             : DefDatabase<PawnKindDef>.GetNamedSilentFail(q.TargetDefName ?? "")?.label ?? q.TargetDefName;
+                // Build and deliver name things, a hunt names a pawn kind; an unknown name is shown as plain text.
+                string targetLabel = deliver || build ? UI.ItemLabels.ResolveLabel(q.TargetDefName)
+                                   : DefDatabase<PawnKindDef>.GetNamedSilentFail(q.TargetDefName ?? "")?.label ?? UI.KmhDisplayText.Inert(q.TargetDefName ?? "", 60);
                 // One sentence per objective, so a translation can put the verb after the target.
                 string progress = build   ? KmhText.Get("KMH_World_ProgressBuild", "{0}/{1} Build {2}", q.ProgressQty, q.GoalQty, targetLabel)
                                 : deliver ? KmhText.Get("KMH_World_ProgressDeliver", "{0}/{1} Deliver {2}", q.ProgressQty, q.GoalQty, targetLabel)

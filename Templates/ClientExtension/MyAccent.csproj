@@ -36,10 +36,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Krafs.Rimworld.Ref" Version="1.6.4633" />
-  </ItemGroup>
-
-  <ItemGroup>
     <!-- Reference KMH.Sdk.Client (NOT KMHPatch.dll). The SDK is the
          stable contract; Colony Nexus internals can shift between
          releases. -->

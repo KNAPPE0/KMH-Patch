@@ -63,7 +63,8 @@ namespace KMHPatch.Features.Discord
         public static AdvertiseBlock WhyNotAdvertised(ServerCardDto card)
         {
             if (!KMHPatchMod.SettingsOrDefault.AllowDiscordJoin) return AdvertiseBlock.JoinsOff;
-            if (card == null || string.IsNullOrEmpty(card.ServerId)) return AdvertiseBlock.NotListed;
+            // An id the join readers would refuse advertises an invite nobody can accept.
+            if (card == null || !KmhPresenceJoin.IsIssuedServerId(card.ServerId)) return AdvertiseBlock.NotListed;
             if (!card.FromPublicDirectory) return AdvertiseBlock.NotListed;
             if (card.RequiresPassword) return AdvertiseBlock.PasswordRequired;
             if (!card.TrySplitEndpoint(out _, out _)) return AdvertiseBlock.NoAddress;

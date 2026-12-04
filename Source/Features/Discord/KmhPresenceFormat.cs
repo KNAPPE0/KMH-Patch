@@ -63,9 +63,9 @@ namespace KMHPatch.Features.Discord
                 if (mp)
                 {
                     p.Details = Line(MultiplayerLines(), seed, PresenceKind.None, choice, nowUtc);
-                    p.State = server ?? "";
+                    p.State = server;
                     Badge(p, session, PresenceTier.Normal);
-                    Party(p, session);
+                    Party(p, session, s, seed);
                 }
                 else
                 {
@@ -84,14 +84,14 @@ namespace KMHPatch.Features.Discord
             PresenceIcon icon = KmhPresenceCatalog.IconFor(k);
             if (mp)
             {
-                p.State = server ?? sub;
+                p.State = server;
                 Badge(p, session, choice.Tier);
                 if (choice.Tier > PresenceTier.Normal || p.SmallImageKey.Length == 0)
                 {
                     p.SmallImageKey = KmhPresenceCatalog.AssetFor(icon);
                     p.SmallImageText = KmhDiscordRpc.Trim(sub.Length > 0 ? sub : KmhPresenceCatalog.IconText(icon), 128);
                 }
-                Party(p, session);
+                Party(p, session, s, seed);
             }
             else
             {
@@ -153,15 +153,16 @@ namespace KMHPatch.Features.Discord
             return KmhDiscordRpc.Trim(line, 128);
         }
 
-        private static void Party(KmhDiscordRpc.Presence p, PresenceSession session)
+        private static void Party(KmhDiscordRpc.Presence p, PresenceSession session, KMHPatchSettings s, int seed)
         {
             ServerCardDto card = session.Card;
             if (card == null || card.MaxPlayers <= 0) return;
-            p.PartyId = "kmh-" + card.ServerId;
             p.PartySize = Math.Max(1, card.Players);
             p.PartyMax = card.MaxPlayers;
             p.PartyPublic = KmhJoinGate.MayAdvertise(card);
             p.JoinSecret = session.JoinAdvertisable && KmhJoinGate.MayAdvertise(card) ? KmhPresenceJoin.Secret(card) : "";
+            // Discord's API exposes the party id: with the name hidden it names the server only if an invite does anyway.
+            p.PartyId = s.DiscordShowServerName || p.JoinSecret.Length > 0 ? "kmh-" + card.ServerId : "kmh-" + seed.ToString("x8");
         }
 
         // On a server the second line is the server's name, so the colony goes on the logo's tooltip instead.

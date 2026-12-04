@@ -459,13 +459,15 @@ namespace KMHPatch.Features.Reports
 
         private static string PrivacyLine()
             => KmhText.Get("KMH_Report_Privacy",
-                "Never included: passwords, account tokens, chat or save files. Your Windows user folder is removed from every path.");
+                "Never included: passwords, account tokens, save files, or the text of chat and mail (only a chat link that failed to open can appear). Your Windows user folder is removed from every path.");
 
         private void DrawFooter(Rect rect, bool available)
         {
             float y = rect.height - DialogLayout.FooterReserve + 6f;
             const float w = 150f, h = 32f;
 
+            // The only way to My reports from the main menu, where a reply toast can appear before any game is loaded.
+            if (Widgets.ButtonText(new Rect(118f, y, w, h), KmhText.Get("KMH_MyReports_Title", "My reports"))) Dialog_KMHMyReports.Open();
             if (KmhReportClient.Phase == ReportPhase.Idle)
             {
                 if (Widgets.ButtonText(new Rect(0f, y, 110f, h), KmhText.Get("KMH_Common_Cancel", "Cancel"))) Close();
@@ -604,7 +606,7 @@ namespace KMHPatch.Features.Reports
                 ["severity"]           = f.Severity,
                 ["frequency"]          = f.Frequency,
                 ["destinations"]       = new JArray(ReportDestinations.Of(f.ToServer, f.ToDevelopers).ToArray()),
-                ["client_version"]     = KmhProtocol.DisplayVersion + "+" + KmhProtocol.UiBuildTag,
+                ["client_version"]     = KmhProtocol.ClientBuild,
                 ["screenshot"]         = screenshotBytes > 0
                     ? KmhText.Get("KMH_Report_PreviewShot", "a JPEG picture, {0} KB", ((screenshotBytes + 1023) / 1024).ToString()) : "",
                 ["client_diagnostics"] = diag,

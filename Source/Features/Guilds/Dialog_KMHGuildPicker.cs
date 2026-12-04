@@ -31,7 +31,7 @@ namespace KMHPatch.Features.Guilds
 
             // Never promises "instantly": an owner can require proximity to the hall, and that rule is not on the snapshot.
             y += DialogLayout.LabelWrapped(0f, y, rect.width,
-                "<color=#A9AFB9>Open guilds take you without an invite; invite-only guilds need one from their officers. " +
+                "<color=#A9AFB9>Open guilds take you without an invite; invite-only guilds need one from a guild Moderator or above. " +
                 "Some servers also require you to be near the guild's hall.</color>") + 4f;
 
             _search = DialogLayout.SearchField(new Rect(0f, y, rect.width, 28f), _search, "Search guilds");

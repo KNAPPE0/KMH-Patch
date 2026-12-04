@@ -11,9 +11,7 @@ namespace KMHPatch.Features.Global
 {
     internal static class KmhDirectoryStream
     {
-        public static bool Connected { get; private set; }
         public static long Revision { get; private set; }
-        public static DateTime LastEventUtc { get; private set; }
 
         internal static Action Resync = () => _ = KmhDirectoryClient.RefreshNowAsync(TimeSpan.FromSeconds(12));
 
@@ -45,7 +43,6 @@ namespace KMHPatch.Features.Global
             lock (_gate) { cts = _cts; _cts = null; }
             if (cts == null) return;
             try { cts.Cancel(); } catch (Exception) { }
-            Connected = false;
         }
 
         // The first event after connect is the baseline; repeats and late ones change nothing; a forward jump re-reads.
@@ -55,7 +52,6 @@ namespace KMHPatch.Features.Global
         {
             Stop();
             Revision = 0;
-            LastEventUtc = default;
         }
 
         private static async Task RunAsync(CancellationToken ct)
@@ -72,7 +68,6 @@ namespace KMHPatch.Features.Global
                 catch (NotSupportedException ex) { KmhLog.Info($"Directory stream: not opened ({ex.Message}); the list refreshes by polling instead."); return; }
                 catch (Exception ex) { KmhLog.Debug($"Directory stream: {ex.GetType().Name}; reconnecting."); }
 
-                Connected = false;
                 if (ct.IsCancellationRequested) return;
                 try { await Task.Delay(BackoffFor(attempt++), ct).ConfigureAwait(false); }
                 catch (OperationCanceledException) { return; }
@@ -92,7 +87,6 @@ namespace KMHPatch.Features.Global
             {
                 if (socket == null) throw new NotSupportedException("this runtime cannot check the directory's certificate per connection");
                 await socket.ConnectAsync(new Uri(url), ct).ConfigureAwait(false);
-                Connected = true;
 
                 bool carried = false;
                 byte[] buffer = new byte[16 * 1024];
@@ -100,28 +94,15 @@ namespace KMHPatch.Features.Global
                 {
                     while (!ct.IsCancellationRequested && socket.State == WebSocketState.Open)
                     {
-                        WebSocketReceiveResult got = await socket.ReceiveAsync(
-                            new ArraySegment<byte>(buffer), ct).ConfigureAwait(false);
-                        if (got.MessageType == WebSocketMessageType.Close)
-                        {
-                            // Refused rather than dropped, so the backoff is left to escalate.
-                            if (socket.CloseStatus == WebSocketCloseStatus.PolicyViolation) return false;
-                            break;
-                        }
-                        if (got.Count <= 0 && !got.EndOfMessage) continue;
-
-                        // A card may span several receives; parsing a partial frame dropped events larger than the buffer.
-                        if (frame.Length + got.Count > MaxFrameBytes)
+                        var (kind, text) = await KmhSocketText.NextAsync(socket, buffer, frame, MaxFrameBytes, ct).ConfigureAwait(false);
+                        if (kind == SocketRead.Refused) return false;
+                        if (kind == SocketRead.Closed) break;
+                        if (kind == SocketRead.TooLarge)
                         {
                             KmhLog.Debug("Directory stream: a frame exceeded the size cap; reconnecting.");
                             return carried;
                         }
-                        frame.Write(buffer, 0, got.Count);
-                        if (!got.EndOfMessage) continue;
-
                         carried = true;
-                        string text = Encoding.UTF8.GetString(frame.GetBuffer(), 0, (int)frame.Length);
-                        frame.SetLength(0);
                         ApplyFrom(text, generation);
                     }
                 }
@@ -155,7 +136,6 @@ namespace KMHPatch.Features.Global
             // A gap means a missed event: re-read rather than half-apply, and take this revision as the new baseline.
             bool gap = IsGap(Revision, revision);
             Revision = revision;
-            LastEventUtc = DateTime.UtcNow;
 
             if (type == "hello" || gap)
             {

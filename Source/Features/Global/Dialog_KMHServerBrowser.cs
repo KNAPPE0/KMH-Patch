@@ -286,24 +286,68 @@ namespace KMHPatch.Features.Global
               : _tab == BrowserTab.Favorites || _tab == BrowserTab.Recent ? HistoryCards(_tab)
               : KmhDirectoryClient.Cards;
             _rows.Clear();
+            int offline = 0;
             foreach (ServerCardDto c in all)
             {
                 if (_tab == BrowserTab.Official && !c.Official) continue;
                 if (_tab == BrowserTab.Community && (c.Official || ServerEnvironment.IsTest(c))) continue;
                 if (_tab == BrowserTab.Test && !ServerEnvironment.IsTest(c)) continue;
                 // Dead rows in the default view make a working browser look broken; search and favourites still find them.
-                if (_tab == BrowserTab.All && c.Status == "Offline" && string.IsNullOrEmpty(_search)
-                    && !SeenServersStoreBridge.IsFavorite(c.ServerId)) continue;
+                if (HidesOffline(_tab, c.Status, _search, Servers.SeenServersStore.IsFavorite(c.ServerId))) { offline++; continue; }
                 if (!BrowserSorting.Matches(_search, c.Name, c.Tags, c.Region)) continue;
                 if (!MatchesSelectedTags(c)) continue;
                 _rows.Add(new Ranked { Key = KeyFor(c), Card = c });
             }
 
             _rows.Sort((a, b) => BrowserSorting.Compare(a.Key, b.Key, _sort));
+            _offlineNote = OfflineNote(offline);
 
             List<ServerCardDto> shown = new List<ServerCardDto>(_rows.Count);
             foreach (Ranked row in _rows) shown.Add(row.Card);
             return shown;
+        }
+
+        // Built with the rows, twice a second at most, so the list draws it without formatting each frame.
+        private string _offlineNote;
+
+        internal static bool HidesOffline(BrowserTab tab, string status, string search, bool favourite)
+            => tab == BrowserTab.All && status == "Offline" && string.IsNullOrEmpty(search) && !favourite;
+
+        internal static string OfflineNote(int hidden)
+            => hidden <= 0 ? null : KmhText.Get("KMH_Browser_OfflineHidden", "{0} offline server(s) hidden. Search by name, or add one to Favourites, to see it here.", hidden);
+
+        // Double-click joins only where the Join button would: never past a blocker, never over a running preparation.
+        internal static bool JoinsOnDoubleClick(CompatState state, bool preparing) => !preparing && !KmhCompatibility.IsBlocking(state);
+
+        internal static string ModListText(string serverName, ModProfileDto profile)
+        {
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine(KmhText.Get("KMH_Browser_ModListHeader", "Mods for {0}, in load order:", serverName ?? ""));
+            List<ModEntryDto> entries = new List<ModEntryDto>(profile?.Entries ?? new List<ModEntryDto>());
+            if (entries.Count == 0 && profile != null)
+            {
+                foreach (string name in profile.Required) entries.Add(new ModEntryDto { Name = name });
+                foreach (string name in profile.Optional) entries.Add(new ModEntryDto { Name = name, Role = ModRoleNames.Optional });
+            }
+            List<string> order = profile?.Order ?? new List<string>();
+            int Rank(ModEntryDto e)
+            {
+                int i = e.PackageId.Length == 0 ? -1 : order.FindIndex(p => string.Equals(p, e.PackageId, StringComparison.OrdinalIgnoreCase));
+                return i < 0 ? int.MaxValue : i;
+            }
+            List<ModEntryDto> sorted = new List<ModEntryDto>(entries);
+            sorted.Sort((a, b) => { int c = Rank(a).CompareTo(Rank(b)); return c != 0 ? c : entries.IndexOf(a).CompareTo(entries.IndexOf(b)); });
+            int n = 0;
+            foreach (ModEntryDto e in sorted)
+            {
+                sb.Append(++n).Append(". ").Append(e.Name);
+                if (e.PackageId.Length > 0) sb.Append(" [").Append(e.PackageId).Append(']');
+                if (e.Role == ModRoleNames.Optional) sb.Append(' ').Append(KmhText.Get("KMH_Browser_ModListOptional", "(optional)"));
+                if (e.Kind == ModKindNames.Expansion) sb.Append(' ').Append(KmhText.Get("KMH_Browser_ModListDlc", "(DLC)"));
+                else if (e.Subscribable) sb.Append(" - https://steamcommunity.com/sharedfiles/filedetails/?id=").Append(e.Id);
+                sb.AppendLine();
+            }
+            return sb.ToString();
         }
 
         private bool MatchesSelectedTags(ServerCardDto card)
@@ -356,19 +400,41 @@ namespace KMHPatch.Features.Global
             }
         }
 
+        // Every card is filtered, checked and sorted, so a frame reuses the list until a choice or the directory changes;
+        // the rest (compatibility settling as mod profiles arrive, favourites, friends, history) is re-read twice a second.
+        private List<ServerCardDto> VisibleNow()
+        {
+            int tagHash = _tags.Count;
+            foreach (string t in _tags) tagHash ^= StringComparer.OrdinalIgnoreCase.GetHashCode(t);
+            var key = ((object)KmhDirectoryClient.Cards, _tab, _search, _sort, tagHash);
+            float now = Time.realtimeSinceStartup;
+            if (_visible == null || !key.Equals(_visibleFor) || now - _visibleAt >= 0.5f || now < _visibleAt)
+            {
+                _visible = Visible();
+                _visibleFor = key;
+                _visibleAt = now;
+            }
+            return _visible;
+        }
+
+        private List<ServerCardDto> _visible;
+        private (object, BrowserTab, string, BrowserSort, int) _visibleFor;
+        private float _visibleAt;
+
         private bool PagedTab => _tab == BrowserTab.All || _tab == BrowserTab.Official || _tab == BrowserTab.Community || _tab == BrowserTab.Test;
 
         private void DrawList(Rect rect)
         {
             Widgets.DrawMenuSection(rect);
-            List<ServerCardDto> rows = Visible();
+            List<ServerCardDto> rows = VisibleNow();
             bool more = PagedTab && KmhDirectoryClient.HasMore;
             bool unlistedNote = (_tab == BrowserTab.Favorites || _tab == BrowserTab.Recent) && _historyUnlisted > 0;
+            string offlineNote = _offlineNote;
 
             if (rows.Count == 0 && !more) { DrawEmptyState(rect.ContractedBy(12f)); return; }
 
             Rect inner = rect.ContractedBy(4f);
-            float footer = (more ? 36f : 0f) + (unlistedNote ? 26f : 0f);
+            float footer = (more ? 36f : 0f) + (unlistedNote ? 26f : 0f) + (offlineNote != null ? 26f : 0f);
             Rect view = new Rect(0f, 0f, inner.width - 18f, rows.Count * (CardH + 4f) + footer);
             Widgets.BeginScrollView(inner, ref _listScroll, view);
 
@@ -386,6 +452,15 @@ namespace KMHPatch.Features.Global
                 Text.Font = GameFont.Tiny;
                 Widgets.Label(new Rect(8f, y + 4f, view.width - 16f, 20f),
                     KmhText.Get("KMH_Browser_HistoryUnlisted", "{0} more you know of are not listed right now.", _historyUnlisted));
+                Text.Font = GameFont.Small;
+                GUI.color = Color.white;
+                y += 26f;
+            }
+            if (offlineNote != null)
+            {
+                GUI.color = new Color(0.65f, 0.65f, 0.65f);
+                Text.Font = GameFont.Tiny;
+                Widgets.Label(new Rect(8f, y + 4f, view.width - 16f, 20f), offlineNote.Truncate(view.width - 16f));
                 Text.Font = GameFont.Small;
                 GUI.color = Color.white;
                 y += 26f;
@@ -457,6 +532,15 @@ namespace KMHPatch.Features.Global
             Text.Font = GameFont.Small;
             Text.Anchor = TextAnchor.UpperLeft;
 
+            Event e = Event.current;
+            if (e.type == EventType.MouseDown && e.button == 0 && e.clickCount == 2 && Mouse.IsOver(rect)
+                && JoinsOnDoubleClick(KmhCompatibility.Evaluate(card), Features.Mods.KmhJoinPreparation.IsFor(card.ServerId)))
+            {
+                e.Use();
+                _selectedServerId = card.ServerId;
+                Join(card);
+                return;
+            }
             if (Widgets.ButtonInvisible(rect) && _selectedServerId != card.ServerId) { _selectedServerId = card.ServerId; _detailScroll = Vector2.zero; }
         }
 
@@ -619,9 +703,10 @@ namespace KMHPatch.Features.Global
             if (!string.IsNullOrEmpty(card.Region)) Row(list, KmhText.Get("KMH_Browser_Region", "Region"), card.Region);
             if (card.Languages.Count > 0)
                 Row(list, KmhText.Get("KMH_Browser_Languages", "Languages"), string.Join(" / ", card.Languages.ToArray()));
-            Row(list, KmhText.Get("KMH_Browser_Address", "Address"),
-                string.IsNullOrEmpty(card.JoinEndpoint)
-                    ? KmhText.Get("KMH_Browser_Address_None", "not published") : card.JoinEndpoint);
+            if (string.IsNullOrEmpty(card.JoinEndpoint))
+                Row(list, KmhText.Get("KMH_Browser_Address", "Address"), KmhText.Get("KMH_Browser_Address_None", "not published"));
+            else
+                LinkRow(list, KmhText.Get("KMH_Browser_Address", "Address"), card.JoinEndpoint);
             // Covered by the heartbeat signature, so it can be trusted; RWT asks for the password at the door.
             Row(list, KmhText.Get("KMH_Browser_Password", "Password"),
                 card.RequiresPassword
@@ -638,6 +723,18 @@ namespace KMHPatch.Features.Global
             Row(list, "Colony Nexus", card.KmhVersion);
             Row(list, KmhText.Get("KMH_Browser_Protocol", "Colony Nexus protocol"), "v" + card.Protocol);
             Row(list, KmhText.Get("KMH_Browser_Mods", "Mods"), KmhCompatibility.ModsLabel(card));
+            ModProfileDto profile = ModProfileClient.Peek(card.ServerId)?.Profile;
+            if (profile != null && (profile.Entries.Count > 0 || profile.Required.Count > 0))
+            {
+                Rect copyMods = list.GetRect(28f);
+                copyMods.width = Mathf.Min(copyMods.width, 220f);
+                if (Widgets.ButtonText(copyMods, KmhText.Get("KMH_Browser_CopyModList", "Copy mod list")))
+                {
+                    GUIUtility.systemCopyBuffer = ModListText(card.Name, profile);
+                    Notifications.KmhNotifications.Positive(KmhText.Get("KMH_Browser_ModListCopied", "Mod list copied, with Steam Workshop links. Paste it into a note or a chat."));
+                }
+                TooltipHandler.TipRegion(copyMods, KmhText.Get("KMH_Browser_CopyModList_Tip", "Copies this server's mods in load order, each with its package id and Steam Workshop link, for a mod manager or a friend. \"Prepare and join\" sets them up for you."));
+            }
 
             _detailH = list.CurHeight + 12f;
             list.End();
@@ -658,7 +755,7 @@ namespace KMHPatch.Features.Global
             {
                 ModProfileClient.Entry e = ModProfileClient.Peek(card.ServerId);
                 if (e != null && !string.IsNullOrEmpty(e.ErrorCode))
-                    return KmhText.Get("KMH_Browser_Why_ModsUnchecked", "This server's mod list could not be read just now ({0}), so it could not be compared. You can still join, and RimWorld Together checks at the door.", e.ErrorCode);
+                    return KmhText.Get("KMH_Browser_Why_ModsUnchecked", "This server's mod list could not be read just now, so it could not be compared. You can still join, and RimWorld Together checks at the door.", e.ErrorCode);
             }
             return KmhCompatibility.Explain(card, state);
         }
@@ -697,11 +794,11 @@ namespace KMHPatch.Features.Global
             ActionLayout(rect.width, Features.Mods.KmhJoinPreparation.CanRestoreModList && !Features.Mods.KmhJoinPreparation.Active,
                          out float favW, out float restoreW, out float primaryW);
 
-            bool fav = SeenServersStoreBridge.IsFavorite(card.ServerId);
+            bool fav = Servers.SeenServersStore.IsFavorite(card.ServerId);
             Rect favR = new Rect(rect.x, rect.y, favW, rect.height);
             string favLabel = fav ? KmhText.Get("KMH_Browser_Favourited", "★ Favourite") : KmhText.Get("KMH_Browser_AddFavourite", "☆ Add favourite");
             if (Widgets.ButtonText(favR, favLabel.Truncate(favR.width - 10f)))
-                SeenServersStoreBridge.ToggleFavorite(card.ServerId, card.Name);
+                Servers.SeenServersStore.SetFavorite(card.ServerId, card.Name, !fav);
             TooltipHandler.TipRegion(favR, fav ? KmhText.Get("KMH_Browser_Favourited_Tip", "In your Favourites. Click to remove it.")
                                                : KmhText.Get("KMH_Browser_AddFavourite_Tip", "Keep this server in your Favourites tab."));
 
@@ -809,34 +906,29 @@ namespace KMHPatch.Features.Global
 
         private void Join(ServerCardDto card)
         {
+            if (TryJoin(card)) Close();
+        }
+
+        // Every Join on a directory card - browser, Friends - goes through this, so none skips a check RWT relies on.
+        internal static bool TryJoin(ServerCardDto card)
+        {
             // Re-checked on click: a refresh may have changed the row since it drew an enabled Join.
             Features.Discord.JoinDecision decision = Features.Discord.KmhJoinGate.MayJoin(
                 card, directoryFresh: true, source: Features.Discord.JoinSource.Browser);
             if (!decision.Allowed)
             {
                 Messages.Message(decision.Explain(card), MessageTypeDefOf.RejectInput, false);
-                return;
+                return false;
             }
 
             if (!card.TrySplitEndpoint(out string host, out int port))
             {
                 Messages.Message(KmhText.Get("KMH_Browser_Join_NoAddress",
                     "This server has not published a connection address."), MessageTypeDefOf.RejectInput, false);
-                return;
+                return false;
             }
 
-            // RWT's own Join asks for an account first; connecting without one sends an empty name.
-            if (RwtCompat.LoginLooksValid() == false)
-            {
-                if (RwtCompat.PromptLogin())
-                    Messages.Message(KmhText.Get("KMH_Browser_Join_NeedsAccount",
-                        "RimWorld Together needs a player name and password first. Save them in its Account Setup window, then press Join again."),
-                        MessageTypeDefOf.CautionInput, false);
-                else
-                    Messages.Message(KmhText.Get("KMH_Prep_NoAccountPrompt", "RimWorld Together has no saved account and Colony Nexus could not open its account window. Use RimWorld Together's own Join once to create one."),
-                        MessageTypeDefOf.RejectInput, false);
-                return;
-            }
+            if (RwtAccountMissing()) return false;
 
             // Recorded before connecting, so a server that refuses at the door is still in Recent to try again.
             Features.Servers.SeenServersStore.Record(card.ServerId, card.Name, card.JoinEndpoint,
@@ -844,10 +936,24 @@ namespace KMHPatch.Features.Global
             if (!RwtCompat.ConnectTo(host, port, card.ServerId))
             {
                 Messages.Message(KmhText.Get("KMH_Browser_Join_Failed",
-                    "RimWorld Together would not start the connection."), MessageTypeDefOf.RejectInput, false);
-                return;
+                    "RimWorld Together would not start the connection: it is probably still connected to, or leaving, another server. Wait a moment, then press Join again."), MessageTypeDefOf.RejectInput, false);
+                return false;
             }
-            Close();
+            return true;
+        }
+
+        // RWT's own Join asks for an account first; connecting without one sends an empty name. Opens its window if it can.
+        internal static bool RwtAccountMissing()
+        {
+            if (RwtCompat.LoginLooksValid() != false) return false;
+            if (RwtCompat.PromptLogin())
+                Messages.Message(KmhText.Get("KMH_Browser_Join_NeedsAccount",
+                    "RimWorld Together needs a player name and password first. Save them in its Account Setup window, then press Join again."),
+                    MessageTypeDefOf.CautionInput, false);
+            else
+                Messages.Message(KmhText.Get("KMH_Prep_NoAccountPrompt", "RimWorld Together has no saved account and Colony Nexus could not open its account window. Use RimWorld Together's own Join once to create one."),
+                    MessageTypeDefOf.RejectInput, false);
+            return true;
         }
 
         // Built by this client from the directory's own address, so it is the one link here no owner typed.

@@ -166,7 +166,15 @@ namespace KMHPatch.Features.Global
                 ct).ConfigureAwait(false);
             if (!page.Ok) { MarkFailure(page, generation); return; }
 
-            List<ServerCardDto> parsed = DirectoryParse.Cards(page.Body, out string next);
+            // A field of an unexpected type throws in the casts: a failed refresh, backed off like any other, not retried every frame.
+            List<ServerCardDto> parsed; string next = null; int servers = 0, players = 0;
+            try
+            {
+                parsed = DirectoryParse.Cards(page.Body, out next);
+                servers = DirectoryParse.Int(summary.Body, "server_count");
+                players = DirectoryParse.Int(summary.Body, "player_count");
+            }
+            catch (Exception ex) { KmhLog.Debug($"Global: directory answer unreadable: {ex.Message}"); parsed = null; }
             if (parsed == null) { MarkFailure(page, generation, "KMH-SEC-503"); return; }
 
             List<ServerCardDto> published;
@@ -183,13 +191,13 @@ namespace KMHPatch.Features.Global
                 }
                 _cards = published;
                 _nextCursor = next;
-                ServerCount = DirectoryParse.Int(summary.Body, "server_count");
-                PlayerCount = DirectoryParse.Int(summary.Body, "player_count");
+                ServerCount = servers;
+                PlayerCount = players;
                 MarkLive(cardsAreLive: true);
             }
 
             Persist(generation, force: true);
-            try { if (generation == Generation) SeenServersStoreBridge.AdoptNames(published); }
+            try { if (generation == Generation) AdoptNames(published); }
             catch (Exception ex) { KmhLog.Debug($"Browser: refreshing local history failed: {ex.Message}"); }
 
             // Discord presence names the server from this list; without this it says "a private server" until the next push.
@@ -222,6 +230,21 @@ namespace KMHPatch.Features.Global
                 catch (Exception ex) { KmhLog.Debug($"Global: loading more servers failed: {ex.Message}"); }
                 finally { _gate.Exit(); }
             });
+        }
+
+        // Servers the player has seen keep the directory's current name, endpoint and versions.
+        private static int AdoptNames(IList<ServerCardDto> cards)
+        {
+            if (cards == null || cards.Count == 0) return 0;
+            var fresh = new List<Servers.SeenServersStore.Entry>(cards.Count);
+            foreach (ServerCardDto c in cards)
+                if (!string.IsNullOrEmpty(c?.ServerId))
+                    fresh.Add(new Servers.SeenServersStore.Entry
+                    {
+                        ServerId = c.ServerId, Name = c.Name ?? "", Endpoint = c.JoinEndpoint ?? "",
+                        KmhVersion = c.KmhVersion ?? "", RwtVersion = c.RwtVersion ?? "",
+                    });
+            return Servers.SeenServersStore.RefreshFromDirectory(fresh);
         }
 
         // Throttled for pushes (every heartbeat is one); writes the newest list so racing writers never leave an older one.

@@ -75,13 +75,19 @@ namespace KMHPatch.SubProtocol
             }
         }
 
-        // Chat fragments join on the main thread; each API link has its own assembler.
-        private static readonly Assembler MainThread = new Assembler();
+        // Each transport joins its own, never dispatch: chat's join where they arrive, on RWT's network thread, so a large transfer costs the game no frame.
+        private static Assembler _chat = new Assembler();
 
-        public static KmhEnvelope Accept(KmhEnvelope frag) => MainThread.Accept(frag);
+        internal static KmhEnvelope AcceptFromChat(KmhEnvelope frag)
+        {
+            Assembler a = System.Threading.Volatile.Read(ref _chat);
+            lock (a) return a.Accept(frag);
+        }
 
-        // A new server owns its own transfers; anything half-assembled belongs to the connection we just left.
-        public static void Clear() => MainThread.Clear();
+        internal static int OpenChatTransfersForTest { get { Assembler a = System.Threading.Volatile.Read(ref _chat); lock (a) return a.OpenTransfers; } }
+
+        // Half-joined transfers belong to the connection just left; replaced, not cleared, so this never waits on a join.
+        public static void Clear() => System.Threading.Volatile.Write(ref _chat, new Assembler());
 
         // Not thread-safe: one per feeding thread.
         internal sealed class Assembler

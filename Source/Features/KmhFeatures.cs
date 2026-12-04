@@ -5,8 +5,6 @@ namespace KMHPatch.Features
     {
         public static void SetDisabled(string csv) => UI.KmhDashboardState.ApplyDisabled(csv, present: csv != null);
 
-        public static void Clear() => UI.KmhDashboardState.ResetForNewConnection();
-
         public static bool IsEnabled(string feature) => UI.KmhDashboardState.IsEnabled(feature);
     }
 }

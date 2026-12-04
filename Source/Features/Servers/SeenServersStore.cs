@@ -46,12 +46,19 @@ namespace KMHPatch.Features.Servers
         internal const int MaxRemembered = 100;
 
         private static readonly object _lock = new object();
+        // Writes queue here, so the list lock is never held across a durable flush.
+        private static readonly object _fileLock = new object();
         private static List<Entry> _entries;
 
         // GenFilePaths reaches into Unity, which the offline self-test runner has no engine for.
-        internal static string RootOverrideForTest;
+        private static string _rootOverride;
+        internal static string RootOverrideForTest
+        {
+            get => _rootOverride;
+            set { WaitForWritesForTest(TimeSpan.FromSeconds(10)); _rootOverride = value; }
+        }
 
-        private static string Root => RootOverrideForTest
+        private static string Root => _rootOverride
             ?? Persistence.KmhDataFolder.Root;
 
         private static string FilePath       => Path.Combine(Root, "seen-servers.json");
@@ -99,18 +106,18 @@ namespace KMHPatch.Features.Servers
                 entry.MakeInert();
 
                 PruneNoLock(DateTime.UtcNow);
-                SaveNoLock();
             }
+            _save.Request();
         }
 
         // A renamed or moved server would otherwise keep its old name here until the player next joined it.
         public static int RefreshFromDirectory(IList<Entry> current)
         {
             if (current == null || current.Count == 0) return 0;
+            int changed = 0;
             lock (_lock)
             {
                 LoadNoLock();
-                int changed = 0;
                 foreach (Entry fresh in current)
                 {
                     if (fresh == null || string.IsNullOrEmpty(fresh.ServerId)) continue;
@@ -123,9 +130,9 @@ namespace KMHPatch.Features.Servers
                     if (!string.IsNullOrEmpty(fresh.KmhVersion) && mine.KmhVersion != fresh.KmhVersion) { mine.KmhVersion = fresh.KmhVersion; changed++; }
                     mine.MakeInert();
                 }
-                if (changed > 0) SaveNoLock();
-                return changed;
             }
+            if (changed > 0) Persist();
+            return changed;
         }
 
         // Favourites are never dropped, however old: the player said to keep them.
@@ -173,17 +180,6 @@ namespace KMHPatch.Features.Servers
             }
         }
 
-        public static bool IsKnown(string serverId)
-        {
-            if (string.IsNullOrEmpty(serverId)) return false;
-            lock (_lock)
-            {
-                LoadNoLock();
-                foreach (Entry e in _entries) if (e.ServerId == serverId) return true;
-                return false;
-            }
-        }
-
         // Favouriting from the browser before any join creates the row rather than dropping the click.
         public static void SetFavorite(string serverId, string name, bool favorite)
         {
@@ -191,13 +187,12 @@ namespace KMHPatch.Features.Servers
             lock (_lock)
             {
                 LoadNoLock();
-                foreach (Entry e in _entries)
-                    if (e.ServerId == serverId) { e.Favorite = favorite; SaveNoLock(); return; }
-
-                if (!favorite) return;
-                _entries.Add(new Entry { ServerId = serverId, Name = name ?? "", Favorite = true });
-                SaveNoLock();
+                Entry known = _entries.Find(e => e.ServerId == serverId);
+                if (known != null) known.Favorite = favorite;
+                else if (favorite) _entries.Add(new Entry { ServerId = serverId, Name = name ?? "", Favorite = true });
+                else return;
             }
+            Persist();
         }
 
         // Takes whichever key the caller has; an unidentified entry can still only be named by its endpoint.
@@ -211,8 +206,8 @@ namespace KMHPatch.Features.Servers
                 LoadNoLock();
                 _entries.RemoveAll(x => string.Equals(x.ServerId, key, StringComparison.OrdinalIgnoreCase)
                                      || (!x.IdentityKnown && string.Equals(x.Endpoint, key, StringComparison.OrdinalIgnoreCase)));
-                SaveNoLock();
             }
+            Persist();
         }
 
         private static void LoadNoLock()
@@ -290,10 +285,30 @@ namespace KMHPatch.Features.Servers
             catch (Exception ex) { KmhLog.Warn($"Seen-servers legacy import failed: {ex.Message}"); }
         }
 
+        // Only the first load writes under the list lock; every later write goes through Persist.
         private static bool SaveNoLock()
             => Persistence.KmhAtomicFile.TryWrite(
                 FilePath, JsonConvert.SerializeObject(new State { Servers = _entries }, Formatting.Indented),
                 "Seen-servers");
+
+        internal static Action WroteForTest;
+
+        // The newest list when it runs, one writer at a time, so an older copy can never land last.
+        private static bool Persist()
+        {
+            lock (_fileLock)
+            {
+                string json, path;
+                lock (_lock) { LoadNoLock(); json = JsonConvert.SerializeObject(new State { Servers = _entries }, Formatting.Indented); path = FilePath; }
+                WroteForTest?.Invoke();
+                return Persistence.KmhAtomicFile.TryWrite(path, json, "Seen-servers");
+            }
+        }
+
+        // Every join records here on the game thread, which must not wait for a durable flush; a lost write forgets one visit.
+        private static readonly Persistence.KmhBackgroundSave _save = new Persistence.KmhBackgroundSave(() => Persist());
+
+        internal static bool WaitForWritesForTest(TimeSpan timeout) => _save.WaitForTest(timeout);
 
         private static string Decode(string value)
         {
@@ -307,12 +322,14 @@ namespace KMHPatch.Features.Servers
 
         internal static void ResetForTest()
         {
+            WaitForWritesForTest(TimeSpan.FromSeconds(10));
             lock (_lock) { _entries = null; try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { } }
         }
 
         // Drops what is held so the next read comes from the file, as a fresh launch would.
         internal static void ReloadForTest()
         {
+            WaitForWritesForTest(TimeSpan.FromSeconds(10));
             lock (_lock) _entries = null;
         }
 
@@ -324,7 +341,10 @@ namespace KMHPatch.Features.Servers
 
         internal static int PruneForTest(DateTime nowUtc)
         {
-            lock (_lock) { LoadNoLock(); int n = PruneNoLock(nowUtc); SaveNoLock(); return n; }
+            int n;
+            lock (_lock) { LoadNoLock(); n = PruneNoLock(nowUtc); }
+            Persist();
+            return n;
         }
     }
 }

@@ -104,13 +104,27 @@ namespace KMHPatch.Features.Enforcement
                 if (window.GetType().Name == "DLG_Wait") window.Close();
         }
 
-        internal static void Fail(string reason)
+        // declined: the player's own choice, logged as such rather than as an error that reaches problem reports.
+        internal static void Fail(string reason, bool declined = false)
         {
-            KmhLog.Error("Enforcement admission failed: " + reason);
+            if (declined) KmhLog.Info("Enforcement admission ended: " + reason);
+            else KmhLog.Error("Enforcement admission failed: " + reason);
             if (Pending) KmhDispatcher.Send(FailKind, new { reason });
             Verified = false;
+            if (!declined) Notifications.KmhNotifications.AfterLeaving(LeaveText(reason));
             if (FailureForTest != null) { FailureForTest(reason); return; }
             RwtCompat.DisconnectToMainMenu();
+        }
+
+        internal static string LeaveText(string reason)
+        {
+            string r = reason ?? "";
+            if (r.StartsWith("RimWorld must restart", StringComparison.Ordinal))
+                return UI.KmhText.Get("KMH_Leave_Restart", "This server's mod settings are in place, but RimWorld has to restart before they take effect. Restart RimWorld, then join again.");
+            if (EnforcementProfileApplier.RecoveryRequired || r.IndexOf("ecovery", StringComparison.Ordinal) >= 0)
+                return UI.KmhText.Get("KMH_Leave_Recovery", "Your game still uses another server's mod settings, and Colony Nexus could not put your own back by itself. Use \"Restore my original configs\" on the main menu, then join again.");
+            return UI.KmhText.Get("KMH_Leave_Admission", "Colony Nexus left the server while checking its required mod settings ({0}). Join again; if it keeps happening, use Report on the main menu.",
+                UI.KmhDisplayText.InertLine(r, 160));
         }
     }
 }

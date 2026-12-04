@@ -369,16 +369,22 @@ namespace KMHPatch.UI
         private static string SitesSummary()
         {
             if (!Features.Sites.SiteCache.HasSnapshot) return LoadingText;
-            var sites = Features.Sites.SiteCache.Snapshot?.Sites;
-            string me = Me(); int owned = 0, worked = 0;
+            (int owned, int worked) = SiteCounts(Features.Sites.SiteCache.Snapshot?.Sites, Me());
+            return $"<b>{owned}</b> owned · <b>{worked}</b> worked";
+        }
+
+        internal static (int Owned, int Worked) SiteCounts(List<Features.Sites.Dto.SiteEntry> sites, string me)
+        {
+            int owned = 0, worked = 0;
             if (sites != null)
                 foreach (var s in sites)
                 {
                     if (s == null) continue;
                     if (string.Equals(s.OwnerUsername, me, StringComparison.OrdinalIgnoreCase)) owned++;
-                    if (s.Workers != null && !string.IsNullOrEmpty(me) && s.Workers.Exists(w => string.Equals(w, me, StringComparison.OrdinalIgnoreCase))) worked++;
+                    // Worker rows are keyed per colonist (user#pawn), so a plain name never matched one.
+                    if (Features.Sites.SiteWorkerKey.Works(s, me)) worked++;
                 }
-            return $"<b>{owned}</b> owned · <b>{worked}</b> worked";
+            return (owned, worked);
         }
 
         private static string WorldEventsSummary()

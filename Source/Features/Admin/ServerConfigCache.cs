@@ -105,7 +105,8 @@ namespace KMHPatch.Features.Admin
         {
             bool ok = env?.GetBool("ok") ?? false;
             // The server says live or restart-needed; a blanket "Saved." would make a restart-only change read as applied.
-            string sent = env?.GetString("reason") ?? "";
+            // Server text, drawn as rich text by the dialog, so made inert here.
+            string sent = UI.KmhDisplayText.Inert(env?.GetString("reason") ?? "", 400);
             string reason = sent.Length > 0 ? sent : (ok ? "Saved." : "Refused.");
             string area = env?.GetString("area") ?? "";
 

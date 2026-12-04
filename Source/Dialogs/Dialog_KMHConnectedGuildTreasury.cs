@@ -37,6 +37,9 @@ namespace KMHPatch.Dialogs
             Find.WindowStack.Add(new Dialog_KMHConnectedGuildTreasury());
         }
 
+        // Two amount fields leave Enter no single action, so it does nothing rather than close.
+        protected override bool OnAccept() => true;
+
         public override void PreOpen()
         {
             base.PreOpen();

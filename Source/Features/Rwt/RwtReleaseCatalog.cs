@@ -53,23 +53,6 @@ namespace KMHPatch.Features.Rwt
             return at < 0 ? RwtVersionText.Compare(rel.Version, stable[Math.Min(RecentStable, stable.Count) - 1].Version) < 0 : at >= RecentStable;
         }
 
-        public static IReadOnlyList<RwtRelease> Releases
-        {
-            get { lock (_lock) return _releases.ToList(); }
-        }
-
-        // Never guessed: with no metadata this is null rather than whatever version was compiled in.
-        public static RwtRelease LatestStable
-        {
-            get
-            {
-                lock (_lock)
-                    return _releases.Where(r => r.Stable)
-                                    .OrderByDescending(r => r.Version, Comparer<string>.Create(RwtVersionText.Compare))
-                                    .FirstOrDefault();
-            }
-        }
-
         public static RwtRelease Find(string version)
         {
             if (string.IsNullOrWhiteSpace(version)) return null;

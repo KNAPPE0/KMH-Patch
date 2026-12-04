@@ -38,7 +38,6 @@ namespace KMHPatch.Features.Chat
         private static int _maxSeconds;
 
         public static void SetMaxSeconds(int seconds) => _maxSeconds = seconds < 0 ? 0 : seconds;
-        public static int MaxSeconds => _maxSeconds;
 
         internal static bool ExceedsLimit(double lengthSeconds, int maxSeconds)
             => maxSeconds > 0 && lengthSeconds > 0d && lengthSeconds > maxSeconds;
@@ -62,7 +61,6 @@ namespace KMHPatch.Features.Chat
         // Kept apart from the current video, so a refused row does not stop what is already playing.
         private static string _refused = "";
 
-        public static string Url => _url;
         public static bool AnythingPlaying => _state == State.Playing;
 
         // One list, because a copy per window goes stale the moment another window is added.

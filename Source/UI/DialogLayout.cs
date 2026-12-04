@@ -109,7 +109,8 @@ namespace KMHPatch.UI
                 if (i % 2 == 0) Widgets.DrawAltRect(row);
                 Widgets.DrawHighlightIfMouseover(row);
                 try { drawRow?.Invoke(i, row); }
-                catch (System.Exception ex) { KMHPatch.Diagnostics.KmhLog.Warn($"ScrollList row {i} draw threw: {ex.Message}"); }
+                // Once per fault, not per row per GUI event: a broken row would otherwise flood the log several times a frame.
+                catch (System.Exception ex) { KMHPatch.Diagnostics.KmhLog.WarnOnce("ScrollList " + ex.GetType().Name + ex.Message, $"ScrollList row {i} draw threw (reported once): {ex.Message}"); }
             }
             if (count == 0 && !string.IsNullOrEmpty(emptyLabel))
                 LabelTrunc(new Rect(6f, 6f, viewRect.width, 20f), emptyLabel);
@@ -280,9 +281,8 @@ namespace KMHPatch.UI
                 }
                 else
                 {
-                    string plain = StripTags(text);
-                    Widgets.Label(r, TruncateRich(text, r.width - TruncSlack));
-                    if (Mouse.IsOver(r)) TooltipHandler.TipRegion(r, plain);
+                    Widgets.Label(r, TruncatedCached(text, r.width - TruncSlack));
+                    if (Mouse.IsOver(r)) TooltipHandler.TipRegion(r, StripTags(text));
                 }
             }
             catch
@@ -341,6 +341,23 @@ namespace KMHPatch.UI
             return h;
         }
 
+        // A form row: label on the left, a button filling the rest. True when it was clicked.
+        public static bool FormButton(Rect rect, float y, float labelW, string label, string value)
+        {
+            LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), label);
+            return Widgets.ButtonText(new Rect(labelW, y, rect.width - labelW, 26f), value);
+        }
+
+        // A form row with a text field; a wrapped label grows the row instead of being cut. Returns the next row's y.
+        public static float FormField(Rect rect, float y, float labelW, string label, ref string value, bool wrapLabel = false)
+        {
+            float labelH = 22f;
+            if (wrapLabel) labelH = LabelWrapped(0f, y + 4f, labelW - 4f, label);
+            else LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), label);
+            value = Widgets.TextField(new Rect(labelW, y, rect.width - labelW, 26f), value ?? "");
+            return wrapLabel ? y + Mathf.Max(30f, labelH + 8f) : y + 30f;
+        }
+
         // From the measured label, so a longer translation widens the button instead of spilling out of it.
         public static float ButtonW(string label, float min = 60f, float max = 10000f)
             => Mathf.Clamp(IconButton.WidthFor(label, false), min, Mathf.Max(min, max));
@@ -363,6 +380,22 @@ namespace KMHPatch.UI
         // Cuts the visible text, not the markup: stripping the tags first made every long status line lose its colour.
         // Room for bold text, which measures narrower than it draws.
         internal const float TruncSlack = 4f;
+
+        // Every IMGUI event redraws every label, so a cut is worked out once per text, whole-pixel width and font.
+        private static readonly System.Collections.Generic.Dictionary<(string, int, GameFont), string> _truncated =
+            new System.Collections.Generic.Dictionary<(string, int, GameFont), string>();
+        internal const int TruncatedCacheMax = 2048;
+
+        internal static string TruncatedCached(string text, float width, System.Func<string, float> measure = null)
+        {
+            int px = Mathf.FloorToInt(width);
+            var key = (text ?? "", px, Text.Font);
+            if (_truncated.TryGetValue(key, out string cut)) return cut;
+            if (_truncated.Count >= TruncatedCacheMax) _truncated.Clear();
+            cut = TruncateRich(text, px, measure);
+            _truncated[key] = cut;
+            return cut;
+        }
 
         internal static string TruncateRich(string text, float width, System.Func<string, float> measure = null)
         {

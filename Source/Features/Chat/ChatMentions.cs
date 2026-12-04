@@ -46,6 +46,13 @@ namespace KMHPatch.Features.Chat
             return found;
         }
 
+        // Global Chat knows the player by their Colony Nexus Global name, not this server's login.
+        internal static string SelfIn(string channel)
+        {
+            string global = ChatChannels.IsGlobal(channel) ? Account.KmhAccountClient.DisplayName : null;
+            return string.IsNullOrEmpty(global) ? UI.KmhSession.Me : global;
+        }
+
         public static bool MentionsMe(string body, string me)
         {
             if (string.IsNullOrEmpty(me)) return false;

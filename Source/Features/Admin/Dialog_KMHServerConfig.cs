@@ -142,7 +142,8 @@ namespace KMHPatch.Features.Admin
             Rect valueRect = new Rect(labelRect.xMax + 6f, row.y, row.width - labelW - 14f, row.height);
 
             GUI.color = f.Editable ? Color.white : new Color(1f, 1f, 1f, 0.5f);
-            DialogLayout.LabelTrunc(labelRect, f.Path, TextAnchor.MiddleLeft);
+            // Drawn inert, but kept as sent: a value is edited and saved back, and may hold rich text on purpose.
+            DialogLayout.LabelTrunc(labelRect, KmhDisplayText.InertLine(f.Path, 120), TextAnchor.MiddleLeft);
             GUI.color = Color.white;
 
             if (f.Secret)
@@ -160,7 +161,7 @@ namespace KMHPatch.Features.Admin
             if (f.ReadOnly)
             {
                 GUI.color = new Color(1f, 1f, 1f, 0.45f);
-                DialogLayout.LabelTrunc(valueRect, string.IsNullOrEmpty(current) ? "(set by the server)" : current, TextAnchor.MiddleLeft);
+                DialogLayout.LabelTrunc(valueRect, string.IsNullOrEmpty(current) ? "(set by the server)" : KmhDisplayText.InertLine(current, 200), TextAnchor.MiddleLeft);
                 GUI.color = Color.white;
                 return;
             }

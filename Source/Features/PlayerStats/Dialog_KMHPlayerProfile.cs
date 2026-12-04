@@ -11,9 +11,9 @@ namespace KMHPatch.Features.PlayerStats
 
         public Dialog_KMHPlayerProfile(string username) : this(username, null, false) { }
 
-        internal Dialog_KMHPlayerProfile(string username, string focusColonist, bool beside)
+        internal Dialog_KMHPlayerProfile(string username, string focusColonist, bool beside, string colonistId = null)
         {
-            _panel = new PlayerProfilePanel(username, focusColonist);
+            _panel = new PlayerProfilePanel(username, focusColonist, colonistId);
             _beside = beside;
             doCloseX = true; forcePause = false; draggable = true; resizeable = true;
             absorbInputAroundWindow = !beside;
@@ -21,7 +21,7 @@ namespace KMHPatch.Features.PlayerStats
 
         internal string Username => _panel.Username;
 
-        internal void Show(string username, string focusColonist) => _panel.Focus(username, focusColonist);
+        internal void Show(string username, string focusColonist, string colonistId = null) => _panel.Focus(username, focusColonist, colonistId);
 
         public override Vector2 InitialSize => _beside ? KMHPatch.UI.DialogLayout.FitToScreen(520f, Verse.UI.screenHeight - 120f)
                                                        : KMHPatch.UI.DialogLayout.FitToScreen(700f, 640f);

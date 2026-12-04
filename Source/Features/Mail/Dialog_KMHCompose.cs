@@ -49,7 +49,7 @@ namespace KMHPatch.Features.Mail
             DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), "To");
             string toLabel = string.IsNullOrEmpty(_to) ? "<color=#A9AFB9>(pick a player)</color>" : LinkedAccountsCache.Format(_to);
             if (Widgets.ButtonText(new Rect(labelW, y, rect.width - labelW, 26f), toLabel))
-                Dialog_KMHPlayerPicker.Open("Send mail to", u => _to = u);
+                UI.Dialog_KMHPlayerPicker.Recipient("Send mail to", u => _to = u);
             y += 32f;
 
             DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), "Subject");
@@ -204,24 +204,13 @@ namespace KMHPatch.Features.Mail
                 onConfirm:    q => { if (q > 0) _attachItems[defName] = already + Math.Min(q, max); }));
         }
 
-        // A guild treasury never backs a mail attachment, so a guild-owned snapshot reports 0.
-        private static long PersonalSilver()
-        {
-            Treasury.Dto.TreasurySnapshot s = TreasuryCache.Snapshot;
-            return (s != null && !s.IsGuildOwned) ? Math.Max(0, s.SilverBalance) : 0;
-        }
+        // A guild treasury never backs a mail attachment; the last vault fetched may be the guild's, so the personal one is read.
+        private static long PersonalSilver() => Math.Max(0, TreasuryCache.Personal?.SilverBalance ?? 0);
 
-        private static Dictionary<string, int> PersonalItems()
-        {
-            Treasury.Dto.TreasurySnapshot s = TreasuryCache.Snapshot;
-            return (s != null && !s.IsGuildOwned && s.Items != null) ? s.Items : new Dictionary<string, int>();
-        }
+        private static Dictionary<string, int> PersonalItems() => TreasuryCache.Personal?.Items ?? new Dictionary<string, int>();
 
         private static List<KMHPatch.Items.KmhThingPayload> PersonalPayloads()
-        {
-            Treasury.Dto.TreasurySnapshot s = TreasuryCache.Snapshot;
-            return (s != null && !s.IsGuildOwned && s.ItemPayloads != null) ? s.ItemPayloads : new List<KMHPatch.Items.KmhThingPayload>();
-        }
+            => TreasuryCache.Personal?.ItemPayloads ?? new List<KMHPatch.Items.KmhThingPayload>();
 
         private static void Reject(string msg) => Notifications.KmhNotifications.Rejected(msg);
     }

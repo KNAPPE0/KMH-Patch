@@ -9,26 +9,31 @@ namespace KMHPatch.Features.Account
     internal static class KmhSteamPersona
     {
         private static string _cached;
-        private static bool _read;
+        private static volatile bool _read;
 
+        // The name is stored before the flag, so a second thread never sees the flag with no name behind it.
         public static string Name
         {
             get
             {
                 if (_read) return _cached;
+                string name = Read();
+                _cached = name;
                 _read = true;
-                _cached = Read();
-                return _cached;
+                return name;
             }
         }
 
         public static bool Known => Name.Length > 0;
 
         // Reflected: a copy launched outside Steam has no Steamworks, and the self-test runs with neither.
+        internal static Func<string> ReadForTest;
+
         private static string Read()
         {
             try
             {
+                if (ReadForTest != null) return ReadForTest();
                 if (!SteamRunning()) return "";
 
                 Type friends = KmhSteamInterop.Find("Steamworks.SteamFriends");

@@ -63,7 +63,8 @@ namespace KMHPatch.Features.Federation
             return "<color=" + KmhTheme.Hex(c) + ">[" + f.Tag + "]</color>";
         }
 
-        private static string Text(string s, int max) => KmhDisplayText.Inert(s ?? "", max) ?? "";
+        // Names, tags, ids and states are one line; only reasons and descriptions (MaxText and up) keep their breaks.
+        private static string Text(string s, int max) => (max >= MaxText ? KmhDisplayText.Inert(s ?? "", max) : KmhDisplayText.InertLine(s ?? "", max)) ?? "";
 
         // Not "Prepare": the patch loop hands every class to Harmony, which calls a static Prepare as its own hook.
         private static FederationSnapshot Sanitize(FederationSnapshot s)

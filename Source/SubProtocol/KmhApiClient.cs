@@ -42,6 +42,8 @@ namespace KMHPatch.SubProtocol
             public int    Port;
             public string User;
             public string Token;             // rotated by each successful ack, so a reconnect has its own credential
+            public bool   Acked;             // Token came from an ack, so it is newer than any hello sent before it
+            public string Offered;           // a hello's token after that: tried only if Token is refused
             public bool   AllowChatFallback;
             public bool   PeerDeflate;       // negotiated per connection; a reconnect re-asks rather than assuming
             public int    PeerFrameBytes   = MaxFrameBytes;   // the server's word at hello, never more than ours
@@ -60,6 +62,12 @@ namespace KMHPatch.SubProtocol
         public static bool Active
         {
             get { Link l = _current; return l != null && !l.Cts.IsCancellationRequested; }
+        }
+
+        // The host this session's API link dials, after the dial policy; empty without a live link.
+        internal static string ConnectedHost
+        {
+            get { Link l = _current; return l == null || l.Cts.IsCancellationRequested ? "" : l.Host ?? ""; }
         }
 
         // What this session is dialling right now, which is rarely what the settings say - the server's word wins.
@@ -92,6 +100,49 @@ namespace KMHPatch.SubProtocol
         public static bool ChatFallbackAllowed
         {
             get { Link l = _current; return l == null || l.AllowChatFallback; }
+        }
+
+        // A hello carries the token outstanding when it was sent, which the dial its ack answered may already have spent;
+        // so once a link holds its own ack's token, a hello's is kept as the second try, used after an "auth" refusal.
+        public static void AdoptToken(string offered)
+        {
+            Link l = _current;
+            if (l == null || string.IsNullOrEmpty(offered)) return;
+            lock (l) { if (l.Acked) l.Offered = offered; else l.Token = offered; }
+        }
+
+        // The ack's token is the newest; a hello's arriving after it waits as the second try.
+        private static void NoteAck(Link l, string rotated)
+        {
+            lock (l) { if (!string.IsNullOrEmpty(rotated)) l.Token = rotated; l.Acked = true; l.Offered = null; }
+        }
+
+        // The link's own token was refused (spent by a dial whose ack never arrived): the next try uses the hello's.
+        private static void NoteAuthRefusal(Link l)
+        {
+            lock (l)
+            {
+                if (string.IsNullOrEmpty(l.Offered) || l.Offered == l.Token) { l.Offered = null; return; }
+                l.Token = l.Offered;
+                l.Offered = null;
+            }
+        }
+
+        // Test seam: what a link holds after a hello, an ack and a refusal, in that order.
+        internal static (string Token, string Offered) TokenFlowForTest(string dial, string helloBeforeAck, string ackToken, string helloAfterAck, bool refused)
+        {
+            var l = new Link { Token = dial };
+            Link was = _current;
+            try
+            {
+                _current = l;
+                AdoptToken(helloBeforeAck);
+                NoteAck(l, ackToken);
+                AdoptToken(helloAfterAck);
+                if (refused) NoteAuthRefusal(l);
+                return (l.Token, l.Offered);
+            }
+            finally { _current = was; }
         }
 
         public static void Connect(string host, int port, string username, string token, bool allowChatFallback, string rwtHost = null)
@@ -216,6 +267,7 @@ namespace KMHPatch.SubProtocol
                     {
                         if (!IsCurrent(link)) return false;
                         string reason = ack?.GetString("reason") ?? "no ack";
+                        if (reason == "auth") NoteAuthRefusal(link);
                         KmhTransport.Status = reason == "auth" ? KmhTransportStatus.AuthFailed
                             : (link.AllowChatFallback ? KmhTransportStatus.ChatFallback : KmhTransportStatus.Offline);
                         NoteFailure(link, reason, $"KMH API: handshake rejected ({reason}) - {(link.AllowChatFallback ? "falling back to chat." : "offline.")}");
@@ -225,7 +277,7 @@ namespace KMHPatch.SubProtocol
 
                     // The dial token is one-use; the ack mints the next one so a reconnect carries its own credential.
                     string rotated = ack.GetString("token");
-                    if (!string.IsNullOrEmpty(rotated)) link.Token = rotated;
+                    NoteAck(link, rotated);
 
                     // Off unless the server said so on this connection: an older server drops the link on a deflated frame.
                     link.PeerDeflate = ack.GetBool("supports_deflate", false);
@@ -253,7 +305,8 @@ namespace KMHPatch.SubProtocol
                         if (!IsCurrent(link)) return;
                         Features.KmhFeatures.SetDisabled(ackDisabled);
                         KmhCapabilities.Apply(ackCaps, present: ackCaps != null);
-                        KmhHandshakeHandler.ActivateSession(ackV, ackBuild, KmhTransportStatus.ApiConnected);
+                        if (KmhHandshakeHandler.ActivateSession(ackV, ackBuild, KmhTransportStatus.ApiConnected))
+                            Features.Speed.KmhFourthSpeed.PolicyChanged();
                     });
 
                     using (CancellationTokenSource beatCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -265,7 +318,7 @@ namespace KMHPatch.SubProtocol
                             {
                                 KmhEnvelope env = await ReadFrameWithin(stream, IdleTimeoutMs, ct).ConfigureAwait(false);
                                 if (env == null) break; // server closed or idle
-                                KmhEnvelope whole = ForGameThread(link.Fragments, env);
+                                KmhEnvelope whole = KmhHeldReplies.Through(ForGameThread(link.Fragments, env));
                                 if (whole == null) continue;
                                 // Guarded so the interpolated string is not built for every inbound message.
                                 if (KmhLog.DebugEnabled) KmhLog.Protocol($"KMH API <= {whole.Kind}");

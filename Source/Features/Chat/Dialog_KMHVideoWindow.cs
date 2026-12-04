@@ -84,7 +84,8 @@ namespace KMHPatch.Features.Chat
             }
 
             float barW = Mathf.Max(80f, rect.width - defaultW - (defaultW > 0f ? 4f : 0f));
-            ChatVideoControls.Draw(new Rect(0f, view.yMax + 2f, barW, barH), inFullscreen: false);
+            // The bar only reports the click: whoever draws it opens fullscreen.
+            if (ChatVideoControls.Draw(new Rect(0f, view.yMax + 2f, barW, barH), inFullscreen: false)) Dialog_KMHVideo.Open();
         }
 
         private void ResetToDefault()

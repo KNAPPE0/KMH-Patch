@@ -29,29 +29,30 @@ namespace KMHPatch.Features.ConnectedTreasury.Dto
 
         [JsonIgnore] public bool IsDeposit => Kind == "Deposit";
 
-        // A phase this build does not recognise still displays, as itself, rather than as nothing.
-        [JsonIgnore]
-        public string Status
-        {
-            get
-            {
-                switch (Phase)
-                {
-                    case "Opening":
-                    case "Reserving":  return "Starting";
-                    case "Escrowed":   return "Sending to Colony Nexus Global";
-                    case "Credited":   return "Credited";
-                    case "Reserved":   return "Reserved";
-                    case "Delivering": return "Delivering";
-                    case "Delivered":  return "Delivered";
-                    case "Settled":    return "Finalized";
-                    case "Cancelled":  return "Failed";
-                    default:           return Phase;
-                }
-            }
-        }
+        [JsonIgnore] public string Status => ConnectedPhase.Status(Phase, "Delivering");
 
         // An open operation carrying a reason is being retried, not stalled for ever.
         [JsonIgnore] public bool Retrying => Open && !string.IsNullOrEmpty(Detail);
+    }
+
+    // Both connected vaults name their phases alike; a phase this build does not recognise still displays, as itself.
+    internal static class ConnectedPhase
+    {
+        internal static string Status(string phase, string delivering)
+        {
+            switch (phase)
+            {
+                case "Opening":
+                case "Reserving":  return "Starting";
+                case "Escrowed":   return "Sending to Colony Nexus Global";
+                case "Credited":   return "Credited";
+                case "Reserved":   return "Reserved";
+                case "Delivering": return delivering;
+                case "Delivered":  return "Delivered";
+                case "Settled":    return "Finalized";
+                case "Cancelled":  return "Failed";
+                default:           return phase;
+            }
+        }
     }
 }

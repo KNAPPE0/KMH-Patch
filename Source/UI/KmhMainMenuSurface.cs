@@ -14,14 +14,23 @@ namespace KMHPatch.UI
         // The rectangle MainMenuDrawer.DoMainMenuControls was given this frame; empty until it first draws.
         internal static Rect VanillaPane;
 
+        // The recovery panel goes first and survives the card: it is the way out of a stuck profile, and its boot prompt
+        // marks the menu as reached, or the next launch reads a crash and restores the player's own settings.
         public static void Draw()
+        {
+            Rect card = DrawRecoveryOnly();
+            DrawCard(card);
+            Notifications.KmhNotifications.ShowLeaveNotice();
+            Features.Account.KmhAccountPrompt.OfferOnce();
+        }
+
+        internal static Rect DrawRecoveryOnly()
         {
             float w = Verse.UI.screenWidth, h = Verse.UI.screenHeight;
             Rect pane = VanillaPane.width > 0f ? VanillaPane : DefaultPane(w, h);
             Rect card = Place(w, h, pane);
-            DrawCard(card);
             Patches.Patch_MainMenuDrawer_EnforcementRestore.DrawRecoveryPanel(w, h, card, pane);
-            Features.Account.KmhAccountPrompt.OfferOnce();
+            return card;
         }
 
         // Where both versions put their menu, for the frames before the game has drawn it.
@@ -114,13 +123,7 @@ namespace KMHPatch.UI
             Text.Anchor = TextAnchor.UpperLeft;
         }
 
-        private static readonly string BuildTag = BuildBuildTag();
-
-        private static string BuildBuildTag()
-        {
-            System.Version v = typeof(KmhMainMenuSurface).Assembly.GetName().Version;
-            return $"{v.Major}.{v.Minor}.{v.Build} · {KmhProtocol.UiBuildTag}";
-        }
+        internal const string BuildTag = KmhProtocol.DisplayVersion + " · " + KmhProtocol.UiBuildTag;
 
         private static string AccountLine()
         {

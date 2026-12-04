@@ -62,9 +62,6 @@ namespace KMHPatch.Items
         public static bool CanKmhHandleThing(Thing thing, KmhItemContext context, out string reason)
         { KmhItemDecision d = Evaluate(thing, context); reason = d.Reason; return d.Allowed; }
 
-        public static bool CanKmhStoreThing(Thing t, out string r) => CanKmhHandleThing(t, KmhItemContext.Store, out r);
-        public static bool CanKmhTradeThing(Thing t, out string r) => CanKmhHandleThing(t, KmhItemContext.Trade, out r);
-
         // A missing icon is a visual failure, not a reason to lose an item, so fall back to the category icon.
         public static Texture2D SafeIcon(ThingDef def)
         {

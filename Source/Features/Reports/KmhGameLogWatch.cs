@@ -168,7 +168,8 @@ namespace KMHPatch.Features.Reports
         }
 
         private static readonly Regex Tags = new Regex(@"</?(?:color|b|i|size)(?:=[^>]*)?>", RegexOptions.IgnoreCase);
-        private static readonly Regex WindowsPath = new Regex(@"[A-Za-z]:[\\/][^\s'""<>|]*");
+        // A folder name may hold spaces ("John Smith") when another separator follows it; the last segment may not.
+        private static readonly Regex WindowsPath = new Regex(@"[A-Za-z]:(?:[\\/][^\s'""<>|\\/]+(?: [^\s'""<>|\\/]+)*(?=[\\/]))*[\\/][^\s'""<>|]*");
         private static readonly Regex UnixPath = new Regex(@"(?<![\w.:/])(?:~|/)[\w.\-]+(?:[\\/][\w.\-]+)+");
         private static readonly Regex HexRun = new Regex(@"\b(?:0x)?[0-9a-fA-F]{8,}\b");
         private static readonly Regex Number = new Regex(@"\d+");

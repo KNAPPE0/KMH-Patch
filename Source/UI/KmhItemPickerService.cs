@@ -1,11 +1,34 @@
 using System;
 using System.Collections.Generic;
+using RimWorld;
+using Verse;
 
 namespace KMHPatch.UI
 {
     internal static class KmhItemPickerService
     {
-        public static Dictionary<string, int> AllPickableItems() => ItemDefBrowser.AllPickableItems();
+        // DefDatabase is stable after load, so one scan serves every picker.
+        private static Dictionary<string, int> _pickable;
+
+        // -1 = unlimited (no count shown). No market-value filter: placeholder defs report 0, and the server validates anyway.
+        public static Dictionary<string, int> AllPickableItems()
+        {
+            if (_pickable != null) return _pickable;
+            var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (ThingDef td in DefDatabase<ThingDef>.AllDefsListForReading)
+                    // The shared safety gate keeps minified wrappers, corpses, pawns and non-items out of every picker.
+                    if (!string.IsNullOrEmpty(td?.defName) && !td.destroyOnDrop && td.tradeability != Tradeability.None
+                        && Items.KmhItemSafety.IsSafeDef(td, out _))
+                        result[td.defName] = -1;
+            }
+            catch
+            {
+                // DefDatabase can fail before game load, so return partial picker data instead of crashing.
+            }
+            return _pickable = result;
+        }
 
         // Re-filtered even though callers filter too, so a source built elsewhere cannot smuggle a blocked def in.
         public static Dictionary<string, int> SafeSource(Dictionary<string, int> source)

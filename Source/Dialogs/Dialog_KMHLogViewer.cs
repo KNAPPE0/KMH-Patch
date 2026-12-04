@@ -134,7 +134,8 @@ namespace KMHPatch.Dialogs
                         if (tail.Count == MaxLines) tail.Dequeue();
                         tail.Enqueue(line);
                     }
-                    _lines.AddRange(tail);
+                    // Inert once here: log lines quote server and player text, and the label parses rich text.
+                    foreach (string l in tail) _lines.Add(UI.KmhDisplayText.Inert(l));
                 }
 
                 _statusLine = $"<color=#A9AFB9>{_lines.Count} line(s), tail of {Path.GetFileName(path)}</color>";

@@ -15,8 +15,9 @@ namespace KMHPatch.Patches
         {
             try
             {
+                // RWT 26.5.24.1 names it GameClient.Misc.DiscordHandler, with the same static members.
                 foreach (string name in new[] { "RTClient.Managers.DiscordManager",
-                                                "GameClient.Managers.DiscordManager", "DiscordManager" })
+                                                "GameClient.Managers.DiscordManager", "GameClient.Misc.DiscordHandler", "DiscordManager" })
                     foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies())
                     {
                         Type t = a.GetType(name, throwOnError: false);

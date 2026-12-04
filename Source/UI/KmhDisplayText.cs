@@ -10,9 +10,13 @@
         public static string Inert(string s, int maxLen)
         {
             if (string.IsNullOrEmpty(s)) return s;
-            if (maxLen > 0 && s.Length > maxLen) s = s.Substring(0, maxLen) + "…";
+            if (maxLen > 0 && s.Length > maxLen) s = Cap(s, maxLen) + "…";
             return Inert(s);
         }
+
+        // Never cut between the halves of an emoji (a lone surrogate throws in later steps); the server's KmhSafe.Cap twin.
+        public static string Cap(string s, int maxLen)
+            => string.IsNullOrEmpty(s) || maxLen <= 0 ? "" : s.Length <= maxLen ? s : s.Substring(0, char.IsHighSurrogate(s[maxLen - 1]) ? maxLen - 1 : maxLen);
 
         // For names: a line break would let a name start a line of its own that reads as the client's.
         // Bodies (mail, notices, reports) keep theirs, which is why Inert itself does not do this.

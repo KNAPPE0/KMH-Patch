@@ -7,13 +7,6 @@ namespace KMHPatch.Extensibility
     {
         public const int MilliPerSilver = 1000;
 
-        public static int ToMilli(int silver)
-        {
-            if (silver <= 0) return silver;
-            long milli = (long)silver * MilliPerSilver;
-            return milli > int.MaxValue ? int.MaxValue : (int)milli;
-        }
-
         public static bool TryToMilli(decimal silver, out int milli)
         {
             milli = 0;

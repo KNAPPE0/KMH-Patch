@@ -57,7 +57,23 @@ namespace KMHPatch.Extensibility
         // KMH core owns this namespace; an extension registering inside it could shadow core snapshot handling.
         private const string ReservedKindPrefix = "kmh.";
 
+        // Held until Register returns, so an extension disabled by a throw claims no kind.
+        private System.Collections.Generic.List<Action> _pending = new System.Collections.Generic.List<Action>();
+
+        internal void CommitRegistrations()
+        {
+            System.Collections.Generic.List<Action> pending = _pending;
+            _pending = null;
+            foreach (Action register in pending) register();
+        }
+
         public void RegisterHandler(string kind, Action<IKmhEnvelope> handler)
+        {
+            if (_pending != null) { _pending.Add(() => RegisterHandlerNow(kind, handler)); return; }
+            RegisterHandlerNow(kind, handler);
+        }
+
+        private void RegisterHandlerNow(string kind, Action<IKmhEnvelope> handler)
         {
             if (string.IsNullOrEmpty(kind) || handler == null) return;
 

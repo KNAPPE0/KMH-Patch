@@ -95,21 +95,11 @@ namespace KMHPatch.Features.Delivery
                     // One attempt then stop, so a partial retry can't duplicate - a throw part-way included.
                     try { result = TryDeliver(e, out blocked, out failed); }
                     finally { lock (_lock) { _queue.Remove(e); _count = _queue.Count; } }
-                    switch (result)
-                    {
-                        case ColonyGoods.PayloadDelivery.Delivered:
-                            // Acked here and only here for a held grant: this is the moment the colony actually holds it.
-                            GameComponent_KMHDeliveryReceipts.RecordDelivered(e.DeliveryId);
-                            KmhNotifications.Positive($"Received {e.Label} (held delivery)");
-                            Extensibility.KmhClientEventBus.Instance.RaiseGrantReceived(GrantEventFor(e));   // same "received" signal as an immediate grant
-                            break;
-                        case ColonyGoods.PayloadDelivery.Blocked: KmhGrantNotice.Blocked(e.Label, blocked, e.DeliveryId); break;
-                        case ColonyGoods.PayloadDelivery.Partial:
-                            GameComponent_KMHDeliveryReceipts.RecordDelivered(e.DeliveryId);
-                            KmhGrantNotice.PartlyDelivered(e.Label, failed);
-                            break;
-                        default: Escalate(e, "even though a drop site was available (no valid drop cell)"); break;
-                    }
+                    if (result == ColonyGoods.PayloadDelivery.Blocked) { KmhGrantNotice.Blocked(e.Label, blocked, e.DeliveryId); continue; }
+                    // Acked here and only here for a held grant: this is the moment the colony actually holds it.
+                    KmhGrantDecision.Report(result, e.Label, e.DeliveryId, failed,
+                        () => { KmhNotifications.Positive($"Received {e.Label} (held delivery)"); Extensibility.KmhClientEventBus.Instance.RaiseGrantReceived(GrantEventFor(e)); },
+                        () => KmhGrantNotice.NotPlaced(e.Label));
                     continue;
                 }
                 if (!e.Alerted && (DateTime.UtcNow - e.QueuedUtc).TotalSeconds >= StuckSeconds)
@@ -134,13 +124,12 @@ namespace KMHPatch.Features.Delivery
         private static ColonyGoods.PayloadDelivery TryDeliver(Entry e, out string blocked, out string failed)
         {
             blocked = null; failed = null;
-            ColonyGoods.PayloadDelivery Of(bool ok) => ok ? ColonyGoods.PayloadDelivery.Delivered : ColonyGoods.PayloadDelivery.Failed;
             switch (e.Kind)
             {
-                case Kind.Silver:   return Of(ColonyGoods.DeliverSilver(e.Amount));
+                case Kind.Silver:   return ColonyGoods.LandSilver(e.Amount);
                 case Kind.ItemKey:
                     blocked = ColonyGoods.WhyCannotDeliverKey(e.Key);
-                    return blocked != null ? ColonyGoods.PayloadDelivery.Blocked : Of(ColonyGoods.DeliverKey(e.Key, e.Amount));
+                    return blocked != null ? ColonyGoods.PayloadDelivery.Blocked : ColonyGoods.LandKey(e.Key, e.Amount);
                 case Kind.Payloads: return ColonyGoods.DeliverPayloads(e.Payloads, out blocked, out failed);
                 default:            return ColonyGoods.PayloadDelivery.Failed;
             }

@@ -21,6 +21,7 @@ namespace KMHPatch.Features.Comms
             {
                 _openFor = peerId;
                 _draft = "";
+                _atBottom = true;
             }
             // Told every frame so the poll refreshes what is on screen, not only on selection.
             KmhGlobalDmClient.Showing(peerId);
@@ -60,19 +61,37 @@ namespace KMHPatch.Features.Comms
             DrawInput(rect, peerId, InputH);
         }
 
+        // A page is replaced, never edited, so it is measured once per page, width and font rather than every frame.
+        private List<GlobalDmMessage> _measured;
+        private float _measuredW = -1f;
+        private GameFont _measuredFont;
+        private float _measuredH;
+        private readonly List<string> _shown = new List<string>();
+
+        internal bool Measure(List<GlobalDmMessage> messages, float textW, GameFont font, System.Func<string, float, float> heightOf)
+        {
+            if (ReferenceEquals(messages, _measured) && textW == _measuredW && font == _measuredFont) return false;
+            _measured = messages; _measuredW = textW; _measuredFont = font;
+            _heights.Clear(); _shown.Clear(); _measuredH = 0f;
+            foreach (GlobalDmMessage m in messages)
+            {
+                string s = m.Shown;
+                float h = heightOf(s, textW);
+                _shown.Add(s); _heights.Add(h);
+                _measuredH += h + 6f;
+            }
+            return true;
+        }
+
         private void DrawMessages(Rect rect, string peerId, List<GlobalDmMessage> messages)
         {
             float more = KmhGlobalDmClient.HasMore(peerId) ? 28f : 0f;
-            float height = more + 4f;
             // Measured at the width each message is drawn at, or wrapped lines outgrow the view and the last is cut.
             float viewW = rect.width - 18f;
-            _heights.Clear();
-            foreach (GlobalDmMessage m in messages)
-            {
-                float mh = Text.CalcHeight(m.Shown, viewW - 24f);
-                _heights.Add(mh);
-                height += mh + 6f;
-            }
+            bool changed = Measure(messages, viewW - 24f, Text.Font, Text.CalcHeight);
+            float height = more + 4f + _measuredH;
+            float maxY = Mathf.Max(0f, height - rect.height);
+            _scroll.y = Follow(changed, _atBottom, _scroll.y, maxY);
 
             Rect view = new Rect(0f, 0f, viewW, Mathf.Max(height, rect.height));
             Widgets.BeginScrollView(rect, ref _scroll, view);
@@ -92,15 +111,25 @@ namespace KMHPatch.Features.Comms
 
             for (int i = 0; i < messages.Count; i++)
             {
-                GlobalDmMessage m = messages[i];
                 float h = _heights[i];
-                GUI.color = m.Mine ? new Color(0.78f, 0.86f, 0.95f) : Color.white;
-                Widgets.Label(new Rect(12f, y, view.width - 24f, h), m.Shown);
-                GUI.color = Color.white;
+                // Only what is in view is drawn; the rest only moves y.
+                if (y + h >= _scroll.y && y <= _scroll.y + rect.height)
+                {
+                    GUI.color = messages[i].Mine ? new Color(0.78f, 0.86f, 0.95f) : Color.white;
+                    Widgets.Label(new Rect(12f, y, view.width - 24f, h), _shown[i]);
+                    GUI.color = Color.white;
+                }
                 y += h + 6f;
             }
             Widgets.EndScrollView();
+            _atBottom = _scroll.y >= maxY - 4f;
         }
+
+        private bool _atBottom = true;
+
+        // A new page follows the newest message only while the reader is at the bottom; one reading older ones stays put.
+        internal static float Follow(bool changed, bool atBottom, float current, float maxY)
+            => changed && atBottom ? maxY : current;
 
         internal const string FieldName = "kmhGlobalDm";
         private string _sentDraft;

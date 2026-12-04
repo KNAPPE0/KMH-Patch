@@ -7,7 +7,7 @@
     <li>1.6</li>
     <li>1.7</li>
   </supportedVersions>
-  <modVersion>1.3.1.2</modVersion>
+  <modVersion>1.4.0</modVersion>
 
   <description>KMH: Colony Nexus is a community feature pack for the official RimWorld Together mod
 
@@ -46,8 +46,13 @@ World and records
 
 Colony Nexus only activates when you connect to a Colony Nexus server. Features the server has not enabled stay hidden.
 
+Privacy: PRIVACY.md in this mod's folder says what is shared, with whom, and how to turn it off.
+
 Client mod (this): https://github.com/KNAPPE0/KMH-Patch
 Server addon: https://github.com/KNAPPE0/KMH-Server-Addon
+
+Developed by KNAPPE0 &amp; Esa — World Splice Studios.
+This mod is not official and is not endorsed by Ludeon.
   </description>
 
   <modDependencies>

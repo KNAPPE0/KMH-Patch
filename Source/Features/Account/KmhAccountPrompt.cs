@@ -37,13 +37,6 @@ namespace KMHPatch.Features.Account
             Find.WindowStack.Add(new Dialogs.Dialog_KMHLinkSteam());
         }
 
-        // The account panel is always reachable by hand, so reopening it clears only the once-per-launch latch.
-        public static void AllowAgainThisSession()
-        {
-            _shown = false;
-            _suppressedThisSession = false;
-        }
-
         internal static void ResetForTest()
         {
             _shown = false;

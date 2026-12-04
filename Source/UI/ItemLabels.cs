@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using KMHPatch.Items;
 using RimWorld;
 using UnityEngine;
 using Verse;
@@ -48,6 +49,24 @@ namespace KMHPatch.UI
             return null;
         }
 
-        public static void DrawIcon(Rect rect, string defName) => KmhIconResolver.Draw(rect, defName);
+        // A failed icon falls back to its category, never the red-X BadTex; an unsafe def draws nothing at all.
+        public static void DrawIcon(Rect rect, string key)
+        {
+            ThingDef td = DefOf(key);
+            Texture2D icon = td == null ? null : KmhItemSafety.SafeIcon(td);
+            if (icon == null || icon == BaseContent.BadTex) return;
+            Color prev = GUI.color;
+            Color tint = td.uiIconColor;
+            GUI.color  = tint == default ? Color.white : tint;
+            Widgets.DrawTextureFitted(rect, icon, 1f);
+            GUI.color  = prev;
+        }
+
+        private static ThingDef DefOf(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            ItemKeys.Split(key, out string defName, out _, out _);
+            try { return DefDatabase<ThingDef>.GetNamedSilentFail(defName); } catch { return null; }
+        }
     }
 }

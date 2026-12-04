@@ -19,9 +19,11 @@ namespace KMHPatch.SubProtocol
             if (string.IsNullOrEmpty(actionKey)) return Guid.NewGuid().ToString("N");
             lock (_open)
             {
-                if (_open.TryGetValue(actionKey, out KeyValuePair<string, DateTime> held)
-                    && nowUtc - held.Value < Hold)
-                    return held.Key;
+                if (_open.TryGetValue(actionKey, out KeyValuePair<string, DateTime> held))
+                {
+                    if (nowUtc - held.Value < Hold) return held.Key;
+                    _byId.Remove(held.Key);
+                }
 
                 string id = Guid.NewGuid().ToString("N");
                 _open[actionKey] = new KeyValuePair<string, DateTime>(id, nowUtc);
@@ -84,5 +86,6 @@ namespace KMHPatch.SubProtocol
         }
 
         internal static int OpenCount { get { lock (_open) return _open.Count; } }
+        internal static int IdCount { get { lock (_open) return _byId.Count; } }
     }
 }

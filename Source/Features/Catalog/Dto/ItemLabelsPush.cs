@@ -20,5 +20,8 @@ namespace KMHPatch.Features.Catalog.Dto
         // 1-based, and both omitted by an old client sending a single push.
         [JsonProperty("chunk_index")] public int ChunkIndex { get; set; } = 0;
         [JsonProperty("chunk_total")] public int ChunkTotal { get; set; } = 0;
+
+        // The whole push's fingerprint on every chunk, so the server can vouch for a catalog it took whole.
+        [JsonProperty("fingerprint")] public string Fingerprint { get; set; } = "";
     }
 }

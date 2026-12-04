@@ -149,8 +149,9 @@ namespace KMHPatch.UI
             }
             else c.Add(Pick(Act.NotAPlayer, false, Why.None));
 
+            // With blocking off a kept block can still be removed; only a new one waits for blocking to return.
             if (named)
-                c.Add(Pick(f.BlockedHere ? Act.UnblockHere : Act.BlockHere, f.OnServer && f.BlockingOn,
+                c.Add(Pick(f.BlockedHere ? Act.UnblockHere : Act.BlockHere, f.OnServer && (f.BlockingOn || f.BlockedHere),
                            f.OnServer ? Why.BlockingOff : Why.NotOnServer));
             if (global)
                 c.Add(Pick(f.BlockedEverywhere ? Act.UnblockEverywhere : Act.BlockEverywhere, f.Linked, Why.NotLinked));

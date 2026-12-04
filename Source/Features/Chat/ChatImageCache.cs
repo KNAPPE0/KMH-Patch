@@ -111,11 +111,11 @@ namespace KMHPatch.Features.Chat
         public static bool IsAnimated(string url)
             => !string.IsNullOrEmpty(url) && _byUrl.TryGetValue(url, out Entry e) && e.Gif != null && e.Gif.IsAnimated;
 
+        // A resolved id is loading while the server sends it and again while its bytes decode here.
         public static bool IsLoading(string url)
             => !string.IsNullOrEmpty(url)
-               && (IsResolvedId(url)
-                   ? ChatMediaClient.IsLoading(url)
-                   : _byUrl.TryGetValue(url, out Entry e) && e.State == State.Loading);
+               && ((_byUrl.TryGetValue(url, out Entry e) && e.State == State.Loading)
+                   || (IsResolvedId(url) && ChatMediaClient.IsLoading(url)));
 
         public static string FailureFor(string url)
         {
@@ -124,14 +124,15 @@ namespace KMHPatch.Features.Chat
             return IsResolvedId(url) ? ChatMediaClient.FailureFor(url) : null;
         }
 
-        private static void AdoptResolved(string id)
+        // Once only: the client keeps the bytes, and every draw asks, so a decode in flight or a failed one is not started again.
+        internal static void AdoptResolved(string id)
         {
-            if (_byUrl.TryGetValue(id, out Entry have) && have.State == State.Ready) return;
+            if (_byUrl.TryGetValue(id, out Entry have) && have.State != State.None) return;
             if (!ChatMediaClient.TryTake(id, out byte[] bytes, out string mime) || bytes == null) return;
 
             if (!_byUrl.ContainsKey(id)) _byUrl[id] = new Entry { State = State.None, LastUsed = Time.realtimeSinceStartup };
             KmhLog.Debug($"Chat media {id}: adopting {bytes.Length} bytes ({mime})");
-            if (KmhGif.LooksLikeGif(bytes)) StoreGif(id, bytes);
+            if (KmhGif.LooksLikeGif(bytes)) { _byUrl[id].State = State.Loading; QueueGif(id, bytes); }
             else if (KmhApng.LooksLikeApng(bytes)) StoreApng(id, bytes);
             else StoreStill(id, bytes);
         }
@@ -200,6 +201,7 @@ namespace KMHPatch.Features.Chat
         public static void Tick()
         {
             ChatMediaClient.Tick();
+            PumpGifs();
 
             if (_active == null)
             {
@@ -256,7 +258,7 @@ namespace KMHPatch.Features.Chat
                 }
                 else if (KmhGif.LooksLikeGif(bytes))
                 {
-                    StoreGif(_activeUrl, bytes);
+                    QueueGif(_activeUrl, bytes);
                 }
                 else if (KmhApng.LooksLikeApng(bytes))
                 {
@@ -360,13 +362,56 @@ namespace KMHPatch.Features.Chat
         {
             try { return req?.GetResponseHeader("Content-Type") ?? ""; } catch { return ""; }
         }
-        private static void StoreGif(string url, byte[] bytes)
+        // Decoding a large gif inline freezes the game for a second.
+        internal const int GifFramesPerTick = 2;
+        private static readonly Queue<(string Url, byte[] Bytes)> _gifsToDecode = new Queue<(string, byte[])>();
+        private static readonly System.Collections.Concurrent.ConcurrentQueue<(string Url, KmhGif.RawAnimation Raw)> _gifsDecoded
+            = new System.Collections.Concurrent.ConcurrentQueue<(string, KmhGif.RawAnimation)>();
+        private static bool _gifDecoding;
+        private static (string Url, KmhGif.RawAnimation Raw, KmhGif.Animation Built, int Next)? _gifUploading;
+
+        // One decode at a time and one upload, so memory holds at most two animations.
+        private static void QueueGif(string url, byte[] bytes)
         {
-            KmhGif.Animation gif = KmhGif.Decode(bytes);
-            if (gif == null || gif.Frames.Count == 0) { Fail(url, "could not decode this gif", true); return; }
-            KmhLog.Debug($"Chat image: decoded gif {gif.Width}x{gif.Height}, {gif.Frames.Count} frame(s), "
-                       + $"{(gif.IsAnimated ? "animated" : "single frame")}");
-            StoreAnimation(url, gif);
+            _gifsToDecode.Enqueue((url, bytes));
+            StartGifDecode();
+        }
+
+        private static void StartGifDecode()
+        {
+            if (_gifDecoding || _gifsToDecode.Count == 0) return;
+            (string url, byte[] bytes) = _gifsToDecode.Dequeue();
+            _gifDecoding = true;
+            System.Threading.Tasks.Task.Run(() => _gifsDecoded.Enqueue((url, KmhGif.DecodeForUpload(bytes))));
+        }
+
+        private static void PumpGifs()
+        {
+            if (_gifUploading == null && _gifsDecoded.TryDequeue(out var done))
+            {
+                _gifDecoding = false;
+                StartGifDecode();
+                if (!_byUrl.ContainsKey(done.Url)) { }
+                else if (done.Raw == null || done.Raw.Frames.Count == 0) Fail(done.Url, "could not decode this gif", true);
+                else _gifUploading = (done.Url, done.Raw, new KmhGif.Animation { Width = done.Raw.Width, Height = done.Raw.Height }, 0);
+            }
+            if (_gifUploading == null) return;
+
+            var (url, raw, built, next) = _gifUploading.Value;
+            for (int i = 0; i < GifFramesPerTick && next < raw.Frames.Count; i++, next++)
+            {
+                KmhGif.RawFrame f = raw.Frames[next];
+                built.Frames.Add(new KmhGif.Frame { Texture = KmhGif.Upload(f.Pixels, raw.Width, raw.Height), DelaySeconds = f.DelaySeconds });
+                built.TotalSeconds += f.DelaySeconds;
+                f.Pixels = null;
+            }
+            if (next < raw.Frames.Count) { _gifUploading = (url, raw, built, next); return; }
+
+            _gifUploading = null;
+            if (!_byUrl.ContainsKey(url)) { built.Dispose(); return; }
+            KmhLog.Debug($"Chat image: decoded gif {built.Width}x{built.Height}, {built.Frames.Count} frame(s), "
+                       + $"{(built.IsAnimated ? "animated" : "single frame")}");
+            StoreAnimation(url, built);
         }
 
         private static void StoreApng(string url, byte[] bytes)
@@ -380,6 +425,7 @@ namespace KMHPatch.Features.Chat
         private static void StoreAnimation(string url, KmhGif.Animation anim)
         {
             Entry e = _byUrl[url];
+            if (e.Gif != null && !ReferenceEquals(e.Gif, anim)) e.Gif.Dispose();
             e.State = State.Ready; e.Gif = anim;
             e.StartedAt = Time.realtimeSinceStartup;
             e.LastUsed  = e.StartedAt;
@@ -447,18 +493,39 @@ namespace KMHPatch.Features.Chat
             _active = null; _activeUrl = null;
         }
 
+        // Drawn within this many seconds counts as on screen; every visible row refreshes LastUsed.
+        internal const float InUseSeconds = 2f;
+
         // Evicted textures are DESTROYED: Unity textures are not garbage collected.
         private static void Evict()
         {
             while (CountReady() > MaxCached || ReadyPixels() > MaxCachedPixels)
             {
-                string oldest = null; float best = float.MaxValue;
-                foreach (var kv in _byUrl)
-                    if (kv.Value.State == State.Ready && kv.Value.LastUsed < best) { best = kv.Value.LastUsed; oldest = kv.Key; }
+                string oldest = PickEvictable(_byUrl, Time.realtimeSinceStartup);
                 if (oldest == null) return;
                 Destroy(_byUrl[oldest]);
                 _byUrl.Remove(oldest);
             }
+        }
+
+        // Never a row on screen: it would reload at once, every frame. Over the cap, the cache waits.
+        private static string PickEvictable(Dictionary<string, Entry> entries, float now)
+        {
+            string oldest = null; float best = float.MaxValue;
+            foreach (var kv in entries)
+                if (kv.Value.State == State.Ready && kv.Value.LastUsed < best && now - kv.Value.LastUsed > InUseSeconds)
+                { best = kv.Value.LastUsed; oldest = kv.Key; }
+            return oldest;
+        }
+
+        internal static int GifsQueuedForTest => _gifsToDecode.Count;
+        internal static void ForgetForTest(string url) => _byUrl.Remove(url ?? "");
+
+        internal static string PickEvictableForTest(IEnumerable<(string Key, bool Ready, float LastUsed)> rows, float now)
+        {
+            var map = new Dictionary<string, Entry>();
+            foreach ((string key, bool ready, float used) in rows) map[key] = new Entry { State = ready ? State.Ready : State.None, LastUsed = used };
+            return PickEvictable(map, now);
         }
 
         private static int CountReady()

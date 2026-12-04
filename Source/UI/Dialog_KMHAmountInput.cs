@@ -94,6 +94,8 @@ namespace KMHPatch.UI
             windowRect.y = Mathf.Clamp(windowRect.y - grow / 2f, 0f, Mathf.Max(0f, Verse.UI.screenHeight - windowRect.height));
         }
 
+        protected override bool OnAccept() { Confirm(); return true; }
+
         private void Confirm()
         {
             if (!int.TryParse((_input ?? "").Trim(), out int amount) || amount <= 0)

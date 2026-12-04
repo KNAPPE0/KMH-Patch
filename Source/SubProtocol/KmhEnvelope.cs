@@ -16,6 +16,17 @@ namespace KMHPatch.SubProtocol
         [JsonProperty("op", NullValueHandling = NullValueHandling.Ignore)]
         public string OpId { get; set; }
 
+        // Client -> server: per reply kind, the "h" of the copy held ("" for none), so an unchanged reply can be skipped.
+        [JsonProperty("have", NullValueHandling = NullValueHandling.Ignore)]
+        public JToken Have { get; set; }
+
+        // Server -> client: names this reply's content; quoted back in "have" on the next request.
+        [JsonProperty("h", NullValueHandling = NullValueHandling.Ignore)]
+        public string Hash { get; set; }
+
+        // The characters this envelope was parsed from, kept so a held reply replays exactly as it arrived.
+        [JsonIgnore] internal string Text { get; private set; }
+
         private JObject _data;
         private object  _raw;
         private bool    _outbound;
@@ -45,7 +56,7 @@ namespace KMHPatch.SubProtocol
         // Both paths must produce identical bytes, which KmhSelfTest guards.
         public string Serialize()
             => _outbound
-                ? JsonConvert.SerializeObject(new Wire { Kind = Kind, Version = Version, OpId = OpId, Data = _raw ?? EmptyData })
+                ? JsonConvert.SerializeObject(new Wire { Kind = Kind, Version = Version, OpId = OpId, Have = Have, Hash = Hash, Data = _raw ?? EmptyData })
                 : JsonConvert.SerializeObject(this);
 
         private sealed class Wire
@@ -53,6 +64,8 @@ namespace KMHPatch.SubProtocol
             [JsonProperty("kind")] public string Kind { get; set; }
             [JsonProperty("v")]    public int    Version { get; set; }
             [JsonProperty("op", NullValueHandling = NullValueHandling.Ignore)] public string OpId { get; set; }
+            [JsonProperty("have", NullValueHandling = NullValueHandling.Ignore)] public JToken Have { get; set; }
+            [JsonProperty("h", NullValueHandling = NullValueHandling.Ignore)] public string Hash { get; set; }
             [JsonProperty("data")] public object Data { get; set; }
         }
 
@@ -138,8 +151,11 @@ namespace KMHPatch.SubProtocol
             if (string.IsNullOrEmpty(json)) return null;
             try
             {
+                KmhEnvelope env;
                 using (var reader = new JsonTextReader(new System.IO.StringReader(json)))
-                    return WireReader.Deserialize<KmhEnvelope>(reader);
+                    env = WireReader.Deserialize<KmhEnvelope>(reader);
+                if (env != null) env.Text = json;
+                return env;
             }
             catch
             {

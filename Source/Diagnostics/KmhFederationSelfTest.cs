@@ -32,6 +32,7 @@ namespace KMHPatch.Diagnostics
                 Guard(r, "request", () => Requests(r));
                 Guard(r, "disband", () => Disband(r));
                 Guard(r, "vocabulary", () => Vocabulary(r));
+                Guard(r, "names", () => Names(r));
                 Guard(r, "wiring", () => Wiring(r));
             }
             finally
@@ -536,7 +537,7 @@ namespace KMHPatch.Diagnostics
             Expect(r, sent, "transfer", () => FederationHandler.TryTransfer("link-3"), "kmh.federation.transfer",
                    new[] { "link_id" }, "federation.transfer|link-3", d => (string)d["link_id"] == "link-3");
             Expect(r, sent, "update", () => FederationHandler.TryUpdate("Iron Pact", "irn", "", ""), "kmh.federation.update",
-                   new[] { "name", "tag", "description", "color" }, "federation.update|IRN", d => (string)d["tag"] == "IRN");
+                   new[] { "name", "tag", "description", "color" }, "federation.update|IRN|Iron Pact||", d => (string)d["tag"] == "IRN");
             Expect(r, sent, "disband", () => FederationHandler.TryDisband("IRON", "done here"), "kmh.federation.disband",
                    new[] { "confirm", "reason" }, "federation.disband|link-self",
                    d => (string)d["confirm"] == "IRON" && (string)d["reason"] == "done here");
@@ -554,6 +555,15 @@ namespace KMHPatch.Diagnostics
             r.Add(("federation: a repeated create reuses its op id and a different one does not", reused,
                    sent.Count == 3 ? "" : $"{sent.Count} send(s)"));
 
+            // Two edits under one tag before the first is answered: the second must not replay as the first.
+            sent.Clear();
+            FederationHandler.TryUpdate("Iron Pact", "IRON", "first", "");
+            FederationHandler.TryUpdate("Iron Pact", "IRON", "second", "");
+            bool distinct = sent.Count == 2 && sent[0].Item3 != sent[1].Item3;
+            KmhOpId.Settled("federation.update|IRON|Iron Pact||first");
+            KmhOpId.Settled("federation.update|IRON|Iron Pact||second");
+            r.Add(("federation: a second profile edit gets its own op id", distinct, sent.Count == 2 ? "" : $"{sent.Count} send(s)"));
+
             sent.Clear();
             notices.Clear();
             bool none = !FederationHandler.TryCreate("ab", "IRON", "", "") && !FederationHandler.TryCreate("Iron Pact", "I", "", "")
@@ -564,6 +574,11 @@ namespace KMHPatch.Diagnostics
             r.Add(("federation: each of those refusals tells the player why",
                    notices.Count == 8 && notices.All(n => !string.IsNullOrEmpty(n)) && notices.Distinct().Count() >= 5,
                    $"{notices.Count} notice(s), {notices.Distinct().Count()} distinct"));
+            // The form says what the handler would, because both ask the same rules.
+            bool sameWords = notices.Count == 8 && notices[0] == FederationRules.ProfileProblem("ab", "IRON", "", "")
+                          && notices[4] == FederationRules.ProfileProblem("Iron Pact", "IRON", "", "#123456")
+                          && KmhIlReader.CallsMadeBy("KMHPatch.Features.Federation.Dialog_KMHFederation", "ProfileProblem").Contains("ProfileProblem");
+            r.Add(("federation: the form and the handler refuse a profile in the same words", sameWords, notices.Count > 4 ? notices[4] : ""));
 
             FederationCache.Clear();
             sent.Clear();
@@ -609,6 +624,20 @@ namespace KMHPatch.Diagnostics
                    !FederationHandler.TryDisband("IRON", "") && sent.Count == 0, $"{sent.Count} sent"));
             FederationHandler.SenderForTest = null;
             FederationHandler.NoticeForTest = null;
+        }
+
+        // A name drawn in a one-line row must not carry a line break; a description may.
+        private static void Names(List<(string, bool, string)> r)
+        {
+            FederationCache.Clear();
+            FederationSnapshot multi = Member(1);
+            multi.Federation.Name = "Iron\nPact";
+            multi.Federation.Description = "line one\nline two";
+            FederationCache.Apply(multi);
+            FederationProfile f = FederationCache.Snapshot?.Federation;
+            bool ok = f != null && !f.Name.Contains("\n") && f.Description.Contains("\n");
+            FederationCache.Clear();
+            r.Add(("federation: names and tags are one line, descriptions keep their breaks", ok, f == null ? "no snapshot" : f.Name));
         }
 
         private static void Vocabulary(List<(string, bool, string)> r)
@@ -734,14 +763,20 @@ namespace KMHPatch.Diagnostics
             bool raised = false;
             Action<KMH.Sdk.Client.Events.FederationUpdatedEvent> listener = _ => raised = true;
             Extensibility.KmhClientEventBus.Instance.FederationUpdated += listener;
+            bool wasKmh = KmhDispatcher.IsKmhServer;
             try
             {
+                KmhDispatcher.IsKmhServer = true;
                 var frame = new JObject { ["kind"] = "kmh.federation.snapshot", ["v"] = KmhProtocol.CurrentVersion, ["data"] = FullSnapshot(12) };
                 KmhEnvelope env = KmhEnvelope.TryParse(frame.ToString(Formatting.None));
                 KmhMainThread.Post(() => KmhDispatcher.Receive(env));
                 KmhMainThread.PumpForTest();
             }
-            finally { Extensibility.KmhClientEventBus.Instance.FederationUpdated -= listener; }
+            finally
+            {
+                KmhDispatcher.IsKmhServer = wasKmh;
+                Extensibility.KmhClientEventBus.Instance.FederationUpdated -= listener;
+            }
             r.Add(("federation: a snapshot frame reaches the cache through the dispatcher, and extensions hear of it",
                    KmhDispatcher.IsRegistered("kmh.federation.snapshot") && FederationCache.Snapshot?.Revision == 12 && raised,
                    $"revision={FederationCache.Snapshot?.Revision} event={raised}"));

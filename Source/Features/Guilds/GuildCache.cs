@@ -6,30 +6,17 @@ namespace KMHPatch.Features.Guilds
     // InGuild separates "no snapshot yet" from "snapshot arrived and the caller is in no guild".
     public static class GuildCache
     {
-        public static GuildSnapshotEnvelope Envelope       { get; private set; }
-        public static DateTime              LastUpdatedUtc { get; private set; } = DateTime.MinValue;
+        private static readonly KmhSnapshotCache<GuildSnapshotEnvelope> _c = new KmhSnapshotCache<GuildSnapshotEnvelope>("Guild", e => e.Revision);
 
-        public static bool HasSnapshot => Envelope != null;
+        public static GuildSnapshotEnvelope Envelope       => _c.Snapshot;
+        public static DateTime              LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool                  HasSnapshot    => _c.HasSnapshot;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
         public static bool          InGuild => Envelope?.InGuild ?? false;
         public static GuildSnapshot Guild   => Envelope?.Guild;
 
-        public static event Action Updated;
-
-        internal static void Apply(GuildSnapshotEnvelope envelope)
-        {
-            // Transports reorder; Clear() on disconnect is what lets a new server's lower revision still apply.
-            if (envelope == null) return;
-            if (Envelope != null && envelope.Revision < Envelope.Revision) return;
-            Envelope       = envelope;
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Guild");
-        }
-
-        internal static void Clear()
-        {
-            Envelope       = null;
-            LastUpdatedUtc = DateTime.MinValue;
-        }
+        internal static void Apply(GuildSnapshotEnvelope envelope) => _c.Apply(envelope);
+        internal static void Clear() => _c.Clear();
     }
 }

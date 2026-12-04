@@ -841,18 +841,11 @@ namespace KMHPatch.Features.Federation
             if (!confirmed) l.Label(Muted(KmhText.Get("KMH_Fed_DisbandNeedsTag", "The button works once the tag is typed exactly as shown, capitals included.")));
         }
 
-        // Null when the form would be accepted; otherwise the first thing to fix, in the same words the handler uses.
+        // An empty form asks to be filled in before it is told what is wrong with it.
         private static string ProfileProblem(string name, string tag, string description, string color)
-        {
-            string n = FederationRules.NormalizeName(name), t = FederationRules.NormalizeTag(tag);
-            if (n.Length == 0 || t.Length == 0) return KmhText.Get("KMH_Fed_FillIn", "Give it a name and a tag.");
-            if (!FederationRules.ValidName(n)) return KmhText.Get("KMH_Fed_BadName", "A federation name is 3 to 32 characters, without < or >.");
-            if (!FederationRules.ValidTag(t)) return KmhText.Get("KMH_Fed_BadTag", "A tag is 2 to 5 letters or digits.");
-            if (!FederationRules.ValidDescription(FederationRules.NormalizeDescription(description)))
-                return KmhText.Get("KMH_Fed_BadDescription", "A description is at most 280 characters, without < or >.");
-            if (!FederationRules.ValidColor(color)) return KmhText.Get("KMH_Fed_BadColor", "Pick one of the offered colours, or none.");
-            return null;
-        }
+            => FederationRules.NormalizeName(name).Length == 0 || FederationRules.NormalizeTag(tag).Length == 0
+                ? KmhText.Get("KMH_Fed_FillIn", "Give it a name and a tag.")
+                : FederationRules.ProfileProblem(name, tag, description, color);
 
         private static string Field(Rect r, string name, string value, int max)
         {

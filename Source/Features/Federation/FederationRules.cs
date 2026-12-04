@@ -62,6 +62,17 @@ namespace KMHPatch.Features.Federation
             return true;
         }
 
+        // The first thing wrong with a profile, in the words the form and the handler both show; null when Global would take it.
+        public static string ProfileProblem(string name, string tag, string description, string color)
+        {
+            if (!ValidName(NormalizeName(name))) return KMHPatch.UI.KmhText.Get("KMH_Fed_BadName", "A federation name is 3 to 32 characters, without < or >.");
+            if (!ValidTag(NormalizeTag(tag))) return KMHPatch.UI.KmhText.Get("KMH_Fed_BadTag", "A tag is 2 to 5 letters or digits.");
+            if (!ValidDescription(NormalizeDescription(description)))
+                return KMHPatch.UI.KmhText.Get("KMH_Fed_BadDescription", "A description is at most 280 characters, without < or >.");
+            if (!ValidColor((color ?? "").Trim())) return KMHPatch.UI.KmhText.Get("KMH_Fed_BadColor", "Pick one of the offered colours, or none.");
+            return null;
+        }
+
         public static bool ValidColor(string color)
         {
             if (string.IsNullOrEmpty(color)) return true;

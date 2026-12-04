@@ -29,22 +29,26 @@ namespace KMHPatch.Features.Account
         }
 
         private static Record _cached;
-        private static bool _loaded;
+        private static readonly object _loadLock = new object();
         // Global said this launch's Steam account is not the credential's owner.
         private static bool _refused;
 
         private static Record Current
         {
+            // Published whole: a "loaded" flag set before the read let a racing thread see null once.
             get
             {
-                if (_loaded) return _cached;
-                _loaded = true;
-                try
+                Record c = System.Threading.Volatile.Read(ref _cached);
+                if (c != null) return c;
+                lock (_loadLock)
                 {
-                    if (File.Exists(Path_)) _cached = JsonConvert.DeserializeObject<Record>(File.ReadAllText(Path_));
+                    if (_cached != null) return _cached;
+                    Record read = null;
+                    try { if (File.Exists(Path_)) read = JsonConvert.DeserializeObject<Record>(File.ReadAllText(Path_)); }
+                    catch (Exception ex) { KmhLog.Debug($"Account: could not read the stored link: {ex.Message}"); }
+                    System.Threading.Volatile.Write(ref _cached, read ?? new Record());
+                    return _cached;
                 }
-                catch (Exception ex) { KmhLog.Debug($"Account: could not read the stored link: {ex.Message}"); }
-                return _cached ??= new Record();
             }
         }
 
@@ -114,7 +118,6 @@ namespace KMHPatch.Features.Account
                 // Linked from this copy, so Global bound it to the Steam account running now.
                 SteamId64      = KmhSteamPersona.SteamId64(),
             };
-            _loaded = true;
             _refused = false;
             Write();
             ForgetIfChanged(was);
@@ -124,7 +127,6 @@ namespace KMHPatch.Features.Account
         {
             Record was = Current;
             _cached = new Record();
-            _loaded = true;
             _refused = false;
             try { if (File.Exists(Path_)) File.Delete(Path_); }
             catch (Exception ex) { KmhLog.Warn($"Account: could not clear the stored link: {ex.Message}"); }
@@ -199,6 +201,6 @@ namespace KMHPatch.Features.Account
             Compat.KmhUnityCompat.SetFileAccessControl(info, acl);
         }
 
-        internal static void ResetForTest() { _cached = null; _loaded = false; _refused = false; }
+        internal static void ResetForTest() { _cached = null; _refused = false; }
     }
 }

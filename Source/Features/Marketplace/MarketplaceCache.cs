@@ -5,27 +5,23 @@ namespace KMHPatch.Features.Marketplace
 {
     public static class MarketplaceCache
     {
-        public static MarketplaceSnapshot Snapshot       { get; private set; }
-        public static DateTime            LastUpdatedUtc { get; private set; } = DateTime.MinValue;
+        private static readonly KmhSnapshotCache<MarketplaceSnapshot> _c = new KmhSnapshotCache<MarketplaceSnapshot>("Marketplace", s => s.Revision, Inert);
 
-        public static bool HasSnapshot => Snapshot != null;
+        public static MarketplaceSnapshot Snapshot       => _c.Snapshot;
+        public static DateTime            LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool                HasSnapshot    => _c.HasSnapshot;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
-        public static event Action Updated;
+        internal static void Apply(MarketplaceSnapshot snapshot) => _c.Apply(snapshot);
+        internal static void Clear() => _c.Clear();
 
-        internal static void Apply(MarketplaceSnapshot snapshot)
+        // The note carries the seller's own item label, and the board draws it as rich text.
+        private static MarketplaceSnapshot Inert(MarketplaceSnapshot s)
         {
-            // Transports reorder; the disconnect clear is what lets a new server's lower revision still apply.
-            if (snapshot == null) return;
-            if (Snapshot != null && snapshot.Revision < Snapshot.Revision) return;
-            Snapshot       = snapshot;
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Marketplace");
-        }
-
-        internal static void Clear()
-        {
-            Snapshot       = null;
-            LastUpdatedUtc = DateTime.MinValue;
+            if (s.Listings != null)
+                foreach (MarketplaceListing l in s.Listings)
+                    if (l != null) l.StateNote = UI.KmhDisplayText.InertLine(l.StateNote, 96);
+            return s;
         }
     }
 }

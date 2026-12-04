@@ -68,9 +68,13 @@ namespace KMHPatch.Features.Global
 
         public static bool Linked => KmhAccountStore.HasToken(GlobalHttp.BaseUrl);
 
+        // Its own registration: DMs are polled even when Global chat is not offered, and must still go on sign-out.
+        static KmhGlobalDmClient() => KmhIdentityTeardown.Register("global dms", Reset);
+
         public static void Reset()
         {
             State = GlobalDmState.Unknown; ErrorCode = ""; UnreadTotal = 0;
+            LastSend = SendStage.Idle; LastSendPeer = ""; LastSendNote = "";
             Conversations = new List<GlobalDmConversation>();
             lock (_mapsLock) { _history.Clear(); _cursors.Clear(); _mayReply.Clear(); _readThrough.Clear(); }
             _openPeer = "";
@@ -118,7 +122,6 @@ namespace KMHPatch.Features.Global
             Run(ct => FetchThenRefreshAsync(open, ct), background: true);
         }
 
-        public static void RefreshConversations() => Run(RefreshConversationsInline);
 
         // The panel latches on the result, so a click that lost the slot race retries next frame instead of blanking.
         public static bool OpenConversation(string peerId)

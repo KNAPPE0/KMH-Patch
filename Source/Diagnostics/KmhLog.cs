@@ -123,12 +123,14 @@ namespace KMHPatch.Diagnostics
             return all;
         }
 
-        // One session must not be able to fill the disk either, so it rolls at a bounded size.
+        // One session must not be able to fill the disk either: it rolls at a bounded size, and a roll prunes the folder,
+        // so a long run keeps the newest MaxLogFiles parts rather than every one it wrote.
         private static void RollIfNeeded()
         {
             if (_written < MaxLogBytes) return;
             _rollover++;
             _written = 0;
+            Prune();
             _logFilePath = Path.Combine(LogFolderPath, $"{FilePrefix}{_sessionStamp}_{_rollover + 1:D3}.log");
             try
             {
@@ -158,6 +160,17 @@ namespace KMHPatch.Diagnostics
             NoteProblem(line);
             WriteToFile(line);
             KmhMainThread.Post(() => Log.Warning($"{Mark} {message}"));
+        }
+
+        private static readonly System.Collections.Generic.HashSet<string> _warnedOnce = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+
+        // Once per key per session, for a fault that would otherwise repeat every frame; bounded, so keys cannot grow it.
+        public static bool WarnOnce(string key, string message)
+        {
+            if (Muted) return false;
+            lock (_warnedOnce) if (_warnedOnce.Count >= 512 || !_warnedOnce.Add(key ?? "")) return false;
+            Warn(message);
+            return true;
         }
 
         // Counted, so the report offer notices a new error without scanning the problem queue every frame.

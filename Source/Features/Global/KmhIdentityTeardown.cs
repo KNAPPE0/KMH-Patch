@@ -23,6 +23,13 @@ namespace KMHPatch.Features.Global
             List<(string Name, Action Forget)> all;
             lock (Registered) all = new List<(string, Action)>(Registered);
 
+            // The forgets raise cache events that UI and extensions expect on the main thread.
+            if (KmhMainThread.OffMainThread) KmhMainThread.Post(() => ForgetAll(all));
+            else ForgetAll(all);
+        }
+
+        private static void ForgetAll(List<(string Name, Action Forget)> all)
+        {
             // One failure must not leave the rest of the previous identity loaded.
             foreach ((string name, Action forget) in all)
             {

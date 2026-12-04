@@ -51,10 +51,9 @@ namespace KMHPatch.Features.Enforcement
         internal static bool ModAwaitsRestart(string folderName)
         {
             if (string.IsNullOrEmpty(folderName)) return false;
-            string prefix = "Mod_" + folderName + "_";
             lock (_awaitingRestart)
                 foreach (string name in _awaitingRestart)
-                    if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+                    if (EnforcementMods.Owns(folderName, name)) return true;
             return false;
         }
 
@@ -180,6 +179,26 @@ namespace KMHPatch.Features.Enforcement
             catch (Exception ex) { KmhLog.Warn($"Enforcement: the list of server settings left in place is unreadable: {ex.Message}"); return Array.Empty<string>(); }
         }
 
+        // Drawn every frame on the main menu, so the file is re-read only when its stamp changes.
+        internal static IReadOnlyList<string> ServerLeftoversShown()
+        {
+            string path = LeftoversPath;
+            (bool, long, long) stamp = Stamp(path);
+            if (stamp != _leftoversStamp || path != _leftoversPath)
+            { _leftoversShown = ServerLeftovers(); _leftoversStamp = stamp; _leftoversPath = path; }
+            return _leftoversShown;
+        }
+
+        private static string _leftoversPath;
+        private static (bool, long, long) _leftoversStamp = (false, -1L, -1L);
+        private static IReadOnlyList<string> _leftoversShown = Array.Empty<string>();
+
+        private static (bool, long, long) Stamp(string path)
+        {
+            var fi = new FileInfo(path);
+            return fi.Exists ? (true, fi.LastWriteTimeUtc.Ticks, fi.Length) : (false, 0L, 0L);
+        }
+
         internal static void KeepServerLeftovers()
         {
             try { if (File.Exists(LeftoversPath)) File.Delete(LeftoversPath); }
@@ -248,6 +267,33 @@ namespace KMHPatch.Features.Enforcement
             return BaselineState.Damaged;
         }
 
+        // Verify hashes every backed-up file, so the per-frame display re-runs it when the manifest or folder changes,
+        // and every few seconds for edits made outside the game. A restore always runs the full Verify itself.
+        internal static BaselineState BaselineHealthShown(out string detail, out int files)
+        {
+            string backup = BackupPath;
+            (bool, long, long) manifest = Stamp(Path.Combine(backup, ConfigBaseline.ManifestName));
+            bool folder = Directory.Exists(backup);
+            long now = DateTime.UtcNow.Ticks;
+            if (manifest != _healthManifest || folder != _healthFolder || backup != _healthPath
+                || now - _healthAt >= HealthRecheck.Ticks || now < _healthAt)
+            {
+                _healthShown = BaselineHealth(out _healthWhy, out _healthFiles);
+                _healthManifest = manifest; _healthFolder = folder; _healthPath = backup; _healthAt = now;
+            }
+            detail = _healthWhy; files = _healthFiles;
+            return _healthShown;
+        }
+
+        internal static readonly TimeSpan HealthRecheck = TimeSpan.FromSeconds(5);
+        private static (bool, long, long) _healthManifest = (false, -1L, -1L);
+        private static bool _healthFolder;
+        private static string _healthPath;
+        private static long _healthAt = long.MinValue / 2;
+        private static BaselineState _healthShown;
+        private static string _healthWhy = "";
+        private static int _healthFiles;
+
         public static bool   IsApplied   => _state != null && _state.IsEnforcedActive;
 
         // The boot an apply's own restart lands in is not "after leaving": the player has just accepted that server.
@@ -274,15 +320,28 @@ namespace KMHPatch.Features.Enforcement
             return false;
         }
 
+        // Counted for the enforcement window every frame; the managed list is replaced on apply, never edited in place.
+        internal static int EnforcedModCount()
+        {
+            List<string> managed = _state?.ManagedFiles;
+            List<ModContentPack> running = LoadedModManager.RunningModsListForReading;
+            if (!ReferenceEquals(managed, _countedFor) || running.Count != _countedMods)
+            {
+                int n = 0;
+                foreach (ModContentPack m in running) if (m != null && IsModConfigEnforced(m.FolderName)) n++;
+                _countedFor = managed; _countedMods = running.Count; _enforcedMods = n;
+            }
+            return _enforcedMods;
+        }
+
+        private static List<string> _countedFor;
+        private static int _countedMods = -1, _enforcedMods;
+
         public static bool IsModConfigEnforced(string folderName)
         {
             if (string.IsNullOrEmpty(folderName) || _state?.ManagedFiles == null) return false;
-            string prefix = "Mod_" + folderName + "_";
             foreach (string rel in _state.ManagedFiles)
-            {
-                string name = Path.GetFileName(rel ?? "");
-                if (name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
-            }
+                if (EnforcementMods.Owns(folderName, Path.GetFileName(rel ?? ""))) return true;
             return false;
         }
 
@@ -309,6 +368,7 @@ namespace KMHPatch.Features.Enforcement
                 }
                 _rxHash = hash; _rxChunkCount = chunkCount; _rxTotalBytes = totalBytes;
             }
+            EnforcementFlow.NoteProgress();
         }
 
         public static void OnProfileChunk(string hash, int index, string base64)
@@ -347,6 +407,7 @@ namespace KMHPatch.Features.Enforcement
                 _rxChunks[index] = part;
                 _rxHeldBytes = held;
             }
+            EnforcementFlow.NoteProgress();
         }
 
         // A push cut off mid-flight never reaches End; without this the partial buffer is held indefinitely.
@@ -432,6 +493,8 @@ namespace KMHPatch.Features.Enforcement
                             ProveDurableState();
                             if (_state.RestartBootId != BootId)
                             { StartWatcher(); EnforcementFlow.Clear(); EnforcementAdmission.Complete(); }
+                            // In place but not yet read by this process: say so again rather than leave the join waiting.
+                            else { EnforcementAdmission.Fail("RimWorld must restart to load this server's settings."); AskToRestart(); }
                             return;
                         }
                         if (same && !string.IsNullOrEmpty(orderWhy))
@@ -482,36 +545,22 @@ namespace KMHPatch.Features.Enforcement
             foreach (string file in Directory.GetFiles(folder, "*", SearchOption.TopDirectoryOnly))
             {
                 string name = Path.GetFileName(file);
-                if (ConfigProfileUtility.ShouldExcludeByRelPath(name) || EnforcementMods.IsSafeModConfigFile(name) || !Enforceable(name)) continue;
+                if (EnforcementMods.IsSafeModConfigFile(name) || !Enforceable(name)) continue;
                 string live = ResolveUnder(ConfigPath, name);
                 if (live == null) continue;
-                ModContentPack mod = ModForSettingsFile(name);
-                bool exists = File.Exists(live);
-                if (mod != null && exists && HashFile(live) == HashFile(file)) continue;
+                ModContentPack mod = ModForSettingsFileForTest != null ? ModForSettingsFileForTest(name) : EnforcementMods.OwnerOf(name);
+                bool exists = File.Exists(live), merge = preserve && MergedName(name);
+                if (mod != null && exists && Unchanged(file, live, merge)) continue;
                 ReviewKind kind = mod == null ? ReviewKind.Unused
                     : !exists ? ReviewKind.Adds
-                    : preserve && name.StartsWith("Mod_", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)
-                        ? ReviewKind.Merges : ReviewKind.Replaces;
+                    : merge ? ReviewKind.Merges : ReviewKind.Replaces;
                 items.Add(new ReviewItem { File = name, Mod = mod?.Name ?? "", Kind = kind });
             }
             return items;
         }
 
-        internal static Func<string, ModContentPack> ModForSettingsFileForTest;
 
-        // RimWorld names a mod's settings Mod_<folder>_<class>.xml; the longest matching folder wins.
-        private static ModContentPack ModForSettingsFile(string name)
-        {
-            if (ModForSettingsFileForTest != null) return ModForSettingsFileForTest(name);
-            ModContentPack best = null;
-            foreach (ModContentPack m in LoadedModManager.RunningModsListForReading)
-            {
-                if (string.IsNullOrEmpty(m?.FolderName)) continue;
-                if (name.StartsWith("Mod_" + m.FolderName + "_", StringComparison.OrdinalIgnoreCase)
-                    && (best == null || m.FolderName.Length > best.FolderName.Length)) best = m;
-            }
-            return best;
-        }
+        internal static Func<string, ModContentPack> ModForSettingsFileForTest;
 
         // Unpacked beside the folder and swapped in whole, so a failure leaves the previous copy as it was.
         private static bool TryUnpackProfile(byte[] zip, string folder, out string why)
@@ -586,7 +635,9 @@ namespace KMHPatch.Features.Enforcement
                     changed = !matches || _state.RestartBootId == BootId;
                     PreflightForTest?.Invoke();
                     live = true;
+                    // Nothing to commit still leaves no staging copy behind.
                     if (changed) CommitCandidate(StagingPath, removed, previousState);
+                    else SafeDeleteDir(StagingPath);
                 }
                 catch
                 {
@@ -601,8 +652,13 @@ namespace KMHPatch.Features.Enforcement
                 if (order != null && !order.Applied)
                 {
                     SafeDeleteDir(StagingPath);
+                    // The journal proves ModsConfig.xml is back (or was never written); the settings committed above go
+                    // back now too, so this session matches the disk instead of waiting for the next boot.
                     bool exact = ModsConfigJournal.RollBack(RootPath);
-                    RecoveryRequired = !order.RolledBack || !exact;
+                    bool configBack = true;
+                    if (changed) { RollBackFailedApply(); configBack = !File.Exists(CrashMark); }
+                    else if (previousState != null) _state = JsonConvert.DeserializeObject<State>(previousState);
+                    RecoveryRequired = !exact || !configBack;
                     EnforcementAdmission.Fail("Mod order could not be applied: " + order.Failure);
                     return;
                 }
@@ -693,21 +749,17 @@ namespace KMHPatch.Features.Enforcement
             {
                 string rel = MakeRelative(profileFolder, file);
                 if (string.IsNullOrEmpty(rel)) continue;
-                if (ConfigProfileUtility.ShouldExcludeByRelPath(rel)) continue;
                 string nameOnly = Path.GetFileName(file);
                 if (EnforcementMods.IsSafeModConfigFile(nameOnly)) continue;
-                // Re-checked: an older profile could name a nested path, and nothing outside the rule may be written.
+                // Re-checked: an older profile could name a nested path or a personal file, and nothing outside the rule may be written.
                 if (!Enforceable(rel))
-                { KmhLog.Warn($"Enforcement: profile entry '{rel}' is not a managed config name - skipping."); continue; }
+                { KmhLog.WarnOnce("enforce-skip:" + rel, $"Enforcement: profile entry '{rel}' is not a managed config name - skipping."); continue; }
 
                 string dest = ResolveUnder(staging, rel);
                 if (dest == null) throw new InvalidDataException($"profile entry '{rel}' resolves outside Config");
 
-                string personal = ResolveUnder(ConfigPath, rel);
-                if (preserve && File.Exists(personal)
-                    && nameOnly.StartsWith("Mod_", StringComparison.OrdinalIgnoreCase)
-                    && nameOnly.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
-                    File.WriteAllText(dest, ConfigMerge.MergePreservingPersonal(File.ReadAllText(file), File.ReadAllText(personal)));
+                if (preserve && MergedName(nameOnly))
+                    WriteMerged(file, ResolveUnder(ConfigPath, rel), dest);
                 else
                     File.Copy(file, dest, overwrite: true);
 
@@ -812,6 +864,21 @@ namespace KMHPatch.Features.Enforcement
 
         private static string HashFile(string path) => ConfigProfileUtility.Sha256Hex(File.ReadAllBytes(path));
 
+        // Over a live file its byte order mark is kept, else the server's, so a first copy and a later merge are the same bytes.
+        private static void WriteMerged(string source, string live, string dest)
+        {
+            bool own = File.Exists(live);
+            string text = ConfigMerge.MergePreservingPersonal(File.ReadAllText(source), own ? File.ReadAllText(live) : null);
+            File.WriteAllBytes(dest, ConfigMerge.Encode(text, ConfigMerge.HasBom(own ? live : source)));
+        }
+
+        // What the apply would write holds the values the live file already has.
+        private static bool Unchanged(string source, string live, bool merge)
+        {
+            string server = File.ReadAllText(source), own = File.ReadAllText(live);
+            return ConfigMerge.SameValues(merge ? ConfigMerge.MergePreservingPersonal(server, own) : server, own);
+        }
+
         private static string SafePolicy()
         {
             var values = new List<string>(EnforcementCache.SafeMods);
@@ -826,8 +893,8 @@ namespace KMHPatch.Features.Enforcement
                 string name = Path.GetFileName(path);
                 string live = ResolveUnder(ConfigPath, name);
                 if (live == null || !File.Exists(live)) return Drift(name + " is not in Config yet");
-                if (HashFile(live) != HashFile(path)
-                    && !(Merges(path) && ConfigMerge.SameSettings(File.ReadAllText(path), File.ReadAllText(live)))) return Drift(name + " differs from the server's");
+                // Both ways: a gameplay value the player's file holds beyond the server's is still replaced.
+                if (!ConfigMerge.SameValues(File.ReadAllText(path), File.ReadAllText(live))) return Drift(name + " differs from the server's");
             }
             // A file this profile stops enforcing is still a change until it is back at the player's original.
             ConfigBaseline baseline = ConfigBaseline.Verify(BackupPath, out _);
@@ -848,10 +915,12 @@ namespace KMHPatch.Features.Enforcement
 
         private static bool Drift(string why) { LastDrift = why; return false; }
 
-        // Merged files compare by their settings, so a field the merge stops keeping restarts only if its value differs.
-        private static bool Merges(string path) => (_state?.PreservePersonal ?? false)
-            && Path.GetFileName(path).StartsWith("Mod_", StringComparison.OrdinalIgnoreCase) && path.EndsWith(".xml", StringComparison.OrdinalIgnoreCase);
+        private static bool MergedName(string name)
+            => name.StartsWith("Mod_", StringComparison.OrdinalIgnoreCase) && name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase);
 
+        private static bool Merges(string path) => (_state?.PreservePersonal ?? false) && MergedName(Path.GetFileName(path));
+
+        // By value: a mod saving its settings again (byte order mark, layout, a field its newer version adds) is not drift.
         private static bool ManagedFilesMatch()
         {
             if (_state.ManagedHashes == null || _state.ManagedHashes.Count != _state.ManagedFiles.Count) return Drift("the record of applied files is incomplete");
@@ -861,25 +930,13 @@ namespace KMHPatch.Features.Enforcement
             foreach (string source in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
             {
                 string rel = MakeRelative(folder, source);
-                if (ConfigProfileUtility.ShouldExcludeByRelPath(rel) || EnforcementMods.IsSafeModConfigFile(Path.GetFileName(source))
-                    || !Enforceable(rel)) continue;
+                if (EnforcementMods.IsSafeModConfigFile(Path.GetFileName(source)) || !Enforceable(rel)) continue;
                 expected.Add(rel);
                 string live = ResolveUnder(ConfigPath, rel);
                 if (live == null || !File.Exists(live)) return Drift(rel + " is missing from Config");
-                if (Merges(source))
-                {
-                    string own = File.ReadAllText(live);
-                    if (!ConfigMerge.SameSettings(ConfigMerge.MergePreservingPersonal(File.ReadAllText(source), own), own)) return Drift(rel + " differs from the server's settings");
-                }
-                else if (HashFile(source) != HashFile(live)) return Drift(rel + " differs from the server's copy");
+                if (!ConfigMerge.Enforces(File.ReadAllText(source), File.ReadAllText(live), Merges(source))) return Drift(rel + " differs from the server's settings");
             }
             if (expected.Count != _state.ManagedFiles.Count || !expected.SetEquals(_state.ManagedFiles)) return Drift("the server's set of files changed");
-            foreach (string rel in _state.ManagedFiles)
-            {
-                string path = ResolveUnder(ConfigPath, rel);
-                if (path == null || !File.Exists(path) || !_state.ManagedHashes.TryGetValue(rel, out string hash)
-                    || hash != HashFile(path)) return Drift(rel + " was rewritten since it was applied");
-            }
             return true;
         }
 
@@ -1003,6 +1060,7 @@ namespace KMHPatch.Features.Enforcement
                 StopWatcher();
                 if (_state == null || !_state.IsEnforcedActive || !Directory.Exists(ConfigPath)) return;
 
+                _watched = WatchedPaths();
                 _watcher = new FileSystemWatcher(ConfigPath)
                 {
                     IncludeSubdirectories = true,
@@ -1043,8 +1101,35 @@ namespace KMHPatch.Features.Enforcement
             catch { }
         }
 
+        // The enforced files' full paths: a mod's cache or Prefs.xml changing re-read and parsed every enforced file.
+        private static HashSet<string> _watched;
+
+        private static HashSet<string> WatchedPaths()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string rel in _state?.ManagedFiles ?? new List<string>())
+            {
+                string live = ResolveUnder(ConfigPath, rel);
+                if (live != null) try { set.Add(Path.GetFullPath(live)); } catch { }
+            }
+            return set;
+        }
+
+        // A folder renamed or deleted takes the enforced files inside it along; anything unreadable counts.
+        internal static bool Watched(HashSet<string> watched, string fullPath)
+        {
+            if (watched == null || string.IsNullOrEmpty(fullPath)) return true;
+            string p;
+            try { p = Path.GetFullPath(fullPath); } catch { return true; }
+            if (watched.Contains(p)) return true;
+            string dir = p.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            foreach (string f in watched) if (f.StartsWith(dir, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
         private static void OnConfigChanged(object sender, FileSystemEventArgs e)
         {
+            if (!Watched(_watched, e.FullPath) && !(e is RenamedEventArgs renamed && Watched(_watched, renamed.OldFullPath))) return;
             if (IsInternalApplyInProgress) return;
             if (_state == null || !_state.IsEnforcedActive) return;
             if (EnforcementCache.Enabled && EnforcementCache.AdminBypass && EnforcementCache.IsAdmin) return;
@@ -1055,14 +1140,15 @@ namespace KMHPatch.Features.Enforcement
         {
             while (!token.IsCancellationRequested)
             {
-                try { await Task.Delay(250, token); }
+                try { await Task.Delay(250, token).ConfigureAwait(false); }
                 catch (TaskCanceledException) { return; }
 
                 if (_state == null || !_state.IsEnforcedActive) continue;
                 if (!TakePendingReapply(DateTime.UtcNow)) continue;
 
-                try { ReapplyIfActive(softReload: false); }
-                catch { }
+                // Posted, not run here: the re-apply touches game state, and this loop's thread was only the main one
+                // when it happened to be started from it.
+                KmhMainThread.Post(() => { try { ReapplyIfActive(softReload: false); } catch { } });
             }
         }
 

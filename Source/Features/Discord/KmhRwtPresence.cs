@@ -49,8 +49,11 @@ namespace KMHPatch.Features.Discord
             catch (Exception ex) { KmhLog.Debug($"Discord: could not pause RWT's presence ({ex.GetType().Name})."); }
         }
 
+        internal static int ResumesForTest { get; private set; }
+
         public static void Resume()
         {
+            ResumesForTest++;
             Resolve();
             if (!_stoppedByKmh || _start == null) return;
             // KMH's prefix would swallow the call and RWT would never get its status back.
@@ -59,11 +62,6 @@ namespace KMHPatch.Features.Discord
             _stoppedByKmh = false;   // cleared first: a second StartPresence would leak a client
             try { _start.Invoke(null, null); KmhLog.Debug("Discord: RWT's own presence restored."); }
             catch (Exception ex) { KmhLog.Debug($"Discord: could not restore RWT's presence ({ex.GetType().Name})."); }
-        }
-
-        internal static void ResetForTest()
-        {
-            _resolved = false; _start = null; _stop = null; _rpClient = null; _stoppedByKmh = false;
         }
     }
 }

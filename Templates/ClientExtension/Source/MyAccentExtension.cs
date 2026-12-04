@@ -18,6 +18,7 @@ namespace MyAccent
         {
             _host = host;
             host.Events.MarketplaceCacheUpdated += OnMarketplaceCacheUpdated;
+            host.Events.KmhServerDisconnected   += OnDisconnected;
             host.Log.Info("Registered. Will cheer on new listings.");
         }
 
@@ -26,9 +27,13 @@ namespace MyAccent
             if (_host != null)
             {
                 _host.Events.MarketplaceCacheUpdated -= OnMarketplaceCacheUpdated;
+                _host.Events.KmhServerDisconnected   -= OnDisconnected;
                 _host = null;
             }
         }
+
+        // Each server's first snapshot is a new baseline, not a change from the last server's.
+        private void OnDisconnected(KmhServerDisconnectedEvent e) => _lastMyListingCount = -1;
 
         private void OnMarketplaceCacheUpdated(MarketplaceCacheUpdatedEvent e)
         {

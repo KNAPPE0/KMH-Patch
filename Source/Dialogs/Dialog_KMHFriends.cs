@@ -552,17 +552,9 @@ namespace KMHPatch.Dialogs
             Features.Discord.JoinDecision d = Features.Discord.KmhJoinGate.MayJoin(
                 card, directoryFresh: true, source: Features.Discord.JoinSource.Browser);
             string join = KmhText.Get("KMH_Browser_Join", "Join");
-            if (RowButton(ref right, rect, join, true, d.Allowed, 0f, d.Allowed ? null : d.Explain(card))) JoinServer(card);
-        }
-
-        private static void JoinServer(ServerCardDto card)
-        {
-            if (!card.TrySplitEndpoint(out string host, out int port)) return;
-            Features.Servers.SeenServersStore.Record(card.ServerId, card.Name, card.JoinEndpoint,
-                                                     card.KmhVersion, card.RwtVersion);
-            if (!RwtCompat.ConnectTo(host, port, card.ServerId))
-                Messages.Message(KmhText.Get("KMH_Browser_Join_Failed",
-                    "RimWorld Together would not start the connection."), MessageTypeDefOf.RejectInput, false);
+            // The browser's join, so a missing RWT account is asked for here too instead of connecting with an empty name.
+            if (RowButton(ref right, rect, join, true, d.Allowed, 0f, d.Allowed ? null : d.Explain(card)))
+                Features.Global.Dialog_KMHServerBrowser.TryJoin(card);
         }
     }
 }

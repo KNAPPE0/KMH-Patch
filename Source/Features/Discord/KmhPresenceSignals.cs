@@ -436,17 +436,22 @@ namespace KMHPatch.Features.Discord
         // A def label is mod-supplied text: markup and control characters stay out of Discord.
         internal static string CleanLabel(string label)
         {
-            if (string.IsNullOrEmpty(label)) return UI.KmhText.Get("KMH_RP_HazardFallback", "a disaster");
-            var sb = new System.Text.StringBuilder(label.Length);
-            bool inTag = false;
-            foreach (char ch in label)
-            {
-                if (ch == '<') { inTag = true; continue; }
-                if (ch == '>') { inTag = false; continue; }
-                if (!inTag && !char.IsControl(ch)) sb.Append(ch);
-            }
-            string clean = KmhDiscordRpc.Trim(sb.ToString(), 48);
+            string clean = string.IsNullOrEmpty(label) ? "" : Unmarked(label, 48);
             return clean.Length == 0 ? UI.KmhText.Get("KMH_RP_HazardFallback", "a disaster") : clean;
+        }
+
+        // Trim drops the control characters and bounds the bytes.
+        private static string Unmarked(string text, int maxBytes)
+        {
+            var sb = new System.Text.StringBuilder(text.Length);
+            bool inTag = false;
+            foreach (char ch in text)
+            {
+                if (ch == '<') inTag = true;
+                else if (ch == '>') inTag = false;
+                else if (!inTag) sb.Append(ch);
+            }
+            return KmhDiscordRpc.Trim(sb.ToString(), maxBytes);
         }
 
         private static void Away(List<PresenceCandidate> into, Map map)
@@ -541,19 +546,7 @@ namespace KMHPatch.Features.Discord
             }
         }
 
-        internal static string CleanExtensionText(string text)
-        {
-            if (string.IsNullOrEmpty(text)) return "";
-            var sb = new System.Text.StringBuilder(text.Length);
-            bool inTag = false;
-            foreach (char ch in text)
-            {
-                if (ch == '<') { inTag = true; continue; }
-                if (ch == '>') { inTag = false; continue; }
-                if (!inTag) sb.Append(ch);
-            }
-            return KmhDiscordRpc.Trim(sb.ToString(), 64);
-        }
+        internal static string CleanExtensionText(string text) => string.IsNullOrEmpty(text) ? "" : Unmarked(text, 64);
 
         internal static void NoteDropRaid(Map map, int tick)
         {
@@ -562,13 +555,5 @@ namespace KMHPatch.Features.Discord
 
         private static bool RecentDropRaid(Map map)
             => _dropRaidTick.TryGetValue(map.uniqueID, out int tick) && Find.TickManager.TicksGame - tick <= DropRaidTicks;
-
-        internal static void ResetForTest()
-        {
-            _game = null;
-            NewGame();
-            _game = null;
-            _lastMultiplayerUtc = DateTime.MinValue;
-        }
     }
 }

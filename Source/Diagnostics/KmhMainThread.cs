@@ -47,6 +47,12 @@ namespace KMHPatch.Diagnostics
 
         public static void Post(Action action) => Post(action, null, -1);
 
+        // Queued even on the main thread, so it runs after the current call returns to the frame loop.
+        internal static void Later(Action action) { if (action != null) Enqueue(action, null, -1); }
+
+        // False when it cannot tell, so code reached outside the game keeps running inline.
+        internal static bool OffMainThread { get { try { return !UnityData.IsInMainThread; } catch { return false; } } }
+
         // Latest-wins per key for snapshots that replace state; a lower revision never displaces a higher one.
         internal static void PostLatest(string key, long revision, Action action) => Post(action, key, revision);
 

@@ -5,7 +5,8 @@ using Verse;
 
 namespace KMHPatch.Patches
 {
-    // Root.Update is core RimWorld, always present, and runs on the main thread every frame.
+    // Root.Update is core RimWorld, always present, runs on the main thread every frame, and still runs on the landing-site
+    // page and the paused world, where WorldComponentTick does not.
     [HarmonyPatch(typeof(Root), nameof(Root.Update))]
     internal static class Patch_Root_Update_KmhPump
     {
@@ -31,6 +32,9 @@ namespace KMHPatch.Patches
             "report outbox",
             "report status",
             "error offer",
+            "join hydration",
+            "site markers",
+            "roads",
         };
 
         private static readonly Action[] Steps =
@@ -56,6 +60,10 @@ namespace KMHPatch.Patches
             Features.Reports.KmhReportClient.Tick,
             Features.Reports.KmhMyReports.Tick,
             Features.Reports.KmhErrorOffer.Tick,
+            SubProtocol.KmhHandshakeHandler.RetryPendingHydration,
+            // Both reconciles check for a world themselves, so there is nothing to gate here.
+            () => Features.Sites.WorldComponent_KMHSiteMarkers.TryReconcile(0.5f),
+            () => Features.Roadworks.WorldComponent_KMHRoads.TryReconcile(0.5f),
         };
 
         private static readonly long[] Timings = new long[Steps.Length];

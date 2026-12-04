@@ -1,4 +1,3 @@
-using KMHPatch.Features.Guilds;
 using KMHPatch.Features.Sites.Dto;
 using KMHPatch.UI;
 
@@ -25,9 +24,7 @@ namespace KMHPatch.Features.Sites
                 case SiteEntry.OwnerPlayer:
                     return !string.IsNullOrEmpty(s.OwnerUsername) && KmhSession.Same(s.OwnerUsername, username);
                 case SiteEntry.OwnerGuildKind:
-                    return !string.IsNullOrEmpty(s.ControllingGuild)
-                           && string.Equals(GuildCache.Guild?.Name ?? "", s.ControllingGuild,
-                                            System.StringComparison.OrdinalIgnoreCase);
+                    return Wealth.KmhGuildShare.ControlledByMyGuild(s.ControllingGuild);
                 default:
                     return false;
             }

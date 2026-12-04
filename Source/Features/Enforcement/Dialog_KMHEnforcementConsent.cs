@@ -36,7 +36,7 @@ namespace KMHPatch.Features.Enforcement
             Rect body = new Rect(0f, 40f, inRect.width, inRect.height - 40f - 44f);
             // Read once: Apply agrees to exactly the list drawn here, even if a snapshot replaces it mid-frame.
             System.Collections.Generic.List<string> shown = EnforcementCache.ModOrder;
-            string text = BuildSummary(shown);
+            string text = SummaryFor(shown);
             float height = Text.CalcHeight(text, body.width - 18f);
             Rect view = new Rect(0f, 0f, body.width - 18f, Mathf.Max(height, body.height));
             Widgets.BeginScrollView(body, ref _scroll, view);
@@ -55,6 +55,24 @@ namespace KMHPatch.Features.Enforcement
                 EnforcementFlow.DeclineAndDisconnect();
                 Close();
             }
+        }
+
+        private string _summary, _summaryHash;
+        private object _summaryOrder, _summaryProfile;
+        private bool _summaryHasProfile, _summaryRecovery;
+
+        // Walks every installed mod per published id, so it is rebuilt only when its inputs change.
+        internal string SummaryFor(System.Collections.Generic.List<string> shown)
+        {
+            object profile = Features.Global.ModProfileClient.Peek(SubProtocol.KmhDispatcher.ServerId)?.Profile;
+            string hash = EnforcementCache.ServerProfileHash;
+            bool hasProfile = EnforcementCache.HasProfile, recovery = EnforcementProfileApplier.RecoveryRequired;
+            if (_summary != null && ReferenceEquals(shown, _summaryOrder) && ReferenceEquals(profile, _summaryProfile)
+                && hash == _summaryHash && hasProfile == _summaryHasProfile && recovery == _summaryRecovery)
+                return _summary;
+            _summaryOrder = shown; _summaryProfile = profile; _summaryHash = hash;
+            _summaryHasProfile = hasProfile; _summaryRecovery = recovery;
+            return _summary = BuildSummary(shown);
         }
 
         internal static string BuildSummary() => BuildSummary(EnforcementCache.ModOrder);
@@ -103,9 +121,10 @@ namespace KMHPatch.Features.Enforcement
             if (EnforcementProfileApplier.BootFailedFor(EnforcementCache.ServerProfileHash))
                 sb.Append("\n<color=#f0c04f>").Append(KmhText.Get("KMH_Consent_BootFailed", "Last time these settings were applied, RimWorld did not reach the main menu, and your own were put back. Applying them again may do the same.")).Append("</color>\n");
 
+            // Nothing restores automatically here: Apply is refused until the player puts their own settings back.
             if (EnforcementProfileApplier.RecoveryRequired)
-                sb.Append("\n<color=#f0c04f>A previous attempt did not finish cleanly. Colony Nexus will restore your "
-                        + "files from its recovery copy before trying again.</color>\n");
+                sb.Append("\n<color=#f0c04f>").Append(KmhText.Get("KMH_Consent_RecoveryFirst",
+                    "A previous attempt did not finish cleanly. Restore your own settings first from the main menu or the Colony Nexus tab, then join again.")).Append("</color>\n");
 
             return sb.ToString();
         }

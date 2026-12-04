@@ -79,6 +79,8 @@ namespace KMHPatch.Features.Account
         // A stored token is not trusted on sight; it may have been revoked from the web since.
         public static void Refresh()
         {
+            // A sign-out in flight reports its own outcome; a check now would race it.
+            if (Unlinking) return;
             Cancel();
             if (!KmhAccountStore.HasStoredToken(Directory))
             {
@@ -105,19 +107,34 @@ namespace KMHPatch.Features.Account
             Run(StartAsync);
         }
 
-        public static void Unlink()
-        {
-            Cancel();
-            State = AccountState.Loading;
-            Run(ct => UnlinkAsync(false, ct));
-        }
+        public static void Unlink() => RunUnlink(ct => UnlinkAsync(false, ct));
 
         // Signs out every device: the only answer to a lost machine, whose credential a local unlink leaves working.
-        public static void UnlinkEverywhere()
+        public static void UnlinkEverywhere() => RunUnlink(ct => UnlinkAsync(true, ct));
+
+        private static int _unlinking;
+        public static bool Unlinking => Volatile.Read(ref _unlinking) != 0;
+
+        // Own timeout, not _cts: closing the window must not cancel a sign-out and leave the token valid.
+        internal static Task RunUnlink(Func<CancellationToken, Task> work)
         {
+            if (Interlocked.CompareExchange(ref _unlinking, 1, 0) != 0) return Task.FromResult(0);
             Cancel();
             State = AccountState.Loading;
-            Run(ct => UnlinkAsync(true, ct));
+            return Task.Run(async () =>
+            {
+                using (CancellationTokenSource cts = new CancellationTokenSource(CallTimeout))
+                {
+                    try { await work(cts.Token).ConfigureAwait(false); }
+                    catch (Exception ex)
+                    {
+                        KmhLog.Debug($"Account: sign-out failed: {ex.GetType().Name}");
+                        Fail("KMH-NET-001");
+                        Notifications.KmhNotifications.Negative("Sign-out did not reach Colony Nexus Global, so you are still linked. Try again from Account.");
+                    }
+                    finally { Interlocked.Exchange(ref _unlinking, 0); }
+                }
+            });
         }
 
         // The dialog calls this on close, so an abandoned link attempt leaves nothing running.
@@ -162,12 +179,13 @@ namespace KMHPatch.Features.Account
                 catch (Exception ex)
                 {
                     KmhLog.Debug($"Account: call failed: {ex.GetType().Name}");
-                    Fail("KMH-NET-001");
+                    // A call the player already cancelled or replaced has no say over the state the newer one shows.
+                    if (ReferenceEquals(_cts, cts)) Fail("KMH-NET-001");
                 }
                 finally
                 {
-                    Busy = false;
-                    if (ReferenceEquals(_cts, cts)) _cts = null;
+                    // Only the current call frees the slot; a superseded one finishing late must not clear the new one's Busy.
+                    if (ReferenceEquals(_cts, cts)) { _cts = null; Busy = false; }
                     try { cts.Dispose(); } catch (Exception) { }
                 }
             });
@@ -364,7 +382,13 @@ namespace KMHPatch.Features.Account
             string path = everywhere ? "/api/v1/player/unlink?all=1" : "/api/v1/player/unlink";
             GlobalHttp.Result r = await GlobalHttp.PostAsync(path, null, token, ct).ConfigureAwait(false);
             // A refused unlink still clears the local copy only when Global says the credential is no longer valid.
-            if (!r.Ok && r.Status != 401) { State = AccountState.GlobalUnavailable; ErrorCode = r.ErrorCode; return; }
+            if (!r.Ok && r.Status != 401)
+            {
+                State = AccountState.GlobalUnavailable;
+                ErrorCode = r.ErrorCode;
+                Notifications.KmhNotifications.Negative("Sign-out did not reach Colony Nexus Global, so you are still linked. Try again from Account.");
+                return;
+            }
 
             // The store runs the identity teardown, which every per-account cache registers with.
             KmhAccountStore.Clear();
@@ -372,6 +396,7 @@ namespace KMHPatch.Features.Account
             DisplayName = "";
             ErrorCode = "";
             State = AccountState.NotLinked;
+            Notifications.KmhNotifications.Positive(everywhere ? "Signed out of Colony Nexus on every device." : "Signed out of Colony Nexus on this PC.");
         }
 
         internal static void ResetForTest()

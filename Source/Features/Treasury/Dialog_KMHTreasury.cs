@@ -153,7 +153,9 @@ namespace KMHPatch.Features.Treasury
             {
                 if (IconButton.Draw(new Rect(bx, btnY, btnW, btnH), KMHTextures.Deposit, KmhText.Get("KMH_Treasury_DepositMenu", "Deposit ▾")))
                 {
-                    OpenDepositMenu();
+                    // A deposit always lands in the player's own vault, so under a guild's title it is a donation instead.
+                    if (s.IsGuildOwned) Guilds.Dialog_KMHGuildHall.OpenDonate();
+                    else OpenDepositMenu();
                 }
                 bx += btnW + 8f;
             }
@@ -374,15 +376,18 @@ namespace KMHPatch.Features.Treasury
                         title: withdrawSilver,
                         confirmLabel: KmhText.Get("KMH_GH_Withdraw", "Withdraw"),
                         unitLabel: KmhText.Get("KMH_Treasury_UnitSilver", "silver"),
-                        maxHint: s.SilverBalance,
+                        maxHint: System.Math.Min(s.SilverBalance, TreasuryHandler.MostSilverPerWithdrawal),
                         onConfirm: amount => TreasuryHandler.TryWithdrawSilver(amount)));
                 })
             };
 
             // One-click "all" - the server caps to the live balance, so a stale snapshot can't over-withdraw.
-            if (s.SilverBalance > 0)
-                opts.Add(new FloatMenuOption(KmhText.Get("KMH_Treasury_WithdrawAllSilver", "Withdraw all silver ({0})", s.SilverBalance),
-                    () => TreasuryHandler.TryWithdrawSilver(s.SilverBalance)));
+            int most = System.Math.Min(s.SilverBalance, TreasuryHandler.MostSilverPerWithdrawal);
+            if (most > 0)
+                opts.Add(new FloatMenuOption(most < s.SilverBalance
+                        ? KmhText.Get("KMH_Treasury_WithdrawMostSilver", "Withdraw {0} silver (the most one delivery carries)", most)
+                        : KmhText.Get("KMH_Treasury_WithdrawAllSilver", "Withdraw all silver ({0})", most),
+                    () => TreasuryHandler.TryWithdrawSilver(most)));
 
             // One entry for the whole vault: listing items individually here overflows the screen on a big vault.
             bool hasPayloads = false;

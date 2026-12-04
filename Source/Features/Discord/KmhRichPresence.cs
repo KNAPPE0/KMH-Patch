@@ -43,7 +43,6 @@ namespace KMHPatch.Features.Discord
         internal static int PushCount { get; private set; }
         internal static KmhDiscordRpc.Presence LastSent { get; private set; }
         internal static PresenceKind LastSentKind { get; private set; }
-        internal static PresenceChoice LastChoice => _resolver.Current;
 
         // Bumped whenever the presence is replaced or dropped, so a join delivered against an old one is ignored.
         internal static int Epoch => _epoch;
@@ -77,6 +76,7 @@ namespace KMHPatch.Features.Discord
                 if (wanted != _appId) Restart(wanted);
                 else if (_client == null && wanted.Length > 0 && DateTime.UtcNow >= _nextRetry) Restart(wanted);
                 if (_client == null) return;
+                if (_retries > 0 && StayedUp(_createdUtc, DateTime.UtcNow)) _retries = 0;
 
                 KmhDiscordRpc.Invoke(_client);   // pumps the library's callbacks, including OnJoin
                 KmhDiscordRpc.LogDiagnostics();
@@ -88,6 +88,11 @@ namespace KMHPatch.Features.Discord
             }
             catch (Exception ex) { KmhLog.Debug($"Discord: presence tick failed ({ex.GetType().Name})."); }
         }
+
+        private static DateTime _createdUtc = DateTime.MinValue;
+        internal static readonly TimeSpan StableAfter = TimeSpan.FromMinutes(1);
+        internal static bool StayedUp(DateTime createdUtc, DateTime nowUtc) => createdUtc != DateTime.MinValue && nowUtc - createdUtc >= StableAfter;
+        internal static int RetriesForTest => _retries;
 
         internal static TimeSpan MinInterval(KMHPatchSettings s)
         {
@@ -133,8 +138,9 @@ namespace KMHPatch.Features.Discord
             _client = KmhDiscordRpc.CreateClient(_appId, KMHPatchMod.SettingsOrDefault.AllowDiscordJoin);
             if (_client == null) { LastState = "Discord is not running"; return; }
 
-            // Connected, so the next outage starts its own quick attempts rather than a minute of silence.
-            _retries = 0;
+            // The backoff is reset only once this client has stayed up (Tick), or one the library disposes at once
+            // would be rebuilt every few seconds for ever.
+            _createdUtc = DateTime.UtcNow;
             JoinAdvertisable = KmhDiscordRpc.HasUriScheme(_client);
 
             _epoch++;
@@ -152,7 +158,6 @@ namespace KMHPatch.Features.Discord
 
         // Frames still run while the game quits; without this the next tick starts a fresh client on the way out.
         private static bool _shuttingDown;
-        internal static bool ShuttingDown => _shuttingDown;
 
         public static void Shutdown()
         {
@@ -176,7 +181,8 @@ namespace KMHPatch.Features.Discord
             _resolver.Reset();
             JoinAdvertisable = false;
             LastState = "off";
-            KmhRwtPresence.Resume();
+            // On the way out RWT's status would only start a client for a game that is closing.
+            if (!_shuttingDown) KmhRwtPresence.Resume();
         }
 
         // A Discord snowflake: digits only, and in this range for every application Discord has ever issued.
@@ -223,10 +229,11 @@ namespace KMHPatch.Features.Discord
             if (built != null) KmhDiscordRpc.SetPresence(_client, built);
 
             // Once per client, because "which Discord is this going to" is the whole answer when two are open.
+            // Debug only: it names the player's Discord account, and the log can be shared with a server.
             if (!_loggedConnection)
             {
                 _loggedConnection = true;
-                KmhLog.Info($"Discord: status is going to {KmhDiscordRpc.ConnectionInfo(_client)}.");
+                KmhLog.Debug($"Discord: status is going to {KmhDiscordRpc.ConnectionInfo(_client)}.");
             }
 
             // Invite fields logged per push: a missing join secret or party is invisible from the status itself.
@@ -252,10 +259,6 @@ namespace KMHPatch.Features.Discord
 
         // Not localized: it is the product name, and Discord prints its own app name above the status anyway.
         internal const string AppName = "KMH: Colony Nexus";
-
-        // Rich presence authenticates nothing: it hands the local Discord an app id over a pipe. The bot token and
-        // client secret belong to the server-side bot and must never ship in the mod; a check asserts this.
-        internal const bool NeedsDiscordSecret = false;
 
         // Main thread only.
         internal static PresenceSession Session(KMHPatchSettings s, DateTime now)
@@ -306,16 +309,6 @@ namespace KMHPatch.Features.Discord
         {
             KMHPatchSettings s = KMHPatchMod.SettingsOrDefault;
             return KmhPresenceFormat.Compose(_resolver.Current, Session(s, DateTime.UtcNow), s, _seed, DateTime.UtcNow);
-        }
-
-        internal static string Describe()
-        {
-            KmhDiscordRpc.Presence p = LastSent;
-            PresenceChoice c = _resolver.Current;
-            return $"active={Active} state='{LastState}' kind={c.Kind}/{c.Tier} sent={LastSentKind} pushes={PushCount} "
-                 + $"details='{p?.Details}' status='{p?.State}' small='{p?.SmallImageKey}' smallText='{p?.SmallImageText}' "
-                 + $"party={p?.PartySize}/{p?.PartyMax} join={(string.IsNullOrEmpty(p?.JoinSecret) ? "none" : "set")} "
-                 + $"elapsed={(p?.StartedUtc.HasValue == true ? "on" : "off")} {KmhDiscordRpc.DiagnosticsLine()}";
         }
 
         // Only a public-directory row counts (not a hand-edited cache), and since the id is only the far end's claim

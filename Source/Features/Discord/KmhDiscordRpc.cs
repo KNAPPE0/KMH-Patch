@@ -14,7 +14,9 @@ namespace KMHPatch.Features.Discord
     {
         private static bool _probed;
         private static Assembly _asm;
-        private static Type _client, _presence, _assets, _party, _secrets, _timestamps, _button, _privacy;
+        private static Type _client, _presence, _assets, _party, _secrets, _timestamps, _privacy;
+        private static PropertyInfo _isDisposed;
+        private static MethodInfo _invoke, _setPresence, _clearPresence;
 
         internal static string Unavailable { get; private set; } = "";
 
@@ -41,10 +43,14 @@ namespace KMHPatch.Features.Discord
                 _party      = _asm.GetType("DiscordRPC.Party");
                 _secrets    = _asm.GetType("DiscordRPC.Secrets");
                 _timestamps = _asm.GetType("DiscordRPC.Timestamps");
-                _button     = _asm.GetType("DiscordRPC.Button");
                 _privacy    = _asm.GetType("DiscordRPC.Party+PrivacySetting");
 
-                if (_client == null || _presence == null) { _asm = null; Unavailable = "DiscordRPC is a shape Colony Nexus does not know"; }
+                if (_client == null || _presence == null) { _asm = null; Unavailable = "DiscordRPC is a shape Colony Nexus does not know"; return; }
+                // Resolved once: the tick asks these every frame.
+                _isDisposed    = _client.GetProperty("IsDisposed");
+                _invoke        = _client.GetMethod("Invoke", Type.EmptyTypes);
+                _setPresence   = _client.GetMethod("SetPresence", new[] { _presence });
+                _clearPresence = _client.GetMethod("ClearPresence", Type.EmptyTypes);
             }
             catch (Exception ex) { _asm = null; Unavailable = ex.GetType().Name; }
         }
@@ -52,22 +58,13 @@ namespace KMHPatch.Features.Discord
         // RimWorld on Steam. Discord launches the game through this when somebody accepts an invite.
         private const string SteamAppId = "294100";
 
-        // An unused pipe, so "Discord not running" is testable without touching the player's Discord.
-        internal static int PipeForTest = -1;
-
         public static object CreateClient(string applicationId, bool wantJoin)
         {
             Probe();
             if (_asm == null || string.IsNullOrEmpty(applicationId)) return null;
             try
             {
-                object c;
-                ConstructorInfo piped = PipeForTest >= 0
-                    ? _client.GetConstructors().FirstOrDefault(k => k.GetParameters().Length == 5
-                          && k.GetParameters()[1].ParameterType == typeof(int))
-                    : null;
-                if (piped != null) c = piped.Invoke(new object[] { applicationId, PipeForTest, null, true, null });
-                else c = _client.GetConstructor(new[] { typeof(string) })?.Invoke(new object[] { applicationId });
+                object c = _client.GetConstructor(new[] { typeof(string) })?.Invoke(new object[] { applicationId });
                 if (c == null) return null;
                 if (wantJoin) RegisterUriScheme(c);
                 _client.GetMethod("Initialize")?.Invoke(c, null);
@@ -105,7 +102,7 @@ namespace KMHPatch.Features.Discord
         public static bool IsAlive(object client)
         {
             if (client == null) return false;
-            try { return _client.GetProperty("IsDisposed")?.GetValue(client) as bool? != true; }
+            try { return _isDisposed?.GetValue(client) as bool? != true; }
             catch { return true; }
         }
 
@@ -126,21 +123,21 @@ namespace KMHPatch.Features.Discord
             try { (client as IDisposable)?.Dispose(); } catch { }
         }
 
-        // The library pumps its callbacks on whatever thread calls this, so the caller does it from the game loop.
+        // A no-op while the library raises events on its own thread (the default); pumps them on a build that does not.
         public static void Invoke(object client)
         {
-            try { _client.GetMethod("Invoke")?.Invoke(client, null); } catch { }
+            try { _invoke?.Invoke(client, null); } catch { }
         }
 
         public static void SetPresence(object client, object presence)
         {
-            try { _client.GetMethod("SetPresence", new[] { _presence })?.Invoke(client, new[] { presence }); }
+            try { _setPresence?.Invoke(client, new[] { presence }); }
             catch (Exception ex) { KmhLog.Debug($"Discord: SetPresence failed ({ex.GetType().Name})."); }
         }
 
         public static void ClearPresence(object client)
         {
-            try { _client.GetMethod("ClearPresence")?.Invoke(client, null); } catch { }
+            try { _clearPresence?.Invoke(client, null); } catch { }
         }
 
         private static Action<string> _onJoin;
@@ -181,12 +178,9 @@ namespace KMHPatch.Features.Discord
         // Written on the library's thread, read and logged on the main thread.
         private static volatile string _echo = "", _error = "";
         private static volatile bool _connected;
-        private static int _echoSeen, _echoLogged, _errorSeen, _errorLogged, _failures;
+        private static int _echoSeen, _echoLogged, _errorSeen, _errorLogged;
 
         internal static bool Connected => _connected;
-        internal static int EchoCount => _echoSeen;
-        internal static string LastEcho => _echo;
-        internal static string LastError => _error;
 
         public static void SubscribeDiagnostics(object client)
         {
@@ -198,17 +192,13 @@ namespace KMHPatch.Features.Discord
             Bind(client, "OnRpcMessage", nameof(OnRpcShim));
         }
 
-        private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> _messages
-            = new System.Collections.Concurrent.ConcurrentDictionary<string, int>(StringComparer.Ordinal);
-
         // DiscordRPC 1.6.1's OnPresenceUpdate never fires, so the raw PresenceUpdate message is read here instead.
         private static void OnRpcShim(object sender, object message)
         {
             try
             {
-                string type = message?.GetType().GetProperty("Type")?.GetValue(message)?.ToString() ?? "?";
-                _messages.AddOrUpdate(type, 1, (_, n) => n + 1);
-                if (type == "PresenceUpdate") OnPresenceShim(sender, message);
+                if (message?.GetType().GetProperty("Type")?.GetValue(message)?.ToString() == "PresenceUpdate")
+                    OnPresenceShim(sender, message);
             }
             catch { }
         }
@@ -228,7 +218,7 @@ namespace KMHPatch.Features.Discord
 
         private static void OnReadyShim(object sender, object args) => _connected = true;
 
-        private static void OnFailedShim(object sender, object args) { _connected = false; Interlocked.Increment(ref _failures); }
+        private static void OnFailedShim(object sender, object args) => _connected = false;
 
         private static void OnPresenceShim(object sender, object args)
         {
@@ -287,17 +277,6 @@ namespace KMHPatch.Features.Discord
             }
         }
 
-        internal static string DiagnosticsLine()
-            => $"discord={(_connected ? "connected" : "waiting")} accepted={_echoSeen} refused={_errorSeen} failures={_failures} "
-             + $"rpc=[{string.Join(",", _messages.Select(kv => kv.Key + ":" + kv.Value).ToArray())}] "
-             + $"echo=[{_echo}]{(_error.Length > 0 ? " lastError=[" + _error + "]" : "")}";
-
-        internal static void ResetDiagnosticsForTest()
-        {
-            _echo = _error = ""; _connected = false; _messages.Clear();
-            _echoSeen = _echoLogged = _errorSeen = _errorLogged = _failures = 0;
-        }
-
         private static void Subscribe(object client, string flagName)
         {
             try
@@ -313,7 +292,7 @@ namespace KMHPatch.Features.Discord
         public sealed class Presence
         {
             public string Details = "", State = "";
-            public string LargeImageUrl = "", LargeImageText = "", SmallImageUrl = "", SmallImageText = "";
+            public string LargeImageText = "", SmallImageText = "";
             // Asset names uploaded to the Discord app; without one Discord draws no image at all.
             public string LargeImageKey = "", SmallImageKey = "";
             public string PartyId = "";
@@ -321,7 +300,6 @@ namespace KMHPatch.Features.Discord
             public bool   PartyPublic;
             public string JoinSecret = "";
             public DateTime? StartedUtc;
-            public string Button1Label = "", Button1Url = "", Button2Label = "", Button2Url = "";
         }
 
         public static object Build(Presence p)
@@ -334,17 +312,13 @@ namespace KMHPatch.Features.Discord
                 Set(rp, "Details", Trim(p.Details, 128));
                 Set(rp, "State", Trim(p.State, 128));
 
-                if (!string.IsNullOrEmpty(p.LargeImageUrl) || !string.IsNullOrEmpty(p.SmallImageUrl)
-                    || !string.IsNullOrEmpty(p.LargeImageKey) || !string.IsNullOrEmpty(p.SmallImageKey)
+                if (!string.IsNullOrEmpty(p.LargeImageKey) || !string.IsNullOrEmpty(p.SmallImageKey)
                     || !string.IsNullOrEmpty(p.LargeImageText) || !string.IsNullOrEmpty(p.SmallImageText))
                 {
                     object a = Activator.CreateInstance(_assets);
-                    // A Url needs no asset uploaded to the Discord app, which lets a server show its own picture.
                     if (!string.IsNullOrEmpty(p.LargeImageKey)) Set(a, "LargeImageKey", p.LargeImageKey);
                     if (!string.IsNullOrEmpty(p.SmallImageKey)) Set(a, "SmallImageKey", p.SmallImageKey);
-                    if (!string.IsNullOrEmpty(p.LargeImageUrl)) Set(a, "LargeImageUrl", p.LargeImageUrl);
                     if (!string.IsNullOrEmpty(p.LargeImageText)) Set(a, "LargeImageText", Trim(p.LargeImageText, 128));
-                    if (!string.IsNullOrEmpty(p.SmallImageUrl)) Set(a, "SmallImageUrl", p.SmallImageUrl);
                     if (!string.IsNullOrEmpty(p.SmallImageText)) Set(a, "SmallImageText", Trim(p.SmallImageText, 128));
                     Set(rp, "Assets", a);
                 }
@@ -365,16 +339,6 @@ namespace KMHPatch.Features.Discord
                     Set(s, "JoinSecret", p.JoinSecret);
                     Set(rp, "Secrets", s);
                 }
-                // Discord renders buttons or Join, never both; a button silently replacing Join is worse than none.
-                else if (!string.IsNullOrEmpty(p.Button1Url) || !string.IsNullOrEmpty(p.Button2Url))
-                {
-                    var list = new System.Collections.Generic.List<object>();
-                    if (!string.IsNullOrEmpty(p.Button1Url)) list.Add(Button(p.Button1Label, p.Button1Url));
-                    if (!string.IsNullOrEmpty(p.Button2Url)) list.Add(Button(p.Button2Label, p.Button2Url));
-                    Array arr = Array.CreateInstance(_button, list.Count);
-                    for (int i = 0; i < list.Count; i++) arr.SetValue(list[i], i);
-                    Set(rp, "Buttons", arr);
-                }
 
                 if (p.StartedUtc.HasValue)
                 {
@@ -385,14 +349,6 @@ namespace KMHPatch.Features.Discord
                 return rp;
             }
             catch (Exception ex) { KmhLog.Debug($"Discord: could not build a presence ({ex.GetType().Name})."); return null; }
-        }
-
-        private static object Button(string label, string url)
-        {
-            object b = Activator.CreateInstance(_button);
-            Set(b, "Label", Trim(string.IsNullOrEmpty(label) ? "Open" : label, 31));
-            Set(b, "Url", url);
-            return b;
         }
 
         // Logged once per missing property: a silent SetValue hides a renamed member quietly doing nothing.

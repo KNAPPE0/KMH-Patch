@@ -24,12 +24,52 @@ namespace KMHPatch.Features.PlayerStats
         {
             get
             {
-                if (string.IsNullOrEmpty(_saveId)) _saveId = Guid.NewGuid().ToString("N");
-                return _saveId;
+                if (string.IsNullOrEmpty(_saveId)) _saveId = DerivedSaveId();
+                return _saveId ?? "";
+            }
+        }
+
+        // For a loaded save that never stored one: facts every reload reproduces, so a reload is not a new colony.
+        // Never for a new game: on RWT every colony shares the world seed, so a second colony would derive the first's id.
+        private static string DerivedSaveId()
+        {
+            try
+            {
+                int world = Find.World?.info?.persistentRandomValue ?? 0;
+                if (world == 0) return null;   // not loaded yet: no id rather than one the next read would change
+                return DerivedSaveId(world, Faction.OfPlayer?.loadID ?? 0, Find.TickManager?.gameStartAbsTick ?? 0);
+            }
+            catch { return null; }
+        }
+
+        internal static string DerivedSaveId(int worldValue, int factionId, int startTick)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes($"kmh-save|{worldValue}|{factionId}|{startTick}"));
+                var sb = new System.Text.StringBuilder(32);
+                for (int i = 0; i < 16; i++) sb.Append(h[i].ToString("x2"));
+                return sb.ToString();
             }
         }
 
         public GameComponent_KMHColonyReporter(Game game) { }
+
+        // Acked notices are stored before they show, so a crash in between must not lose them.
+        public override void LoadedGame()
+        {
+            OfflineNotices.NotificationHandler.ShowStoredPending();
+            LinkedAccounts.LinkedAccountsHandler.ShowOfferAfterLoad();
+        }
+
+        public override void StartedNewGame()
+        {
+            StartFreshSave();
+            OfflineNotices.NotificationHandler.ShowStoredPending();
+            LinkedAccounts.LinkedAccountsHandler.ShowOfferAfterLoad();
+        }
+
+        internal void StartFreshSave() => _saveId = Guid.NewGuid().ToString("N");
 
         public override void ExposeData()
         {

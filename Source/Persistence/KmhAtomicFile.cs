@@ -25,10 +25,11 @@ namespace KMHPatch.Persistence
         }
 
         private static readonly Options Default = new Options();
+        private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
 
         // Throws, so a caller whose failure path is "do not acknowledge this" can let it propagate.
         public static void Write(string path, string content, Options options = null)
-            => WriteBytes(path, new UTF8Encoding(false).GetBytes(content ?? ""), options);
+            => WriteBytes(path, Utf8NoBom.GetBytes(content ?? ""), options);
 
         // Raw bytes: a restored player config must match exactly, and re-encoding changes the BOM and line endings.
         public static void WriteBytes(string path, byte[] bytes, Options options = null)

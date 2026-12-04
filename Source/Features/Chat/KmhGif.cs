@@ -10,7 +10,8 @@ namespace KMHPatch.Features.Chat
         // A 500-frame 800x600 gif is 960MB of Texture2D. Shared with the APNG decoder: two copies of a bound drift apart.
         internal const int MaxFrames = 120;
         internal const int MaxPixels = 1920 * 1080;
-        internal const int MaxTotalDecodedPixels = 40 * 1024 * 1024;
+        // APNG still decodes on the main thread, so this bounds a hitch as well as memory.
+        internal const int MaxTotalDecodedPixels = 16 * 1024 * 1024;
 
         internal sealed class Frame
         {
@@ -252,7 +253,7 @@ namespace KMHPatch.Features.Chat
             return map;
         }
 
-        private static void ClearRect(Color32[] canvas, int cw, int ch, int x, int y, int w, int h)
+        internal static void ClearRect(Color32[] canvas, int cw, int ch, int x, int y, int w, int h)
         {
             var clear = new Color32(0, 0, 0, 0);
             for (int r = y; r < y + h && r < ch; r++)
@@ -261,17 +262,37 @@ namespace KMHPatch.Features.Chat
         }
 
         // GIF rows run top-down and SetPixels32 expects bottom-up; flipping here is why frames are not upside down.
-        private static Texture2D ToTexture(Color32[] canvas, int w, int h)
+        private static Texture2D ToTexture(Color32[] canvas, int w, int h) => Upload(Flip(canvas, w, h), w, h);
+
+        internal static Color32[] Flip(Color32[] canvas, int w, int h, Color32[] into = null)
         {
-            var flipped = new Color32[canvas.Length];
+            var flipped = into ?? new Color32[canvas.Length];
             for (int y = 0; y < h; y++)
                 Array.Copy(canvas, y * w, flipped, (h - 1 - y) * w, w);
+            return flipped;
+        }
 
+        // Main thread only: a texture needs the graphics device.
+        internal static Texture2D Upload(Color32[] bottomUp, int w, int h)
+        {
             var t = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            t.SetPixels32(flipped);
+            t.SetPixels32(bottomUp);
             // Uploaded once and never read back, so the CPU copy of every frame is let go.
             t.Apply(false, true);
             return t;
+        }
+
+        // Runs on a worker: touches only arrays, and never throws or logs.
+        internal static RawAnimation DecodeForUpload(byte[] d)
+        {
+            try
+            {
+                RawAnimation raw = DecodeFrames(d);
+                if (raw == null || raw.Frames.Count == 0) return null;
+                foreach (RawFrame f in raw.Frames) f.Pixels = Flip(f.Pixels, raw.Width, raw.Height);
+                return raw;
+            }
+            catch { return null; }
         }
 
         private static Color32[] ReadTable(byte[] d, ref int p, int entries)

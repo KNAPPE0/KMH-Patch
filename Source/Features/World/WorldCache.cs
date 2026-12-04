@@ -10,7 +10,6 @@ namespace KMHPatch.Features.World
         public static DateTime      LastUpdatedUtc { get; private set; } = DateTime.MinValue;
 
         public static bool HasSnapshot => Snapshot != null;
-        public static bool HasEvents => ActiveEvents().Count > 0;
 
         // EndsUtcTicks 0 means instantaneous or force-expired, not "forever"; the weather component must agree.
         public static System.Collections.Generic.List<WorldEventDto> ActiveEvents()
@@ -36,8 +35,6 @@ namespace KMHPatch.Features.World
                         list.Add(q);
             return list;
         }
-
-        public static bool HasServerQuests => ActiveServerQuests().Count > 0;
 
         public static event Action Updated;
 

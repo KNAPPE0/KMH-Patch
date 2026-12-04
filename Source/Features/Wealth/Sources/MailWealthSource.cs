@@ -1,7 +1,5 @@
-﻿using System.Collections.Generic;
-using KMHPatch.Features.Mail;
+﻿using KMHPatch.Features.Mail;
 using KMHPatch.Features.Mail.Dto;
-using Verse;
 
 namespace KMHPatch.Features.Wealth.Sources
 {
@@ -13,16 +11,7 @@ namespace KMHPatch.Features.Wealth.Sources
         public float SilverValue()
         {
             MailSnapshot s = MailCache.Snapshot;
-            if (s == null) return 0f;
-
-            float v = s.EscrowedOutSilver + s.EscrowedOutPayloadValue;
-            if (s.EscrowedOutItems != null)
-                foreach (KeyValuePair<string, int> kv in s.EscrowedOutItems)
-                {
-                    ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(kv.Key);
-                    if (def != null) v += def.BaseMarketValue * kv.Value;
-                }
-            return v;
+            return s == null ? 0f : s.EscrowedOutSilver + s.EscrowedOutPayloadValue + KmhWealthValue.Keyed(s.EscrowedOutItems);
         }
     }
 }

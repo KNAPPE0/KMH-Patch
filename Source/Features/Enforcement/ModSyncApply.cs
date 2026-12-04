@@ -15,7 +15,6 @@ namespace KMHPatch.Features.Enforcement
         {
             public bool Applied;
             public bool Changed;
-            public string Hash = "";
             public string Failure = "";
             public bool RolledBack;
         }
@@ -59,7 +58,6 @@ namespace KMHPatch.Features.Enforcement
                 {
                     result.Applied = true;
                     result.Changed = false;
-                    result.Hash = Sha256Upper(Encoding.UTF8.GetBytes(original));
                     return result;
                 }
 
@@ -92,7 +90,6 @@ namespace KMHPatch.Features.Enforcement
 
                 result.Applied = true;
                 result.Changed = true;
-                result.Hash = actual;
                 return result;
             }
             catch (Exception ex)
@@ -212,23 +209,6 @@ namespace KMHPatch.Features.Enforcement
             catch (Exception ex)
             {
                 KmhLog.Error($"ModSync: restoring the previous mod list failed: {ex.Message}. A copy is at {BackupPathFor(path)}.");
-                return false;
-            }
-        }
-
-        internal static bool Rollback(string path)
-        {
-            try
-            {
-                string backup = BackupPathFor(path);
-                if (!File.Exists(backup)) return false;
-                WriteAtomic(path, File.ReadAllText(backup), isTarget: false);
-                return string.Equals(File.ReadAllText(path), File.ReadAllText(backup), StringComparison.Ordinal);
-            }
-            catch (Exception ex)
-            {
-                KmhLog.Error($"ModSync: restoring the previous mod list failed: {ex.Message}. "
-                           + $"A copy is at {BackupPathFor(path)}.");
                 return false;
             }
         }

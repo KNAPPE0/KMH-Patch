@@ -22,7 +22,6 @@ namespace KMHPatch.UI
         private static Material _sweep;
         private static int _idPos, _idAspect, _idColor;
         private static float _nextTry;
-        public static int Draws { get; private set; }
 
         public static bool Enabled => KMHPatchMod.Settings?.ShaderEffects == true;
 
@@ -40,7 +39,6 @@ namespace KMHPatch.UI
                 _sweep.SetFloat(_idAspect, r.width / r.height);
                 _sweep.SetColor(_idColor, color);
                 Graphics.DrawTexture(r, tex, FullUv, 0, 0, 0, 0, new Color(1f, 1f, 1f, Mathf.Clamp01(alpha) * GUI.color.a), _sweep);
-                Draws++;
                 return true;
             }
             catch (Exception ex) { Fail("draw threw " + ex.GetType().Name + ": " + ex.Message); return false; }

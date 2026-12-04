@@ -9,6 +9,7 @@
   <KMH_Servers_Subtitle>Servers you have connected to. Versions are from the last time you joined.</KMH_Servers_Subtitle>
   <KMH_Servers_Empty>No Colony Nexus servers seen yet. Connect to one and it will show up here.</KMH_Servers_Empty>
   <KMH_Servers_Forget>Forget</KMH_Servers_Forget>
+  <KMH_Servers_NeverJoined>not joined yet</KMH_Servers_NeverJoined>
   <KMH_Common_Close>Close</KMH_Common_Close>
 
   <!-- Main menu -->
@@ -49,9 +50,6 @@
   <KMH_Browser_Tab_Community>Community</KMH_Browser_Tab_Community>
   <KMH_Browser_Tab_Test>Test</KMH_Browser_Tab_Test>
 
-  <KMH_Browser_Env_Official>Official</KMH_Browser_Env_Official>
-  <KMH_Browser_Env_Community>Community</KMH_Browser_Env_Community>
-  <KMH_Browser_Env_Test>Test</KMH_Browser_Env_Test>
 
   <KMH_Browser_Section_About>About this server</KMH_Browser_Section_About>
   <KMH_Browser_Section_Links>Links</KMH_Browser_Section_Links>
@@ -60,6 +58,32 @@
   <KMH_Browser_WebPage>Colony Nexus page</KMH_Browser_WebPage>
   <KMH_Browser_Copy>Copy</KMH_Browser_Copy>
   <KMH_Browser_Copied>Copied to clipboard.</KMH_Browser_Copied>
+  <KMH_Browser_OfflineHidden>{0} offline server(s) hidden. Search by name, or add one to Favourites, to see it here.</KMH_Browser_OfflineHidden>
+  <KMH_Browser_ModListHeader>Mods for {0}, in load order:</KMH_Browser_ModListHeader>
+  <KMH_Browser_ModListOptional>(optional)</KMH_Browser_ModListOptional>
+  <KMH_Browser_ModListDlc>(DLC)</KMH_Browser_ModListDlc>
+  <KMH_Browser_CopyModList>Copy mod list</KMH_Browser_CopyModList>
+  <KMH_Browser_ModListCopied>Mod list copied, with Steam Workshop links. Paste it into a note or a chat.</KMH_Browser_ModListCopied>
+  <KMH_Browser_CopyModList_Tip>Copies this server's mods in load order, each with its package id and Steam Workshop link, for a mod manager or a friend. "Prepare and join" sets them up for you.</KMH_Browser_CopyModList_Tip>
+  <KMH_Prep_ReviewEnforced>This server also sets its own mod settings. On your first join Colony Nexus shows them and asks first; RimWorld then restarts once more, and you join again after it.</KMH_Prep_ReviewEnforced>
+  <KMH_Leave_Title>Why you are back at the main menu</KMH_Leave_Title>
+  <KMH_Leave_Restart>This server's mod settings are in place, but RimWorld has to restart before they take effect. Restart RimWorld, then join again.</KMH_Leave_Restart>
+  <KMH_Leave_Recovery>Your game still uses another server's mod settings, and Colony Nexus could not put your own back by itself. Use "Restore my original configs" on the main menu, then join again.</KMH_Leave_Recovery>
+  <KMH_Leave_Admission>Colony Nexus left the server while checking its required mod settings ({0}). Join again; if it keeps happening, use Report on the main menu.</KMH_Leave_Admission>
+  <KMH_NotConnected>Not connected to a Colony Nexus server. Join one from Browse servers on the main menu.</KMH_NotConnected>
+  <KMH_Handshake_Refused>The server ended this Colony Nexus session although both sides are compatible. Join again; if it keeps happening, use Report on the main menu or tell the server owner. (Colony Nexus, not RimWorld Together.)</KMH_Handshake_Refused>
+  <KMH_Handshake_UpdateClient>This server runs a newer Colony Nexus ({0}) than yours ({1}). Update Colony Nexus through the Steam Workshop and restart RimWorld. (Colony Nexus protocol v{2} here, v{3} on the server.)</KMH_Handshake_UpdateClient>
+  <KMH_Handshake_ServerOlder>This server runs an older Colony Nexus ({0}) than yours ({1}), so its features stay off. Ask the server owner to update. (Colony Nexus protocol v{2} here, v{3} on the server.)</KMH_Handshake_ServerOlder>
+  <KMH_Tab_AuctionsTip>Bid on goods other players put up, or auction your own from your Treasury.</KMH_Tab_AuctionsTip>
+  <KMH_Tab_WantBoardTip>Post what you want to buy, or deliver what others want from your Treasury.</KMH_Tab_WantBoardTip>
+  <KMH_Tab_Mail>Mail</KMH_Tab_Mail>
+  <KMH_Tab_MailTip>Your mailbox: letters with silver or items from other players, including those sent while you were away.</KMH_Tab_MailTip>
+  <KMH_Tab_GuildHallInvites>Guild Hall ({0} invite(s))</KMH_Tab_GuildHallInvites>
+  <KMH_Treasury_Finalized>{0} pending deposit(s) reached your save and are final: now spendable in your Treasury.</KMH_Treasury_Finalized>
+  <KMH_Sites_NoAnswer>The server has not sent its sites yet. Press Refresh; if nothing comes, reconnect.</KMH_Sites_NoAnswer>
+  <KMH_Sites_NoneDisabled>No sites visible to you, and this server does not let players build new ones.</KMH_Sites_NoneDisabled>
+  <KMH_Sites_PausedBlocked>Paused, output not allowed</KMH_Sites_PausedBlocked>
+  <KMH_Sites_PausedBlockedHint>This server's rules no longer allow what this site produces. Its owner can pick another output.</KMH_Sites_PausedBlockedHint>
   <KMH_Browser_Section_Overview>Overview</KMH_Browser_Section_Overview>
   <KMH_Browser_Section_Compatibility>Compatibility</KMH_Browser_Section_Compatibility>
   <KMH_Browser_Players>Players</KMH_Browser_Players>
@@ -78,7 +102,7 @@
   <KMH_Browser_Tile_Tip_Connecting>Asking Colony Nexus Global which servers are up…</KMH_Browser_Tile_Tip_Connecting>
 
   <KMH_Browser_Join_NoAddress>This server has not published a connection address.</KMH_Browser_Join_NoAddress>
-  <KMH_Browser_Join_Failed>RimWorld Together would not start the connection.</KMH_Browser_Join_Failed>
+  <KMH_Browser_Join_Failed>RimWorld Together would not start the connection: it is probably still connected to, or leaving, another server. Wait a moment, then press Join again.</KMH_Browser_Join_Failed>
 
   <KMH_Browser_Mods_Optional>Any mods allowed</KMH_Browser_Mods_Optional>
   <KMH_Browser_Mods_NotSet>No mod list set yet</KMH_Browser_Mods_NotSet>
@@ -574,7 +598,6 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Account_CopyCode>Copy code</KMH_Account_CopyCode>
   <KMH_Account_Cancel>Cancel</KMH_Account_Cancel>
   <KMH_Account_Discord>&lt;b&gt;Discord&lt;/b&gt;</KMH_Account_Discord>
-  <KMH_Account_LinksThisServerS>&lt;color=#9AA4B2&gt;This server can also link separately for chat relay and notifications.&lt;/color&gt;</KMH_Account_LinksThisServerS>
   <KMH_Account_GetADiscordLink>Get a Discord link code</KMH_Account_GetADiscordLink>
   <KMH_Ct_ConnectedTreasury>Connected Treasury</KMH_Ct_ConnectedTreasury>
   <KMH_Ct_SilverHeldByYour>&lt;color=#9AA4B2&gt;Silver held by your Colony Nexus account. It follows you between servers, and is separate from this colony's local treasury.&lt;/color&gt;</KMH_Ct_SilverHeldByYour>
@@ -659,12 +682,19 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Item_NeedsContent>Needs {0}, which this game does not have: a DLC or mod that is not active here.</KMH_Item_NeedsContent>
   <KMH_Item_NeedsContentPart>Needs content this game does not have ({0}): a DLC or mod that is not active here.</KMH_Item_NeedsContentPart>
   <KMH_Item_CannotLoad>Its saved copy cannot be loaded in this game.</KMH_Item_CannotLoad>
+  <KMH_Item_TooManyStacks>It is more than one delivery can carry ({0} stacks).</KMH_Item_TooManyStacks>
+  <KMH_Consent_RecoveryFirst>A previous attempt did not finish cleanly. Restore your own settings first from the main menu or the Colony Nexus tab, then join again.</KMH_Consent_RecoveryFirst>
+  <KMH_Grant_NotPlaced>{0} could not be placed in your colony. Nothing was lost: it stays owed to you and arrives again when you next join.</KMH_Grant_NotPlaced>
   <KMH_Item_CrateUnbuildable>A crated building whose saved copy could not be loaded here.</KMH_Item_CrateUnbuildable>
   <KMH_Grant_Blocked>{0} could not arrive. {1} It stays owed to you and arrives when you join with that content active.</KMH_Grant_Blocked>
+  <KMH_Grant_TooLarge>{0} is more than one delivery can carry ({1} stacks), so nothing was placed and it stays owed to you. Take a screenshot and tell the server owner.</KMH_Grant_TooLarge>
   <KMH_Number_Ambiguous>That number could mean two things. Write whole amounts without separators (1000), and fractions with one separator (1.5 or 1,5).</KMH_Number_Ambiguous>
   <KMH_Comms_Direct>Direct Messages</KMH_Comms_Direct>
   <KMH_Comms_MessagePlayer>Message a player</KMH_Comms_MessagePlayer>
   <KMH_Comms_OpenFriends>Open Friends to add someone</KMH_Comms_OpenFriends>
+  <KMH_Comms_BlockedPlayers>Blocked players ({0})</KMH_Comms_BlockedPlayers>
+  <KMH_Comms_BlockedNotEnforced>Blocked players ({0}, not enforced here)</KMH_Comms_BlockedNotEnforced>
+  <KMH_Mail_DeleteReturnsAttachment>Delete this mail? Its unclaimed attachment goes back to the sender.</KMH_Mail_DeleteReturnsAttachment>
 
   <KMH_SteamFind_Button>Find Steam friends</KMH_SteamFind_Button>
   <KMH_SteamFind_Running>Checking your Steam friends…</KMH_SteamFind_Running>
@@ -688,11 +718,54 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Presence_ActTreasury>At the treasury</KMH_Presence_ActTreasury>
   <KMH_Presence_ActGuild>At the guild hall</KMH_Presence_ActGuild>
   <KMH_Account_DiscordUnavailable>Colony Nexus Global cannot be reached, so your Discord link cannot be shown or changed right now. It is unchanged.</KMH_Account_DiscordUnavailable>
-  <KMH_Account_DiscordLinking>Linking… finish in your browser. This updates on its own.</KMH_Account_DiscordLinking>
-  <KMH_Account_DiscordLinked>Linked to Discord</KMH_Account_DiscordLinked>
+  <KMH_Account_DiscordLinking>Linking… finish in your browser. This updates on its own. If the browser says the link expired or failed, press Cancel and connect again.</KMH_Account_DiscordLinking>
+  <KMH_Account_DiscordLinkedAs>Linked as &lt;b&gt;{0}&lt;/b&gt; (id {1})</KMH_Account_DiscordLinkedAs>
+  <KMH_Account_DiscordUnknownName>unknown username</KMH_Account_DiscordUnknownName>
+  <KMH_Account_DiscordReconfirmQuestion>Confirm your existing link: Discord &lt;b&gt;{0}&lt;/b&gt; (id {1})?</KMH_Account_DiscordReconfirmQuestion>
+  <KMH_Account_DiscordReconfirmWhy>Links made before Colony Nexus asked in game are not used anywhere until you confirm them once.</KMH_Account_DiscordReconfirmWhy>
+  <KMH_Account_DiscordServersNone>No server can see your Discord yet. A server asks when you join it.</KMH_Account_DiscordServersNone>
+  <KMH_Account_DiscordServersHeader>Servers that can see your Discord:</KMH_Account_DiscordServersHeader>
+  <KMH_Account_DiscordServersFailed>Colony Nexus Global did not answer, so the servers that can see your Discord cannot be shown right now. Nothing was changed.</KMH_Account_DiscordServersFailed>
+  <KMH_Account_DiscordServersChecking>Checking which servers can see your Discord...</KMH_Account_DiscordServersChecking>
+  <KMH_Account_DiscordServerOff>This server does not use Discord, so it asks nothing about your Discord link.</KMH_Account_DiscordServerOff>
+  <KMH_Account_DiscordServerRevoke>Revoke</KMH_Account_DiscordServerRevoke>
+  <KMH_Account_DiscordServerRevokeConfirm>Stop {0} from seeing your Discord? It stops acting on your Discord account the next time it checks.</KMH_Account_DiscordServerRevokeConfirm>
   <KMH_Account_UnlinkDiscord>Unlink Discord</KMH_Account_UnlinkDiscord>
+  <KMH_Account_UnlinkDiscordConfirm>Unlink Discord from your Colony Nexus account? Servers stop using it the next time you join them.</KMH_Account_UnlinkDiscordConfirm>
+  <KMH_Account_ChangeDiscord>Change account</KMH_Account_ChangeDiscord>
+  <KMH_Account_ChangeDiscordConfirm>Unlink this Discord account and connect another? Nothing is linked until you confirm the new one here.</KMH_Account_ChangeDiscordConfirm>
+  <KMH_Account_DiscordConfirmQuestion>Link Discord &lt;b&gt;{0}&lt;/b&gt; (id {1}) to your Colony Nexus account?</KMH_Account_DiscordConfirmQuestion>
+  <KMH_Account_DiscordConfirmShownAs>Shown on Discord as {0}. Check the @username, which nobody else can have.</KMH_Account_DiscordConfirmShownAs>
+  <KMH_Account_DiscordConfirm>Confirm</KMH_Account_DiscordConfirm>
+  <KMH_Account_DiscordNotMe>That's not me</KMH_Account_DiscordNotMe>
+  <KMH_Account_DiscordOutcomeLinked>Discord is linked to your Colony Nexus account.</KMH_Account_DiscordOutcomeLinked>
+  <KMH_Account_DiscordOutcomeUnlinked>Discord is unlinked.</KMH_Account_DiscordOutcomeUnlinked>
+  <KMH_Account_DiscordOutcomeExpired>The link timed out, start again.</KMH_Account_DiscordOutcomeExpired>
+  <KMH_Account_DiscordOutcomeCancelled>Cancelled. Nothing was linked.</KMH_Account_DiscordOutcomeCancelled>
+  <KMH_Account_DiscordOutcomeDeclined>Not linked - that Discord account was dropped.</KMH_Account_DiscordOutcomeDeclined>
+  <KMH_Account_DiscordOutcomeUnavailable>Colony Nexus Global could not be reached. Nothing was changed - try again later.</KMH_Account_DiscordOutcomeUnavailable>
+  <KMH_Account_DiscordOutcomeTaken>That Discord account is already linked to another Colony Nexus account. Unlink it there first.</KMH_Account_DiscordOutcomeTaken>
+  <KMH_Account_DiscordOutcomeMismatch>Discord returned a different account than the one shown, so nothing was linked. Start again.</KMH_Account_DiscordOutcomeMismatch>
+  <KMH_Account_DiscordOutcomeRateLimited>Too many tries. Wait a few minutes, then start again.</KMH_Account_DiscordOutcomeRateLimited>
+  <KMH_Account_DiscordOutcomeNeedsUsername>Choose a Colony Nexus username first.</KMH_Account_DiscordOutcomeNeedsUsername>
+  <KMH_Account_DiscordServerCode>This server: linked with a code as {0}. Unlink here with /kmh unlink.</KMH_Account_DiscordServerCode>
+  <KMH_Account_DiscordServerVerified>This server asks once, when you join, whether to use your Discord link here. Check with /kmh link status; ask again with /kmh link use.</KMH_Account_DiscordServerVerified>
+  <KMH_Account_DiscordServerOld>This server cannot use your Discord link yet. Link here with a one-time code.</KMH_Account_DiscordServerOld>
+  <KMH_Account_DiscordServerNeedsCode>Without a Discord link, this server can still link you with a one-time code.</KMH_Account_DiscordServerNeedsCode>
+  <KMH_Link_CodeIntro>Your Discord link code:</KMH_Link_CodeIntro>
+  <KMH_Link_CodeWhere>In Discord, post it in one of this server's bot channels: !kmh-link {0}</KMH_Link_CodeWhere>
+  <KMH_Link_CodeConfirm>Then type /kmh link confirm here. You are shown the @username of the Discord account that used the code - confirm only if it is yours.</KMH_Link_CodeConfirm>
+  <KMH_Link_CopyCode>Copy code</KMH_Link_CopyCode>
+  <KMH_Link_Close>Close</KMH_Link_Close>
+  <KMH_Link_OfferTitle>Use Discord {0} (id {1}) on {2}?</KMH_Link_OfferTitle>
+  <KMH_Link_OfferBody>This is the Discord account you linked to Colony Nexus. Use lets Colony Nexus Global tell this server which account it is, and the server can then let it trade, buy and post for you from Discord. Change it any time on the Account page or with /kmh unlink.</KMH_Link_OfferBody>
+  <KMH_Link_ApproveFailed>Colony Nexus Global could not approve this server, so nothing was shared. Try again with /kmh link use.</KMH_Link_ApproveFailed>
+  <KMH_Link_ApproveRejoin>Colony Nexus Global has no recent join to this server from you, so nothing was shared. Rejoin this server, then try again.</KMH_Link_ApproveRejoin>
+  <KMH_Link_WithdrawFailed>Colony Nexus Global could not be reached to withdraw this server's approval. Revoke it on the Account page.</KMH_Link_WithdrawFailed>
+  <KMH_Link_OfferUse>Use</KMH_Link_OfferUse>
+  <KMH_Link_OfferNotHere>Not on this server</KMH_Link_OfferNotHere>
   <KMH_Account_ConnectDiscord>Connect Discord</KMH_Account_ConnectDiscord>
-  <KMH_Account_DiscordConnectBlurb>Links your Colony Nexus account to Discord on every Colony Nexus server at once. Colony Nexus is shown your Discord name and nothing else.</KMH_Account_DiscordConnectBlurb>
+  <KMH_Account_DiscordConnectBlurb>Links Discord to your Colony Nexus account once. Each server asks before it may use it, and you can revoke any server here. Colony Nexus is shown your Discord name and nothing else.</KMH_Account_DiscordConnectBlurb>
   <KMH_Account_DiscordNotOffered>This Colony Nexus Global does not offer Discord linking.</KMH_Account_DiscordNotOffered>
   <KMH_Presence_JoinEnforces>This server sets its own mod list. Colony Nexus asks before changing anything, and offers to put your own list back from the main menu afterwards.</KMH_Presence_JoinEnforces>
   <KMH_Discord_StatusOff>&lt;color=#A9AFB9&gt;status off in Colony Nexus settings&lt;/color&gt;</KMH_Discord_StatusOff>
@@ -974,25 +1047,20 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
 
   <!-- What's New -->
   <KMH_WhatsNew_Title>What's new in {0} v{1}</KMH_WhatsNew_Title>
-  <KMH_WhatsNew_Subtitle>Connected Worlds: find a server, bring your friends, federate your guild.</KMH_WhatsNew_Subtitle>
-  <KMH_WhatsNew_Hotfix2>v1.3.1.2: a long save on a large colony (RimWorld Together saves after every road piece, trade, aid or event) no longer drops you from the server; another player's ancient complex no longer stops your ritual from revealing your own, and other players' work sites no longer make work-site quests rarer for you.</KMH_WhatsNew_Hotfix2>
-  <KMH_WhatsNew_Hotfix>v1.3.1.1: settings that only sounded like display settings, such as Alpha Animals' spawn rate, are now enforced; Prepare and join handles an old Workshop copy that shares a mod's id; other players' settlements are outlined on the world map; and no colony starts empty.</KMH_WhatsNew_Hotfix>
-  <KMH_WhatsNew_Rw17>Plays on RimWorld 1.7, together with RimWorld Together's own 1.7 release (26.10.20.1 or newer).</KMH_WhatsNew_Rw17>
-  <KMH_WhatsNew_Look>A new Colony Nexus look: a full-screen loading screen with real progress and tips, a Colony Nexus card on the main menu and a tidier Colony Nexus tab.</KMH_WhatsNew_Look>
-  <KMH_WhatsNew_Leaderboards>Leaderboards: 22 boards in Server Standings, and the same rankings on the Colony Nexus website, with images to share.</KMH_WhatsNew_Leaderboards>
-  <KMH_WhatsNew_Browser>Find a server from the main menu: the Colony Nexus server browser shows each server's status, players, versions and the mods it expects, and Join connects through RimWorld Together's own login.</KMH_WhatsNew_Browser>
-  <KMH_WhatsNew_Mods>Prepare and join: one button shows what a server needs, then subscribes and downloads its Workshop mods, installs its RimWorld Together version, sets your mod list (yours is kept and can be restored), restarts RimWorld, checks what loaded and joins.</KMH_WhatsNew_Mods>
-  <KMH_WhatsNew_Account>Link a Colony Nexus Global account through Steam with a short code: one username, friends, presence, direct messages and Global Chat that follow you between servers. Global is optional - every server still plays without it.</KMH_WhatsNew_Account>
-  <KMH_WhatsNew_Federation>Guild Federation: guilds on different servers join one federation with renown, weekly objectives and small local bonuses. Silver, items and resources never move between servers.</KMH_WhatsNew_Federation>
-  <KMH_WhatsNew_Enforcement>A server's mod settings are applied while you join, before the world loads: accept once, and reconnecting only re-checks your files - at most one restart, and none when nothing changed.</KMH_WhatsNew_Enforcement>
-  <KMH_WhatsNew_Sites>Sites are worked by colonists, not accounts: put several of your colonists on one site and recall them one at a time.</KMH_WhatsNew_Sites>
-  <KMH_WhatsNew_Discord>Link Discord from Account &amp; Links. Rich Presence shows the server you are playing on (private servers stay unnamed); what you are doing in game is shown too, and Mod settings can turn that off.</KMH_WhatsNew_Discord>
-  <KMH_WhatsNew_Update>Everyone updates together: v1.3.1 speaks protocol v3, and a Patch and Server Addon from different generations say so and stay off instead of half-working.</KMH_WhatsNew_Update>
+  <KMH_WhatsNew_Subtitle>A fourth speed, a chat key, one Discord link for every server, and less work for your game.</KMH_WhatsNew_Subtitle>
+  <KMH_WhatsNew_Update>Mixed versions keep working: v1.4.0 still speaks protocol v3, so v1.3.1 players and servers can play alongside it while everyone updates.</KMH_WhatsNew_Update>
   <KMH_WhatsNew_FullNotes>Colony Nexus Discord / full notes</KMH_WhatsNew_FullNotes>
   <KMH_WhatsNew_GitHub>Colony Nexus on GitHub</KMH_WhatsNew_GitHub>
   <KMH_WhatsNew_GotIt>Got it</KMH_WhatsNew_GotIt>
-  <KMH_WhatsNew_Reports>Report a bug or an idea from the Colony Nexus tab, Advanced &amp; tools or the main menu. You see the screenshot and the diagnostics before anything is sent, and the window says who received it.</KMH_WhatsNew_Reports>
-  <KMH_WhatsNew_Performance>Smoother online play: sending never holds up a frame, large updates are put together off the game's thread, and a large compressed update no longer drops the connection. Advanced &amp; tools shows your frame rate, game speed and what Colony Nexus costs each frame.</KMH_WhatsNew_Performance>
+  <KMH_WhatsNew_Performance>v1.4.0 is lighter on your game: joining a server sends each board once instead of three or four times, an open window asks again without downloading a board that has not changed, and chat and notices are handled off the game's thread.</KMH_WhatsNew_Performance>
+  <KMH_WhatsNew_Deposits>Your goods are safer in transit: a deposit the server approved is completed for you even if it arrives late, exactly once, and it only counts as done once your game's save really holds it.</KMH_WhatsNew_Deposits>
+  <KMH_WhatsNew_Rwt>Works with RimWorld Together 26.11.21.1 and 26.11.2.1, and includes v1.3.1.2: a long save no longer drops you, and other players' ancient complexes and work sites no longer limit your own.</KMH_WhatsNew_Rwt>
+  <KMH_WhatsNew_ReportPrivacy>A report meant only for the developers goes through Colony Nexus Global or the server you wrote it on, never another server.</KMH_WhatsNew_ReportPrivacy>
+  <KMH_WhatsNew_Fixes>Many fixes from a full review of Colony Nexus: trading, guilds, sites, chat, Discord, the server browser and Config Enforcement.</KMH_WhatsNew_Fixes>
+  <KMH_WhatsNew_Speed>A fourth game speed: a fourth button beside the time controls, or key 4, on servers that allow it.</KMH_WhatsNew_Speed>
+  <KMH_WhatsNew_Keys>Key 6 opens Colony Nexus chat where you left it. Change it, or give the Colony Nexus tab a key of its own, in RimWorld's keyboard settings.</KMH_WhatsNew_Keys>
+  <KMH_WhatsNew_DiscordLink>Link Discord once, under Account &amp; links, and confirm it in your browser and here in game. Each server asks before it uses it, and you can revoke any server there.</KMH_WhatsNew_DiscordLink>
+  <KMH_WhatsNew_BrowserCopy>In the server browser, click an address to copy it, copy a server's mod list, or double-click a server to join. My reports now opens from the Report window too.</KMH_WhatsNew_BrowserCopy>
 
   <!-- Shared buttons -->
   <KMH_Common_Cancel>Cancel</KMH_Common_Cancel>
@@ -1052,7 +1120,8 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Report_HowItem>{0}: {1}</KMH_Report_HowItem>
   <KMH_Report_HowViaServer>via {0}</KMH_Report_HowViaServer>
   <KMH_Report_HowDirect>directly with your linked Colony Nexus account</KMH_Report_HowDirect>
-  <KMH_Report_HowLater>saved and sent automatically as soon as possible</KMH_Report_HowLater>
+  <KMH_Report_HowLater>saved, and sent once you link your Colony Nexus account</KMH_Report_HowLater>
+  <KMH_Report_HowLaterServer>saved, and sent once {0} can pass it on or you link your Colony Nexus account</KMH_Report_HowLaterServer>
   <KMH_Report_OldServerForwards>{0} passes every report on to the Colony Nexus developers too.</KMH_Report_OldServerForwards>
   <KMH_Report_Attach>Attach</KMH_Report_Attach>
   <KMH_Report_AttachShot>A screenshot of the game as it was when you opened this</KMH_Report_AttachShot>
@@ -1065,7 +1134,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Report_PreviewIdLater>assigned when you press Send</KMH_Report_PreviewIdLater>
   <KMH_Report_PreviewShot>a JPEG picture, {0} KB</KMH_Report_PreviewShot>
   <KMH_Report_CopyAll>Copy all</KMH_Report_CopyAll>
-  <KMH_Report_Privacy>Never included: passwords, account tokens, chat or save files. Your Windows user folder is removed from every path.</KMH_Report_Privacy>
+  <KMH_Report_Privacy>Never included: passwords, account tokens, save files, or the text of chat and mail (only a chat link that failed to open can appear). Your Windows user folder is removed from every path.</KMH_Report_Privacy>
   <KMH_Report_Send>Send report</KMH_Report_Send>
   <KMH_Report_SendAgain>Send again</KMH_Report_SendAgain>
   <KMH_Report_OpenCopies>Open saved copy</KMH_Report_OpenCopies>
@@ -1127,7 +1196,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Load_PreviewStatus>Connecting to the server</KMH_Load_PreviewStatus>
   <KMH_Load_PreviewDetail>Preview: nothing is loading</KMH_Load_PreviewDetail>
   <!-- Prepare and join, browser -->
-  <KMH_Prep_EnforcementApplied>Another server's Config Enforcement is still applied to this game. Restore your settings from Colony Nexus &gt; Advanced tools first.</KMH_Prep_EnforcementApplied>
+  <KMH_Prep_EnforcementApplied>Another server's Config Enforcement is still applied to this game. Put your own settings back first with "Restore my original configs" on the main menu, or under Options &gt; Mod settings &gt; KMH: Colony Nexus.</KMH_Prep_EnforcementApplied>
   <KMH_Prep_MainMenuOnly>Preparing a server changes your mod list, so it only runs from the main menu.</KMH_Prep_MainMenuOnly>
   <KMH_Prep_Cancelled>Cancelled. Anything already downloaded stays; your mod list can be restored below.</KMH_Prep_Cancelled>
   <KMH_Prep_NotSaved>Colony Nexus could not write down where it got to, so it will not restart RimWorld for you. Restart it yourself and choose the server again.</KMH_Prep_NotSaved>
@@ -1167,6 +1236,8 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Prep_RwtWorkshop>Your Steam Workshop copy ({0}) loads after the restart - nothing to download.</KMH_Prep_RwtWorkshop>
   <KMH_Prep_RwtPrevious>{0}, which Colony Nexus installed before, loads after the restart - nothing to download.</KMH_Prep_RwtPrevious>
   <KMH_Prep_RwtSwitchFailed>Colony Nexus could not switch RimWorld Together to {0}: {1}</KMH_Prep_RwtSwitchFailed>
+  <KMH_Prep_RwtLocked>RimWorld Together {0} runs from {1}, which cannot be replaced while RimWorld is open. Subscribe to RimWorld Together on the Steam Workshop and Retry, or replace that folder with RimWorld closed.</KMH_Prep_RwtLocked>
+  <KMH_Prep_RwtViaWorkshop>Switching to your Workshop copy first; {0} is set up after the restart.</KMH_Prep_RwtViaWorkshop>
   <KMH_Prep_ResumedFailed>Preparing {0} stopped last time: {1} Retry, or cancel it.</KMH_Prep_ResumedFailed>
   <KMH_Prep_RwtBusy>Downloading RimWorld Together {0}: {1}</KMH_Prep_RwtBusy>
   <KMH_Prep_RwtFailed>RimWorld Together {0} could not be installed: {1}</KMH_Prep_RwtFailed>
@@ -1201,7 +1272,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Prep_Headline_Connecting>Joining. RimWorld Together takes it from here.</KMH_Prep_Headline_Connecting>
   <KMH_Prep_Joined>Joined.</KMH_Prep_Joined>
   <KMH_Prep_Headline_Done>Done. Have fun on {0}!</KMH_Prep_Headline_Done>
-  <KMH_Prep_ConnectFailed>RimWorld Together could not join (its own message says why - a taken player name, a wrong server password, or a server that stopped answering). Retry when it is sorted.</KMH_Prep_ConnectFailed>
+  <KMH_Prep_ConnectFailed>RimWorld Together could not join (its own message says why - a mod list the server refuses, a taken player name, a wrong server password, or a server that stopped answering). Retry when it is sorted.</KMH_Prep_ConnectFailed>
   <KMH_Prep_Rwt_Verifying>checking the download</KMH_Prep_Rwt_Verifying>
   <KMH_Prep_Rwt_Extracting>unpacking</KMH_Prep_Rwt_Extracting>
   <KMH_Prep_Rwt_Activating>installing</KMH_Prep_Rwt_Activating>
@@ -1253,7 +1324,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Browser_Why_ModsPrepare>Your mod list does not match what this server requires. "Prepare and join" downloads what is missing, sets your mod list, restarts RimWorld and joins - you see every step first.</KMH_Browser_Why_ModsPrepare>
   <KMH_Browser_Why_ModsNoSteam>Your mod list does not match, and some of the missing mods come from the Steam Workshop. Start Steam to let Colony Nexus subscribe to them.</KMH_Browser_Why_ModsNoSteam>
   <KMH_Browser_Why_RwtPrepare>"Prepare and join" switches to the matching version, and downloads it from its official release page only if it is not on this PC yet.</KMH_Browser_Why_RwtPrepare>
-  <KMH_Browser_Why_ModsUnchecked>This server's mod list could not be read just now ({0}), so it could not be compared. You can still join, and RimWorld Together checks at the door.</KMH_Browser_Why_ModsUnchecked>
+  <KMH_Browser_Why_ModsUnchecked>This server's mod list could not be read just now, so it could not be compared. You can still join, and RimWorld Together checks at the door.</KMH_Browser_Why_ModsUnchecked>
   <KMH_Browser_RimWorldDiffers>This server runs RimWorld {0} and you have {1}. RimWorld Together may refuse the join until both match; Steam updates RimWorld itself.</KMH_Browser_RimWorldDiffers>
   <KMH_Browser_Favourited>★ Favourite</KMH_Browser_Favourited>
   <KMH_Browser_AddFavourite>☆ Add favourite</KMH_Browser_AddFavourite>
@@ -1363,7 +1434,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_MyReports_NotLinked>Link your Colony Nexus account to see what the developers did with your reports.</KMH_MyReports_NotLinked>
   <KMH_MyReports_NoService>This Colony Nexus directory does not report back on reports yet.</KMH_MyReports_NoService>
   <KMH_MyReports_Failed>Could not reach Colony Nexus just now; it tries again later.</KMH_MyReports_Failed>
-  <KMH_MyReports_NewReply>The Colony Nexus developers replied to your report {0}.</KMH_MyReports_NewReply>
+  <KMH_MyReports_NewReply>The Colony Nexus developers replied to your report {0}. Read it under My reports, in the Report window or the Colony Nexus tab.</KMH_MyReports_NewReply>
   <KMH_MyReports_NewStatus>Your report {0} is now: {1}.</KMH_MyReports_NewStatus>
   <KMH_MyReports_StatusNew>Received</KMH_MyReports_StatusNew>
   <KMH_MyReports_StatusSeen>Seen by the developers</KMH_MyReports_StatusSeen>
@@ -1412,7 +1483,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_GH_MemberMany>{0} members</KMH_GH_MemberMany>
   <KMH_GH_WhyTitle>What a guild gives you</KMH_GH_WhyTitle>
   <KMH_GH_WhyVault>Shared vault</KMH_GH_WhyVault>
-  <KMH_GH_WhyVaultText>Pool silver and goods in one vault. Ranks decide who may take from it.</KMH_GH_WhyVaultText>
+  <KMH_GH_WhyVaultText>One shared vault: members donate silver from their own Treasury. Ranks decide who may take from it.</KMH_GH_WhyVaultText>
   <KMH_GH_WhyRanks>Ranks and perks</KMH_GH_WhyRanks>
   <KMH_GH_WhyRanksText>Give members ranks, and buy perks from the guild's funds for everyone.</KMH_GH_WhyRanksText>
   <KMH_GH_WhySites>Sites and outposts</KMH_GH_WhySites>
@@ -1473,9 +1544,8 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_GH_VaultItems>Vault items:</KMH_GH_VaultItems>
   <KMH_GH_None>none</KMH_GH_None>
   <KMH_GH_PlusMore>(+{0} more)</KMH_GH_PlusMore>
-  <KMH_GH_MemberStatsOne>{0} donated • 1 quest</KMH_GH_MemberStatsOne>
-  <KMH_GH_MemberStats>{0} donated • {1} quests</KMH_GH_MemberStats>
-  <KMH_GH_MemberStatsTip>{0} donated to the guild vault, {1} quest(s) completed</KMH_GH_MemberStatsTip>
+  <KMH_GH_MemberDonated>{0} donated</KMH_GH_MemberDonated>
+  <KMH_GH_MemberDonatedTip>{0} donated to the guild vault</KMH_GH_MemberDonatedTip>
   <KMH_GH_NoMembers>No members.</KMH_GH_NoMembers>
   <KMH_GH_NoOtherGuilds>No other guilds available.</KMH_GH_NoOtherGuilds>
   <KMH_GH_ProposeWith>Propose alliance with</KMH_GH_ProposeWith>
@@ -1549,8 +1619,8 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_PP_RankTipReported>Reported by the player's own game; the server only checks it is plausible.</KMH_PP_RankTipReported>
   <KMH_PP_RankTipMeasured>Measured by the server itself.</KMH_PP_RankTipMeasured>
   <KMH_PP_FootWaiting>waiting for the server</KMH_PP_FootWaiting>
-  <KMH_PP_FootJustNow>updated just now</KMH_PP_FootJustNow>
-  <KMH_PP_FootAgo>updated {0} ago</KMH_PP_FootAgo>
+  <KMH_PP_FootJustNow>checked just now</KMH_PP_FootJustNow>
+  <KMH_PP_FootAgo>checked {0} ago</KMH_PP_FootAgo>
   <KMH_PP_Footer>Stats {0}  ·  totals on this server</KMH_PP_Footer>
   <KMH_PP_NoRep>no reputation yet</KMH_PP_NoRep>
   <KMH_PP_Rep>{0} rep</KMH_PP_Rep>
@@ -1566,7 +1636,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_PP_TileRep>Reputation</KMH_PP_TileRep>
   <KMH_PP_TileRepNone>No reputation recorded yet.</KMH_PP_TileRepNone>
   <KMH_PP_TileTrade>Trade volume</KMH_PP_TileTrade>
-  <KMH_PP_TileTradeTip>{0} earned from sales, {1} spent on purchases.</KMH_PP_TileTradeTip>
+  <KMH_PP_TileTradeTip>{0} earned from marketplace sales, {1} spent on marketplace purchases.</KMH_PP_TileTradeTip>
   <KMH_PP_TileDonated>Donated</KMH_PP_TileDonated>
   <KMH_PP_TileDonatedTip>Silver given to guild vaults and server projects.</KMH_PP_TileDonatedTip>
   <KMH_PP_TileTime>Time played</KMH_PP_TileTime>
@@ -1653,6 +1723,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <!-- Server Standings -->
   <KMH_St_Title>Server Standings</KMH_St_Title>
   <KMH_St_Subtitle>Season {0} · totals are cumulative on this server; each season's leaders are kept in the Season Archive.</KMH_St_Subtitle>
+  <KMH_St_SubtitleNoSeason>Totals are cumulative on this server; each season's leaders are kept in the Season Archive.</KMH_St_SubtitleNoSeason>
   <KMH_St_NavLeaderboards>Leaderboards</KMH_St_NavLeaderboards>
   <KMH_St_NavPlayer>Player Standings</KMH_St_NavPlayer>
   <KMH_St_NavGuild>Guild Standings</KMH_St_NavGuild>
@@ -1826,9 +1897,9 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_LbD_Economy>Silver donated, half of trade earnings, 100 per contract, 50 per site built and a tenth of worker XP.</KMH_LbD_Economy>
   <KMH_LbD_Donated>Silver given to guilds, net of withdrawals.</KMH_LbD_Donated>
   <KMH_LbD_Vault>What the player holds in Colony Nexus storage on this server, valued by the server.</KMH_LbD_Vault>
-  <KMH_LbD_Trade>Silver earned from marketplace and auction sales.</KMH_LbD_Trade>
-  <KMH_LbD_LargestSale>The single most valuable sale.</KMH_LbD_LargestSale>
-  <KMH_LbD_Purchases>Silver spent buying from other players.</KMH_LbD_Purchases>
+  <KMH_LbD_Trade>Silver earned from marketplace sales.</KMH_LbD_Trade>
+  <KMH_LbD_LargestSale>The single most valuable marketplace sale.</KMH_LbD_LargestSale>
+  <KMH_LbD_Purchases>Silver spent buying on the marketplace.</KMH_LbD_Purchases>
   <KMH_LbD_Contracts>Bounties, deliveries, hunts and defences completed.</KMH_LbD_Contracts>
   <KMH_LbD_Streak>Contracts completed in a row since the last failure.</KMH_LbD_Streak>
   <KMH_LbD_Posted>Contracts offered to other players.</KMH_LbD_Posted>
@@ -1852,7 +1923,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Tab_DashboardUnavailable>(dashboard unavailable - see Colony Nexus log)</KMH_Tab_DashboardUnavailable>
   <KMH_Tab_Reconnecting>Reconnecting to Colony Nexus… showing your last known features.</KMH_Tab_Reconnecting>
   <KMH_Tab_Marketplace>Marketplace</KMH_Tab_Marketplace>
-  <KMH_Tab_MarketplaceTip>Browse and buy from open listings; post your own from a selected caravan.</KMH_Tab_MarketplaceTip>
+  <KMH_Tab_MarketplaceTip>Browse and buy from open listings; post your own from your Treasury.</KMH_Tab_MarketplaceTip>
   <KMH_Tab_Treasury>Treasury</KMH_Tab_Treasury>
   <KMH_Tab_TreasuryTip>View your personal or guild treasury; deposit and withdraw silver and items.</KMH_Tab_TreasuryTip>
   <KMH_Tab_GuildHall>Guild Hall</KMH_Tab_GuildHall>
@@ -1996,6 +2067,9 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Treasury_UnitSilver>silver</KMH_Treasury_UnitSilver>
   <KMH_Treasury_DepositAllSilver>Deposit all silver ({0})</KMH_Treasury_DepositAllSilver>
   <KMH_Treasury_WithdrawAllSilver>Withdraw all silver ({0})</KMH_Treasury_WithdrawAllSilver>
+  <KMH_Treasury_WithdrawMostSilver>Withdraw {0} silver (the most one delivery carries)</KMH_Treasury_WithdrawMostSilver>
+  <KMH_Treasury_WithdrawTooLarge>Withdraw at most {0} silver at a time - one delivery can't carry more.</KMH_Treasury_WithdrawTooLarge>
+  <KMH_Treasury_WithdrawItemsTooMany>Withdraw at most {0} of that at a time - one delivery can't carry more.</KMH_Treasury_WithdrawItemsTooMany>
   <KMH_Treasury_WithdrawItems>Withdraw items</KMH_Treasury_WithdrawItems>
   <KMH_Treasury_WithdrawFromGuild>Withdraw from Guild Treasury</KMH_Treasury_WithdrawFromGuild>
   <KMH_Treasury_WithdrawFromPersonal>Withdraw from Personal Vault</KMH_Treasury_WithdrawFromPersonal>
@@ -2221,7 +2295,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Settings_LogShareNeverHelp>Nothing is ever sent, and you are not prompted.</KMH_Settings_LogShareNeverHelp>
   <KMH_Settings_LogShareAutoHelp>Sharing starts as soon as a server asks. It ends when you disconnect, or when you stop it here.</KMH_Settings_LogShareAutoHelp>
   <KMH_Settings_LogShareAskHelp>You get one prompt per server, per session. Nothing is sent unless you say yes, and that answer is dropped when you disconnect.</KMH_Settings_LogShareAskHelp>
-  <KMH_Settings_LogShareScope>Colony Nexus log lines only - never chat, saves, or hardware/system information.</KMH_Settings_LogShareScope>
+  <KMH_Settings_LogShareScope>Colony Nexus log lines only - never saves, hardware or system information, or the text of chat and mail (only a chat link that failed to open can appear).</KMH_Settings_LogShareScope>
   <KMH_Settings_GlobalHeader>Colony Nexus Global</KMH_Settings_GlobalHeader>
   <KMH_Settings_DirectoryAddress>Directory address (blank = the official one)</KMH_Settings_DirectoryAddress>
   <KMH_Settings_DirectoryOfficial>Browsing the official Colony Nexus directory.</KMH_Settings_DirectoryOfficial>
@@ -2319,6 +2393,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Prep_WaitForSteam>Checking the Workshop items with Steam...</KMH_Prep_WaitForSteam>
   <KMH_Prep_WorkshopRefused>Steam does not list {0} (Workshop {1}) as a RimWorld mod, so it cannot be subscribed.</KMH_Prep_WorkshopRefused>
   <KMH_Restore_ListOnly>Your mod list was put back, but the RimWorld Together copy could not be: {0}</KMH_Restore_ListOnly>
+  <KMH_Restore_RwtAfterRestart>your own RimWorld Together copy goes back once you restart RimWorld and restore again</KMH_Restore_RwtAfterRestart>
   <KMH_Review_Adds>Adds settings for</KMH_Review_Adds>
   <KMH_Review_Apply>Apply these settings</KMH_Review_Apply>
   <KMH_Review_Intro>Colony Nexus has the server's settings and has not written anything yet. Your own copies are backed up first and can be put back at any time from the Colony Nexus tab, Mod Options, or the main menu.</KMH_Review_Intro>
@@ -2331,4 +2406,23 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Review_Restart>RimWorld restarts once afterwards so every mod reads its new settings.</KMH_Review_Restart>
   <KMH_Review_Title>What this server's settings change</KMH_Review_Title>
   <KMH_Review_Unused>{0} file(s) are for mods you do not have running; they are stored but nothing reads them.</KMH_Review_Unused>
+  <KMH_Update_Title>Update Colony Nexus</KMH_Update_Title>
+  <KMH_Update_Body>This server expects Colony Nexus v{0} or newer, and you have v{1}. Steam updates Workshop mods when RimWorld restarts. If you installed Colony Nexus from a zip, delete that folder in RimWorld\Mods and subscribe on the Workshop, or the old copy keeps loading.</KMH_Update_Body>
+  <KMH_RwtBrowser_Title>RimWorld Together server browser</KMH_RwtBrowser_Title>
+  <KMH_RwtBrowser_Closed>RimWorld Together's server browser closed the connection without sending a server list. Its service may be offline, or it may be refusing your network address. You can still join by address with Direct Connect, or through the Colony Nexus browser.</KMH_RwtBrowser_Closed>
+  <KMH_RwtBrowser_TimedOut>RimWorld Together's server browser accepted the connection but sent no server list for {0} seconds. Its service may be overloaded. You can still join by address with Direct Connect, or through the Colony Nexus browser.</KMH_RwtBrowser_TimedOut>
+  <KMH_RwtBrowser_Unreadable>RimWorld Together's server browser sent a reply this copy of RimWorld Together could not read. Updating RimWorld Together usually fixes this. You can still join by address with Direct Connect, or through the Colony Nexus browser.</KMH_RwtBrowser_Unreadable>
+  <KMH_RwtBrowser_Busy>Still closing the last browser connection. Try again in a moment.</KMH_RwtBrowser_Busy>
+  <KMH_RwtBrowser_Cancel>Cancel</KMH_RwtBrowser_Cancel>
+  <KMH_RwtBrowser_Retry>Try again</KMH_RwtBrowser_Retry>
+  <KMH_FourthSpeed_Tip>Fourth speed, allowed by this server.</KMH_FourthSpeed_Tip>
+  <KMH_FourthSpeed_OffTip>Fourth speed: this server's owner has turned it off.</KMH_FourthSpeed_OffTip>
+  <KMH_FourthSpeed_Off>This server's owner has turned fourth speed off.</KMH_FourthSpeed_Off>
+  <KMH_FourthSpeed_Unsupported>This server runs an older Colony Nexus that does not offer fourth speed.</KMH_FourthSpeed_Unsupported>
+  <KMH_FourthSpeed_Dropped>This server has turned fourth speed off, so the game is back at third speed.</KMH_FourthSpeed_Dropped>
+  <KMH_ChatKey_Label>open Colony Nexus chat</KMH_ChatKey_Label>
+  <KMH_ChatKey_Desc>Opens Colony Nexus chat where you left it. Pressed again, it closes the Communications window. It does nothing while you are typing.</KMH_ChatKey_Desc>
+  <KMH_ChatKey_Category>Colony Nexus shortcuts.</KMH_ChatKey_Category>
+  <KMH_ChatKey_Bound>Chat shortcut: {0}</KMH_ChatKey_Bound>
+  <KMH_ChatKey_Unbound>No chat shortcut is set. Assign one under {0} > {1}, in the Colony Nexus section.</KMH_ChatKey_Unbound>
 </LanguageData>

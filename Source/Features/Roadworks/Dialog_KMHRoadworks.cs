@@ -179,7 +179,7 @@ namespace KMHPatch.Features.Roadworks
             Messages.Message("Click a tile to route the road to. Right-click or Escape to cancel.",
                              MessageTypeDefOf.NeutralEvent, false);
             KmhRoutePreview.Reset();
-            var from = new PlanetTile(site.Tile, Find.WorldGrid.Surface);
+            PlanetTile from = SiteStart(site.Tile);
             Find.WorldTargeter.BeginTargeting(target =>
             {
                 if (!target.IsValid) return false;
@@ -200,7 +200,7 @@ namespace KMHPatch.Features.Roadworks
             new Dialog_KMHRoadworks().BeginPick(site, snap, tier ?? KmhRoadDefs.TierTrail);
             KmhRoutePreview.PinnedTileIdForTest = destTile >= 0 ? destTile
                 : destTile == -1 ? Find.CurrentMap?.Tile.tileId ?? -1
-                : StepsAway(new PlanetTile(siteTile, Find.WorldGrid.Surface), -destTile);
+                : StepsAway(SiteStart(siteTile), -destTile);
         }
 
         private static int StepsAway(PlanetTile start, int steps)
@@ -230,7 +230,7 @@ namespace KMHPatch.Features.Roadworks
         {
             int dest = KmhRoutePreview.PinnedTileIdForTest;
             if (dest < 0) { Messages.Message("No route to start: nothing pinned.", MessageTypeDefOf.RejectInput, false); return; }
-            var from = new PlanetTile(siteTile, Find.WorldGrid.Surface);
+            PlanetTile from = SiteStart(siteTile);
             if (!KmhRoadRoutePlanner.TryPlan(from, new PlanetTile(dest, from.Layer), RoadworksCache.Snapshot?.MaxRouteSegments ?? 64, out List<PlanetTile> route, out string why))
             { Messages.Message("No route to start: " + why, MessageTypeDefOf.RejectInput, false); return; }
             var tiles = new List<int>(); var layers = new List<int>();
@@ -245,9 +245,12 @@ namespace KMHPatch.Features.Roadworks
             Find.WorldTargeter.StopTargeting();
         }
 
+        internal static PlanetTile SiteStart(int siteTile) => new PlanetTile(siteTile, Find.WorldGrid.Surface);
+
+        // From the surface, as the preview plans: a site stands there, so a click on another layer is a cross-layer road.
         private static void PlanAndConfirm(SiteEntry site, RoadworksSnapshot snap, PlanetTile dest, string tier)
         {
-            var from = new PlanetTile(site.Tile, dest.LayerId());
+            PlanetTile from = SiteStart(site.Tile);
             if (!KmhRoadRoutePlanner.TryPlan(from, dest, snap.MaxRouteSegments, out List<PlanetTile> route, out string why))
             { Messages.Message(why, MessageTypeDefOf.RejectInput, false); return; }
 

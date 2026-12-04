@@ -42,16 +42,11 @@ namespace KMHPatch.Features.Chat
             Find.WindowStack.Add(new Dialog_KMHVideo());
         }
 
-        // With the hub already closed behind it, leaving fullscreen would strand a stream with nowhere to draw.
+        // Stopped only when no other window still shows it: the pop-out or the video window keeps it playing.
         public override void PostClose()
         {
             base.PostClose();
-            try
-            {
-                if (Find.WindowStack != null && !Find.WindowStack.IsOpen(typeof(Comms.Dialog_KMHComms)))
-                    ChatVideoPlayer.Stop();
-            }
-            catch { }
+            ChatVideoPlayer.StopIfNobodyWatching();
         }
 
         protected override void DrawContents(Rect inRect)

@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace KMHPatch.Features.Enforcement
@@ -7,6 +11,7 @@ namespace KMHPatch.Features.Enforcement
     // Any parse error falls back to the server text, so a bad config can never emit broken XML.
     internal static class ConfigMerge
     {
+        // The server's text comes back untouched unless a personal value differs, so merging is idempotent and a first copy equals a later merge.
         public static string MergePreservingPersonal(string serverText, string playerText)
         {
             if (string.IsNullOrEmpty(playerText)) return serverText;
@@ -23,7 +28,7 @@ namespace KMHPatch.Features.Enforcement
                 {
                     if (!ConfigHeuristics.IsPersonalField(sField.Name.LocalName)) continue;
                     XElement pField = pSet.Elements().FirstOrDefault(e => e.Name == sField.Name);
-                    if (pField == null) continue;
+                    if (pField == null || (Covers(sField, pField, null) && Covers(pField, sField, null))) continue;
                     sField.ReplaceWith(new XElement(pField));
                     changed = true;
                 }
@@ -36,26 +41,109 @@ namespace KMHPatch.Features.Enforcement
                     changed = true;
                 }
 
-                if (!changed) return serverText;
-                return "<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n" + sDoc.ToString(SaveOptions.None);
+                return changed ? Write(sDoc.Root) : serverText;
             }
             catch { return serverText; }
         }
 
-        // The merge lays a file out differently from RimWorld, which no restart needs to load.
-        public static bool SameSettings(string a, string b)
+        // The same values both ways; layout, attribute order and a byte order mark do not count.
+        public static bool SameValues(string a, string b)
         {
             if (a == b) return true;
-            try { return XNode.DeepEquals(ParseNoDtd(a, ignoreLayout: true).Root, ParseNoDtd(b, ignoreLayout: true).Root); }
+            try
+            {
+                XElement x = ParseNoDtd(a).Root, y = ParseNoDtd(b).Root;
+                return Covers(x, y, null) && Covers(y, x, null);
+            }
             catch { return false; }
         }
 
-        // No DTD and no resolver: server text never expands entities or reaches for another file.
-        private static XDocument ParseNoDtd(string text, bool ignoreLayout = false)
+        // Every value the server sets is in the live file; a field a mod adds when it saves again is not drift.
+        public static bool Enforces(string serverText, string liveText, bool personalKept)
         {
-            var settings = new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit, XmlResolver = null, IgnoreWhitespace = ignoreLayout };
-            using (var reader = System.Xml.XmlReader.Create(new System.IO.StringReader(text), settings))
-                return XDocument.Load(reader);
+            if (serverText == liveText) return true;
+            try
+            {
+                XElement want = ParseNoDtd(serverText).Root, have = ParseNoDtd(liveText).Root;
+                XElement set = personalKept ? want.Descendants("ModSettings").FirstOrDefault() : null;
+                return Covers(want, have, f => set != null && f.Parent == set && ConfigHeuristics.IsPersonalField(f.Name.LocalName));
+            }
+            catch { return false; }
+        }
+
+        public static bool HasBom(string path)
+        {
+            byte[] head = new byte[3];
+            using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                return fs.Read(head, 0, 3) == 3 && head[0] == 0xEF && head[1] == 0xBB && head[2] == 0xBF;
+        }
+
+        public static byte[] Encode(string text, bool bom)
+        {
+            var utf8 = new UTF8Encoding(bom);
+            return utf8.GetPreamble().Concat(utf8.GetBytes(text)).ToArray();
+        }
+
+        // Fields match by name, so extra ones in have pass; a list is one value, item for item.
+        private static bool Covers(XElement want, XElement have, Func<XElement, bool> skip)
+        {
+            if (want.Name != have.Name || !SameAttributes(want, have)) return false;
+            if (!want.HasElements) return !have.HasElements && want.Value.Trim() == have.Value.Trim();
+            // Grouped once: looking up the n-th same-named child per element made a long settings list cost its square.
+            var byName = new Dictionary<XName, List<XElement>>();
+            foreach (XElement e in have.Elements())
+            {
+                if (!byName.TryGetValue(e.Name, out List<XElement> same)) byName[e.Name] = same = new List<XElement>();
+                same.Add(e);
+            }
+            var seen = new Dictionary<XName, int>();
+            foreach (XElement w in want.Elements())
+            {
+                if (skip != null && skip(w)) continue;
+                seen.TryGetValue(w.Name, out int n);
+                seen[w.Name] = n + 1;
+                XElement h = byName.TryGetValue(w.Name, out List<XElement> named) && n < named.Count ? named[n] : null;
+                if (h == null || !Covers(w, h, skip)) return false;
+            }
+            return want.Elements("li").Count() == (byName.TryGetValue("li", out List<XElement> items) ? items.Count : 0);
+        }
+
+        private static bool SameAttributes(XElement a, XElement b)
+        {
+            int count = 0;
+            foreach (XAttribute x in a.Attributes())
+            {
+                if (x.IsNamespaceDeclaration) continue;
+                count++;
+                if ((string)b.Attribute(x.Name) != x.Value) return false;
+            }
+            return count == b.Attributes().Count(y => !y.IsNamespaceDeclaration);
+        }
+
+        // Laid out as RimWorld's Scribe writes settings.
+        private static string Write(XElement root)
+        {
+            var sb = new StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>" + Environment.NewLine);
+            var settings = new XmlWriterSettings { OmitXmlDeclaration = true, Indent = true, IndentChars = "\t" };
+            using (var w = XmlWriter.Create(new StringWriter(sb), settings)) root.WriteTo(w);
+            return sb.ToString();
+        }
+
+        // No DTD and no resolver: server text never expands entities or reaches for another file. Layout between elements
+        // is dropped, so another machine's line endings merge alike; a value made only of spaces is a value and stays.
+        private static XDocument ParseNoDtd(string text)
+        {
+            var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+            XDocument doc;
+            using (var reader = XmlReader.Create(new StringReader(text), settings))
+                doc = XDocument.Load(reader);
+            // Rebuilt per element, not removed node by node: each Remove walks its siblings, so a laid-out long list cost its square.
+            foreach (XElement e in doc.Descendants().Where(x => x.HasElements).ToList())
+            {
+                List<XNode> kept = e.Nodes().Where(n => !(n is XText t) || !string.IsNullOrWhiteSpace(t.Value)).ToList();
+                if (kept.Count != e.Nodes().Count()) e.ReplaceNodes(kept);
+            }
+            return doc;
         }
     }
 }

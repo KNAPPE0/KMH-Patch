@@ -6,15 +6,18 @@ namespace KMHPatch.Features.PlayerStats
 {
     public static class ColonistProfileCache
     {
-        private static readonly Dictionary<string, ColonistProfile> _byUser
-            = new Dictionary<string, ColonistProfile>(StringComparer.OrdinalIgnoreCase);
+        // Replaced, never edited in place: a disconnect clears it off the main thread while the UI reads it.
+        private static volatile Dictionary<string, ColonistProfile> _byUser = New();
 
         public static event Action Updated;
+
+        private static Dictionary<string, ColonistProfile> New() => new Dictionary<string, ColonistProfile>(StringComparer.OrdinalIgnoreCase);
 
         internal static void Apply(string username, ColonistProfile detail)
         {
             if (string.IsNullOrEmpty(username)) return;
-            _byUser[username] = detail;   // null: this player has no colonist
+            var next = new Dictionary<string, ColonistProfile>(_byUser, StringComparer.OrdinalIgnoreCase) { [username] = detail };   // null: no colonist
+            _byUser = next;
             KmhCacheEvents.Raise(Updated, "Colonist profile");
         }
 
@@ -23,6 +26,6 @@ namespace KMHPatch.Features.PlayerStats
         public static ColonistProfile Get(string username)
             => !string.IsNullOrEmpty(username) && _byUser.TryGetValue(username, out ColonistProfile d) ? d : null;
 
-        internal static void Clear() => _byUser.Clear();
+        internal static void Clear() => _byUser = New();
     }
 }

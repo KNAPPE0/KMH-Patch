@@ -97,7 +97,7 @@ namespace KMHPatch.Features.Sites
             }
 
             if (!string.IsNullOrEmpty(SiteItem))  s += $"\nProduces: {SiteItem}";
-            if (!string.IsNullOrEmpty(SiteOwner)) s += $"\nOwner: {KmhDisplayText.GuildName(SiteOwner)}";
+            if (!string.IsNullOrEmpty(SiteOwner)) s += $"\nOwner: {SiteOwner}";
             if (Entry != null && Entry.Stability < 100) s += $"\nCondition: {Entry.Stability}%";
             s += $"\nWorkers: {SiteWorkers}/{SiteMaxWorkers}";
             return s;

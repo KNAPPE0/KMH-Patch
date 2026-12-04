@@ -134,7 +134,9 @@ namespace KMHPatch.Features.Sites
         private static void Apply(KMHSiteWorldObject m, SiteEntry s)
         {
             m.Entry          = s;
-            m.SiteOwner      = string.IsNullOrEmpty(s.OwnerGuild) ? (s.OwnerUsername ?? "") : $"{s.OwnerGuild} (guild)";
+            // The same controller wording as every site list: a guild, a player, unclaimed or a hostile faction (legacy
+            // owner_guild is no longer what controls a site), already made safe to draw.
+            m.SiteOwner      = SiteLabels.Controller(s);
             m.MineToManage   = SiteOwnershipClient.CanManage(s, UI.KmhSession.Me);
             m.SiteItem       = UI.ItemLabels.ResolveLabel(s.ItemDefName);
             m.SiteWorkers    = s.Workers?.Count ?? 0;

@@ -91,6 +91,14 @@ namespace KMHPatch.Features.Reports
                     catch (Exception ex) { KmhLog.Warn("My reports: unreadable answer: " + ex.Message); return; }
                     LastProblem = "";
                     LastFetchUtc = DateTime.UtcNow;
+                    // Global's text and the developers' replies are drawn as rich text, so made inert as they arrive.
+                    foreach (Remote rep in list.Reports ?? new List<Remote>())
+                    {
+                        if (rep == null) continue;
+                        rep.Title = UI.KmhDisplayText.InertLine(rep.Title, 160); rep.Area = UI.KmhDisplayText.InertLine(rep.Area, 60);
+                        rep.FixedIn = UI.KmhDisplayText.InertLine(rep.FixedIn, 40); rep.Reference = UI.KmhDisplayText.InertLine(rep.Reference, 40);
+                        if (rep.Messages != null) foreach (Reply m in rep.Messages) if (m != null) m.Body = UI.KmhDisplayText.Inert(m.Body, 4000);
+                    }
                     Apply(list.Reports ?? new List<Remote>(), notify);
                 });
             });
@@ -105,11 +113,17 @@ namespace KMHPatch.Features.Reports
                 _remote[r.ReportId] = r;
                 string now = Mark(r);
                 seen.TryGetValue(r.ReportId, out string before);
-                if (!firstRun && notify && before != null && before != now) Announce(r, before);
+                if (ShouldAnnounce(firstRun, notify, before, now, r.Messages?.Count ?? 0)) Announce(r, before ?? FirstSeen);
                 seen[r.ReportId] = now;
             }
             SaveSeen(seen);
         }
+
+        private const string FirstSeen = "||0";
+
+        // A report first seen with a reply already on it is news too; a first run stays quiet, or every old reply would toast.
+        internal static bool ShouldAnnounce(bool firstRun, bool notify, string before, string now, int replies)
+            => !firstRun && notify && (before != null ? before != now : replies > 0);
 
         internal static string Mark(Remote r) => $"{r.Status}|{r.FixedIn}|{r.Messages?.Count ?? 0}";
 
@@ -120,8 +134,8 @@ namespace KMHPatch.Features.Reports
             string[] parts = before.Split('|');
             if (parts.Length == 3) int.TryParse(parts[2], out repliesBefore);
             string line = (r.Messages?.Count ?? 0) > repliesBefore
-                ? string.Format(KmhText.Get("KMH_MyReports_NewReply", "The Colony Nexus developers replied to your report {0}."), reference)
-                : string.Format(KmhText.Get("KMH_MyReports_NewStatus", "Your report {0} is now: {1}."), reference, StatusLabel(r.Status, r.FixedIn));
+                ? KmhText.Get("KMH_MyReports_NewReply", "The Colony Nexus developers replied to your report {0}. Read it under My reports, in the Report window or the Colony Nexus tab.", reference)
+                : KmhText.Get("KMH_MyReports_NewStatus", "Your report {0} is now: {1}.", reference, StatusLabel(r.Status, r.FixedIn));
             KmhNotifications.Positive(line);
         }
 
@@ -134,7 +148,7 @@ namespace KMHPatch.Features.Reports
                 case "acknowledged":return KmhText.Get("KMH_MyReports_StatusAck", "Acknowledged");
                 case "in_progress": return KmhText.Get("KMH_MyReports_StatusWorking", "Being worked on");
                 case "fixed":       return string.IsNullOrEmpty(fixedIn) ? KmhText.Get("KMH_MyReports_StatusFixed", "Fixed")
-                                                                         : string.Format(KmhText.Get("KMH_MyReports_StatusFixedIn", "Fixed in {0}"), fixedIn);
+                                                                         : KmhText.Get("KMH_MyReports_StatusFixedIn", "Fixed in {0}", fixedIn);
                 case "wont_fix":    return KmhText.Get("KMH_MyReports_StatusWontFix", "Won't be changed");
                 case "duplicate":   return KmhText.Get("KMH_MyReports_StatusDuplicate", "Already reported by someone else");
                 case "closed":      return KmhText.Get("KMH_MyReports_StatusClosed", "Closed");

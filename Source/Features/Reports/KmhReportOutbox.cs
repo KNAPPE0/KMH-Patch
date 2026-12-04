@@ -120,7 +120,8 @@ namespace KMHPatch.Features.Reports
             if (serverDue && v.ServerSlotFree && v.ServerTakesReports && SameServer(e, v))
                 return new ReportPlan { Hop = ReportHop.Server, CarryServer = true,
                                         CarryDevelopers = e.Developers.IsPending && v.ServerForwards && !v.GlobalLinked };
-            if (devDue && v.ServerSlotFree && v.ServerRelays && !v.GlobalLinked)
+            // Privacy (DE-D19): relayed only by the server it was written on; anything else waits for a Global link.
+            if (devDue && v.ServerSlotFree && v.ServerRelays && !v.GlobalLinked && SameServer(e, v))
                 return new ReportPlan { Hop = ReportHop.Server, CarryDevelopers = true };
             return ReportPlan.Nothing;
         }

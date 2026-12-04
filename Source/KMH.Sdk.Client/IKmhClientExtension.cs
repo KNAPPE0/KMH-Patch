@@ -2,7 +2,9 @@ namespace KMH.Sdk.Client
 {
     /// <summary>A client extension, found in any loaded mod and created through a public parameterless constructor.</summary>
     /// <remarks>Reference KMH.Sdk.Client.dll; list Colony Nexus (knappe.kmh.patch) in modDependencies and loadAfter.
-    /// A throwing constructor or Register disables only that extension; a throwing handler is logged, the rest still run.</remarks>
+    /// A throwing constructor, Name, Version or Register disables only that extension, and a throwing Register claims no
+    /// handler kinds; event subscriptions and patches it made before throwing stay, so make those last. A throwing handler
+    /// is logged, the rest still run.</remarks>
     public interface IKmhClientExtension
     {
         /// <summary>Short human-readable name used in log lines, e.g. "Bank Loans".</summary>

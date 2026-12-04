@@ -23,7 +23,7 @@ namespace KMH.Sdk.Client.Apis
     {
         /// <summary>The headline, for example "Defending the outpost".</summary>
         public string Details { get; set; }
-        /// <summary>Optional second line, used when there is no server name to show there.</summary>
+        /// <summary>Optional second line. On a server that line names the server, so this shows as the small icon's tooltip instead.</summary>
         public string State { get; set; }
         /// <summary>Defaults to <see cref="PresencePriority.Medium"/>.</summary>
         public PresencePriority Priority { get; set; } = PresencePriority.Medium;
@@ -84,7 +84,12 @@ namespace KMH.Sdk.Client.Apis
                 catch
                 {
                     if (++e.Value.Failures < MaxFailures) continue;
-                    lock (Gate) Providers.Remove(e.Key);
+                    // A provider re-registered under this id meanwhile is a new one and stays.
+                    lock (Gate)
+                    {
+                        if (!Providers.TryGetValue(e.Key, out Entry now) || now != e.Value) continue;
+                        Providers.Remove(e.Key);
+                    }
                     try { ProviderDisabled?.Invoke(e.Key); } catch { }
                 }
             }

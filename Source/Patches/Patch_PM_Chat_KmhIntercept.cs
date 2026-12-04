@@ -53,6 +53,13 @@ namespace KMHPatch.Patches
                 KmhLog.Warn("Received malformed KMH envelope, swallowing");
                 return false;
             }
+            // Joined, held and replayed here, off the game thread, in the order RWT delivers them.
+            if (KmhFragments.IsFragment(env.Kind))
+            {
+                if ((env = KmhFragments.AcceptFromChat(env)) == null) return false;
+                KmhClientTransportStats.AssembledOffMain();
+            }
+            if ((env = KmhHeldReplies.Through(env)) == null) return false;
 
             // Network thread: re-checking the generation on the main thread keeps an ended session's packet off the next one.
             int gen = KmhDispatcher.SessionGeneration;

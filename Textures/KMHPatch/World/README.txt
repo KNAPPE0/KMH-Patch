@@ -56,34 +56,8 @@ Slots
   Outpost     watchtower between stakes
   Generic     KMH's diamond             (fallback, and the mark chat uses for KMH sources)
 
-Regenerating
-------------
+PNG only
+--------
 
-Same pipeline as the UI icons - see Textures/KMHPatch/UI/README.txt for the exact
-texconv flags, the miscFlags2 fixup and the streaming-zstd settings. Every file here
-is 128x128 BC7_UNORM_SRGB, 8 mips, straight alpha, and ships as .png + .dds + .dds.zstd
-like the rest of the set.
-
-Orientation - every .dds is stored FLIPPED vs its .png
------------------------------------------------------
-
-RimWorld's DDS loader reads rows BOTTOM-UP; texconv writes them top-down. So a .dds
-whose pixels match its .png renders UPSIDE DOWN in game. The .png files here are all
-the right way up - the flip belongs in packing, and the packer does it.
-
-This was measured, not deduced. All 20 shipped UI icons were decoded back to PNG:
-
-  14 stored flipped -> render correctly
-   4 stored unflipped -> Comms, Roadworks, Sites, World
-   2 vertically symmetric -> undecidable, and it cannot matter
-
-Those 4 are exactly the ones a live test reported upside down. They have been repacked.
-
-Contract check section 43 now decodes every KMH .dds and fails the build if any of them
-is not stored flipped relative to its .png. It decodes per source FOLDER, because
-Roadworks.dds exists three times (UI, WorldObjects, WorldObjects/Expanding) and texconv
-writes output by base name - a flat temp folder silently overwrote two of them.
-
-An earlier attempt compared KMH's own two art sets against each other. That was chasing
-a symptom: it could not see the problem on a near-symmetric glyph, and it did not explain
-the UI icons at all.
+Every file here is a 128x128 PNG, like the UI icons. See Textures/KMHPatch/UI/README.txt
+for why no .dds ships; contract check section 43 fails the build if one comes back.

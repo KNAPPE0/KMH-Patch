@@ -42,19 +42,12 @@ namespace KMHPatch.Features.Treasury
             return (int)Math.Min(int.MaxValue, n);
         }
 
-        public static int PendingSilver()
-        {
-            var pd = Snapshot?.PendingDeposits; int s = 0;
-            if (pd != null) foreach (PendingDeposit p in pd) if (p != null) s += p.Silver;
-            return s;
-        }
         public static int PendingItemUnits()
         {
-            var pd = Snapshot?.PendingDeposits; int n = 0;
+            var pd = Personal?.PendingDeposits; int n = 0;
             if (pd != null) foreach (PendingDeposit p in pd) if (p != null) n += p.Qty;
             return n;
         }
-        public static bool HasPendingItems() => PendingItemUnits() > 0;
 
         // Per-vault: both arrive on the same kind, so one shared counter would make each drop the other.
         private static long _personalRevision;

@@ -13,15 +13,15 @@
     <RootNamespace>KMHPatch</RootNamespace>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
-    <Version>1.3.1.2</Version>
-    <InformationalVersion>1.3.1.2+rel-285.2</InformationalVersion>
+    <Version>1.4.0</Version>
+    <InformationalVersion>1.4.0+rel-293</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Shipped binaries name no folder on the machine that built them. -->
     <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
     <EnableSourceLink>false</EnableSourceLink>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
-    <AssemblyVersion>1.3.1.2</AssemblyVersion>
-    <FileVersion>1.3.1.2</FileVersion>
+    <AssemblyVersion>1.4.0</AssemblyVersion>
+    <FileVersion>1.4.0</FileVersion>
 
     <OutputPath>..\1.6\KMHLib</OutputPath>
     <IntermediateOutputPath>obj\$(RwtFlavor)\$(Configuration)\</IntermediateOutputPath>
@@ -63,15 +63,19 @@
            Text="RwtFlavor is '$(RwtFlavor)'. It must be Old (KMHPatch.GameClient), New (KMHPatch.RTClient) or RT (KMHPatch.RTClientV2)." />
   </Target>
 
-  <!-- AssemblyVersion is 1.3.1.0 for every rel of v1.3.1, so the rel tag is the only thing separating them and a
-       release check can only trust it if the binary and the source agree. -->
+  <!-- The rel tag tells builds of one version apart; DisplayVersion feeds the update letter, so it must be the version built. -->
   <Target Name="KmhVerifyBuildTag" BeforeTargets="CoreCompile">
     <PropertyGroup>
       <_TagText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\SubProtocol\KmhProtocol.cs'))</_TagText>
       <_DeclaredTag>$([System.Text.RegularExpressions.Regex]::Match($(_TagText), 'UiBuildTag\s*=\s*"([^"]*)"').Groups[1].Value)</_DeclaredTag>
       <_InfoTag>$([System.Text.RegularExpressions.Regex]::Match('$(InformationalVersion)', '\+(.*)$').Groups[1].Value)</_InfoTag>
+      <_DeclaredDisplay>$([System.Text.RegularExpressions.Regex]::Match($(_TagText), 'const\s+string\s+DisplayVersion\s*=\s*"([^"]*)"').Groups[1].Value)</_DeclaredDisplay>
+      <_DeclaredBuild>$([System.Text.RegularExpressions.Regex]::Match($(_TagText), 'const\s+string\s+BuildVersion\s*=\s*"([^"]*)"').Groups[1].Value)</_DeclaredBuild>
+      <_VersionSeries>$([System.Text.RegularExpressions.Regex]::Match('$(Version)', '^\d+\.\d+\.\d+').Value)</_VersionSeries>
     </PropertyGroup>
-    <Error Condition="'$(_DeclaredTag)' != '$(_InfoTag)'" Text="KmhProtocol.UiBuildTag is &quot;$(_DeclaredTag)&quot; but InformationalVersion carries &quot;$(_InfoTag)&quot;. They are what tells two 1.3.1.0 builds apart - bump both together." />
+    <Error Condition="'$(_DeclaredTag)' != '$(_InfoTag)'" Text="KmhProtocol.UiBuildTag is &quot;$(_DeclaredTag)&quot; but InformationalVersion carries &quot;$(_InfoTag)&quot;. They are what tells two builds of one version apart - bump both together." />
+    <Error Condition="'$(_DeclaredDisplay)' != '$(Version)'" Text="KmhProtocol.DisplayVersion is &quot;$(_DeclaredDisplay)&quot; but the project version is &quot;$(Version)&quot;. The update letter and What's New read DisplayVersion - bump both together." />
+    <Error Condition="'$(_DeclaredBuild)' != '$(_VersionSeries)'" Text="KmhProtocol.BuildVersion is &quot;$(_DeclaredBuild)&quot; but the project version is &quot;$(Version)&quot;. BuildVersion must be its first three parts." />
   </Target>
 
   <ItemGroup>

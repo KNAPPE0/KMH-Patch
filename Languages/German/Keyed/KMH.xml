@@ -5,6 +5,7 @@
   <KMH_Servers_Subtitle>Server, mit denen du verbunden warst. Die Versionen stammen vom letzten Beitritt.</KMH_Servers_Subtitle>
   <KMH_Servers_Empty>Noch keine Colony-Nexus-Server gesehen. Verbinde dich mit einem, dann erscheint er hier.</KMH_Servers_Empty>
   <KMH_Servers_Forget>Entfernen</KMH_Servers_Forget>
+  <KMH_Servers_NeverJoined>noch nicht beigetreten</KMH_Servers_NeverJoined>
   <KMH_Common_Close>Schließen</KMH_Common_Close>
   <KMH_Menu_About>Über</KMH_Menu_About>
   <KMH_Menu_Friends>Freunde</KMH_Menu_Friends>
@@ -39,15 +40,38 @@
   <KMH_Browser_Tab_Friends>Freunde</KMH_Browser_Tab_Friends>
   <KMH_Browser_Tab_Community>Community</KMH_Browser_Tab_Community>
   <KMH_Browser_Tab_Test>Test</KMH_Browser_Tab_Test>
-  <KMH_Browser_Env_Official>Offiziell</KMH_Browser_Env_Official>
-  <KMH_Browser_Env_Community>Community</KMH_Browser_Env_Community>
-  <KMH_Browser_Env_Test>Test</KMH_Browser_Env_Test>
   <KMH_Browser_Section_About>Über diesen Server</KMH_Browser_Section_About>
   <KMH_Browser_Section_Links>Links</KMH_Browser_Section_Links>
   <KMH_Browser_Discord>Discord</KMH_Browser_Discord>
   <KMH_Browser_Website>Webseite</KMH_Browser_Website>
   <KMH_Browser_WebPage>Colony-Nexus-Seite</KMH_Browser_WebPage>
   <KMH_Browser_Copy>Kopieren</KMH_Browser_Copy>
+  <KMH_Browser_OfflineHidden>{0} Offline-Server ausgeblendet. Suche nach dem Namen oder füge einen zu den Favoriten hinzu, um ihn hier zu sehen.</KMH_Browser_OfflineHidden>
+  <KMH_Browser_ModListHeader>Mods für {0}, in Ladereihenfolge:</KMH_Browser_ModListHeader>
+  <KMH_Browser_ModListOptional>(optional)</KMH_Browser_ModListOptional>
+  <KMH_Browser_ModListDlc>(DLC)</KMH_Browser_ModListDlc>
+  <KMH_Browser_CopyModList>Mod-Liste kopieren</KMH_Browser_CopyModList>
+  <KMH_Browser_ModListCopied>Mod-Liste mit Steam-Workshop-Links kopiert. Füge sie in eine Notiz oder einen Chat ein.</KMH_Browser_ModListCopied>
+  <KMH_Browser_CopyModList_Tip>Kopiert die Mods dieses Servers in Ladereihenfolge, jeweils mit Paket-ID und Steam-Workshop-Link, für einen Mod-Manager oder einen Freund. „Vorbereiten und beitreten“ richtet sie für dich ein.</KMH_Browser_CopyModList_Tip>
+  <KMH_Prep_ReviewEnforced>Dieser Server legt außerdem eigene Mod-Einstellungen fest. Beim ersten Beitritt zeigt Colony Nexus sie dir und fragt vorher; danach startet RimWorld noch einmal neu, und du trittst danach erneut bei.</KMH_Prep_ReviewEnforced>
+  <KMH_Leave_Title>Warum du wieder im Hauptmenü bist</KMH_Leave_Title>
+  <KMH_Leave_Restart>Die Mod-Einstellungen dieses Servers sind übernommen, aber RimWorld muss neu starten, bevor sie wirken. Starte RimWorld neu und tritt dann erneut bei.</KMH_Leave_Restart>
+  <KMH_Leave_Recovery>Dein Spiel verwendet noch die Mod-Einstellungen eines anderen Servers, und Colony Nexus konnte deine eigenen nicht selbst zurückholen. Nutze „Restore my original configs“ im Hauptmenü und tritt dann erneut bei.</KMH_Leave_Recovery>
+  <KMH_Leave_Admission>Colony Nexus hat den Server beim Prüfen seiner vorgeschriebenen Mod-Einstellungen verlassen ({0}). Tritt erneut bei; wenn es wieder passiert, nutze „Melden“ im Hauptmenü.</KMH_Leave_Admission>
+  <KMH_NotConnected>Nicht mit einem Colony-Nexus-Server verbunden. Tritt einem über „Server durchsuchen“ im Hauptmenü bei.</KMH_NotConnected>
+  <KMH_Handshake_Refused>Der Server hat diese Colony-Nexus-Sitzung beendet, obwohl beide Seiten kompatibel sind. Tritt erneut bei; wenn es wieder passiert, nutze „Melden“ im Hauptmenü oder sag dem Serverbetreiber Bescheid. (Colony Nexus, nicht RimWorld Together.)</KMH_Handshake_Refused>
+  <KMH_Handshake_UpdateClient>Dieser Server nutzt ein neueres Colony Nexus ({0}) als du ({1}). Aktualisiere Colony Nexus über den Steam Workshop und starte RimWorld neu. (Colony-Nexus-Protokoll v{2} hier, v{3} auf dem Server.)</KMH_Handshake_UpdateClient>
+  <KMH_Handshake_ServerOlder>Dieser Server nutzt ein älteres Colony Nexus ({0}) als du ({1}), daher bleiben seine Funktionen aus. Bitte den Serverbetreiber, zu aktualisieren. (Colony-Nexus-Protokoll v{2} hier, v{3} auf dem Server.)</KMH_Handshake_ServerOlder>
+  <KMH_Tab_AuctionsTip>Biete auf Waren anderer Spieler oder versteigere deine eigenen aus deiner Schatzkammer.</KMH_Tab_AuctionsTip>
+  <KMH_Tab_WantBoardTip>Stelle ein, was du kaufen möchtest, oder liefere aus deiner Schatzkammer, was andere suchen.</KMH_Tab_WantBoardTip>
+  <KMH_Tab_Mail>Post</KMH_Tab_Mail>
+  <KMH_Tab_MailTip>Dein Postfach: Briefe mit Silber oder Gegenständen von anderen Spielern, auch die, die ankamen, während du weg warst.</KMH_Tab_MailTip>
+  <KMH_Tab_GuildHallInvites>Gildenhalle ({0} Einladung(en))</KMH_Tab_GuildHallInvites>
+  <KMH_Treasury_Finalized>{0} ausstehende Einzahlung(en) sind in deinem Spielstand und endgültig: jetzt in deiner Schatzkammer verfügbar.</KMH_Treasury_Finalized>
+  <KMH_Sites_NoAnswer>Der Server hat seine Standorte noch nicht geschickt. Drücke Aktualisieren; wenn nichts kommt, verbinde dich neu.</KMH_Sites_NoAnswer>
+  <KMH_Sites_NoneDisabled>Für dich sind keine Standorte sichtbar, und dieser Server lässt Spieler keine neuen bauen.</KMH_Sites_NoneDisabled>
+  <KMH_Sites_PausedBlocked>Pausiert, Ertrag nicht erlaubt</KMH_Sites_PausedBlocked>
+  <KMH_Sites_PausedBlockedHint>Die Regeln dieses Servers erlauben nicht mehr, was dieser Standort herstellt. Sein Besitzer kann einen anderen Ertrag wählen.</KMH_Sites_PausedBlockedHint>
   <KMH_Browser_Copied>In die Zwischenablage kopiert.</KMH_Browser_Copied>
   <KMH_Browser_Section_Overview>Übersicht</KMH_Browser_Section_Overview>
   <KMH_Browser_Section_Compatibility>Kompatibilität</KMH_Browser_Section_Compatibility>
@@ -65,7 +89,7 @@
   <KMH_Browser_Tile_Tip_Offline>Colony Nexus Global ist gerade nicht erreichbar, daher zeigt diese Liste den zuletzt gespeicherten Stand. Server, denen du schon beigetreten bist, stehen weiterhin unter "Zuletzt", und die direkte Verbindung funktioniert weiterhin.</KMH_Browser_Tile_Tip_Offline>
   <KMH_Browser_Tile_Tip_Connecting>Colony Nexus Global wird gefragt, welche Server online sind…</KMH_Browser_Tile_Tip_Connecting>
   <KMH_Browser_Join_NoAddress>Dieser Server hat keine Verbindungsadresse veröffentlicht.</KMH_Browser_Join_NoAddress>
-  <KMH_Browser_Join_Failed>RimWorld Together wollte die Verbindung nicht aufbauen.</KMH_Browser_Join_Failed>
+  <KMH_Browser_Join_Failed>RimWorld Together wollte die Verbindung nicht aufbauen: Es ist wahrscheinlich noch mit einem anderen Server verbunden oder trennt sich gerade. Warte kurz und drücke dann erneut auf Beitreten.</KMH_Browser_Join_Failed>
   <KMH_Browser_Mods_Optional>Alle Mods erlaubt</KMH_Browser_Mods_Optional>
   <KMH_Browser_Mods_NotSet>Noch keine Mod-Liste festgelegt</KMH_Browser_Mods_NotSet>
   <KMH_Browser_Mods_Unpublished>Von diesem Server nicht veröffentlicht</KMH_Browser_Mods_Unpublished>
@@ -555,7 +579,6 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Account_CopyCode>Code kopieren</KMH_Account_CopyCode>
   <KMH_Account_Cancel>Abbrechen</KMH_Account_Cancel>
   <KMH_Account_Discord>&lt;b&gt;Discord&lt;/b&gt;</KMH_Account_Discord>
-  <KMH_Account_LinksThisServerS>&lt;color=#9AA4B2&gt;Dieser Server kann sich zusätzlich separat verknüpfen, für Chat-Weiterleitung und Benachrichtigungen.&lt;/color&gt;</KMH_Account_LinksThisServerS>
   <KMH_Account_GetADiscordLink>Discord-Verknüpfungscode holen</KMH_Account_GetADiscordLink>
   <KMH_Ct_ConnectedTreasury>Verbundene Schatzkammer</KMH_Ct_ConnectedTreasury>
   <KMH_Ct_SilverHeldByYour>&lt;color=#9AA4B2&gt;Silber auf deinem Colony-Nexus-Konto. Es folgt dir zwischen Servern und ist von der lokalen Schatzkammer dieser Kolonie getrennt.&lt;/color&gt;</KMH_Ct_SilverHeldByYour>
@@ -640,12 +663,19 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Item_NeedsContent>Benötigt {0}, das in diesem Spiel fehlt: ein DLC oder Mod, der hier nicht aktiv ist.</KMH_Item_NeedsContent>
   <KMH_Item_NeedsContentPart>Benötigt Inhalte, die in diesem Spiel fehlen ({0}): ein DLC oder Mod, der hier nicht aktiv ist.</KMH_Item_NeedsContentPart>
   <KMH_Item_CannotLoad>Die gespeicherte Kopie lässt sich in diesem Spiel nicht laden.</KMH_Item_CannotLoad>
+  <KMH_Item_TooManyStacks>Das ist mehr, als eine Lieferung tragen kann ({0} Stapel).</KMH_Item_TooManyStacks>
+  <KMH_Consent_RecoveryFirst>Ein früherer Versuch wurde nicht sauber abgeschlossen. Stelle zuerst deine eigenen Einstellungen im Hauptmenü oder im Colony-Nexus-Tab wieder her und tritt dann erneut bei.</KMH_Consent_RecoveryFirst>
+  <KMH_Grant_NotPlaced>{0} konnte nicht in deiner Kolonie abgelegt werden. Nichts ging verloren: Es bleibt dir geschuldet und kommt beim nächsten Beitritt erneut.</KMH_Grant_NotPlaced>
   <KMH_Item_CrateUnbuildable>Ein verpacktes Gebäude, dessen gespeicherte Kopie sich hier nicht laden ließ.</KMH_Item_CrateUnbuildable>
   <KMH_Grant_Blocked>{0} konnte nicht ankommen. {1} Es bleibt dir geschuldet und kommt an, sobald du mit diesen Inhalten beitrittst.</KMH_Grant_Blocked>
+  <KMH_Grant_TooLarge>{0} ist mehr, als eine Lieferung tragen kann ({1} Stapel), daher wurde nichts abgesetzt und es bleibt dir geschuldet. Mach einen Screenshot und sag es dem Serverbetreiber.</KMH_Grant_TooLarge>
   <KMH_Number_Ambiguous>Diese Zahl ist mehrdeutig. Schreibe ganze Beträge ohne Trennzeichen (1000) und Bruchteile mit einem Trennzeichen (1,5 oder 1.5).</KMH_Number_Ambiguous>
   <KMH_Comms_Direct>Direktnachrichten</KMH_Comms_Direct>
   <KMH_Comms_MessagePlayer>Einem Spieler schreiben</KMH_Comms_MessagePlayer>
   <KMH_Comms_OpenFriends>Freunde öffnen, um jemanden hinzuzufügen</KMH_Comms_OpenFriends>
+  <KMH_Comms_BlockedPlayers>Blockierte Spieler ({0})</KMH_Comms_BlockedPlayers>
+  <KMH_Comms_BlockedNotEnforced>Blockierte Spieler ({0}, hier nicht wirksam)</KMH_Comms_BlockedNotEnforced>
+  <KMH_Mail_DeleteReturnsAttachment>Diese Nachricht löschen? Der nicht abgeholte Anhang geht an den Absender zurück.</KMH_Mail_DeleteReturnsAttachment>
 
   <KMH_SteamFind_Button>Steam-Freunde finden</KMH_SteamFind_Button>
   <KMH_SteamFind_Running>Deine Steam-Freunde werden geprüft…</KMH_SteamFind_Running>
@@ -670,10 +700,53 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Presence_ActGuild>In der Gildenhalle</KMH_Presence_ActGuild>
   <KMH_Account_DiscordUnavailable>Colony Nexus Global ist nicht erreichbar, daher kann deine Discord-Verknüpfung gerade nicht angezeigt oder geändert werden. Sie bleibt unverändert.</KMH_Account_DiscordUnavailable>
   <KMH_Account_DiscordLinking>Wird verknüpft… schließe es in deinem Browser ab. Aktualisiert sich von selbst.</KMH_Account_DiscordLinking>
-  <KMH_Account_DiscordLinked>Mit Discord verknüpft</KMH_Account_DiscordLinked>
+  <KMH_Account_DiscordLinkedAs>Verknüpft als &lt;b&gt;{0}&lt;/b&gt; (ID {1})</KMH_Account_DiscordLinkedAs>
+  <KMH_Account_DiscordUnknownName>unbekannter Benutzername</KMH_Account_DiscordUnknownName>
+  <KMH_Account_DiscordReconfirmQuestion>Deine bestehende Verknüpfung bestätigen: Discord &lt;b&gt;{0}&lt;/b&gt; (ID {1})?</KMH_Account_DiscordReconfirmQuestion>
+  <KMH_Account_DiscordReconfirmWhy>Verknüpfungen von vor der Bestätigung im Spiel werden nirgends genutzt, bis du sie einmal bestätigst.</KMH_Account_DiscordReconfirmWhy>
+  <KMH_Account_DiscordServersNone>Noch kein Server kann dein Discord sehen. Ein Server fragt, wenn du ihm beitrittst.</KMH_Account_DiscordServersNone>
+  <KMH_Account_DiscordServersHeader>Server, die dein Discord sehen können:</KMH_Account_DiscordServersHeader>
+  <KMH_Account_DiscordServersFailed>Colony Nexus Global hat nicht geantwortet, daher können die Server, die dein Discord sehen, gerade nicht angezeigt werden. Es wurde nichts geändert.</KMH_Account_DiscordServersFailed>
+  <KMH_Account_DiscordServersChecking>Prüfe, welche Server dein Discord sehen können...</KMH_Account_DiscordServersChecking>
+  <KMH_Account_DiscordServerOff>Dieser Server nutzt kein Discord und fragt daher nichts zu deiner Discord-Verknüpfung.</KMH_Account_DiscordServerOff>
+  <KMH_Account_DiscordServerRevoke>Widerrufen</KMH_Account_DiscordServerRevoke>
+  <KMH_Account_DiscordServerRevokeConfirm>{0} den Zugriff auf dein Discord entziehen? Er handelt ab seiner nächsten Prüfung nicht mehr für dein Discord-Konto.</KMH_Account_DiscordServerRevokeConfirm>
   <KMH_Account_UnlinkDiscord>Discord trennen</KMH_Account_UnlinkDiscord>
+  <KMH_Account_UnlinkDiscordConfirm>Discord von deinem Colony-Nexus-Konto trennen? Server nutzen es ab deinem nächsten Beitritt nicht mehr.</KMH_Account_UnlinkDiscordConfirm>
+  <KMH_Account_ChangeDiscord>Konto wechseln</KMH_Account_ChangeDiscord>
+  <KMH_Account_ChangeDiscordConfirm>Dieses Discord-Konto trennen und ein anderes verbinden? Nichts wird verknüpft, bis du das neue hier bestätigst.</KMH_Account_ChangeDiscordConfirm>
+  <KMH_Account_DiscordConfirmQuestion>Discord &lt;b&gt;{0}&lt;/b&gt; (ID {1}) mit deinem Colony-Nexus-Konto verknüpfen?</KMH_Account_DiscordConfirmQuestion>
+  <KMH_Account_DiscordConfirmShownAs>Auf Discord angezeigt als {0}. Prüfe den @Benutzernamen, den sonst niemand haben kann.</KMH_Account_DiscordConfirmShownAs>
+  <KMH_Account_DiscordConfirm>Bestätigen</KMH_Account_DiscordConfirm>
+  <KMH_Account_DiscordNotMe>Das bin ich nicht</KMH_Account_DiscordNotMe>
+  <KMH_Account_DiscordOutcomeLinked>Discord ist mit deinem Colony-Nexus-Konto verknüpft.</KMH_Account_DiscordOutcomeLinked>
+  <KMH_Account_DiscordOutcomeUnlinked>Discord ist getrennt.</KMH_Account_DiscordOutcomeUnlinked>
+  <KMH_Account_DiscordOutcomeExpired>Die Verknüpfung ist abgelaufen, fang neu an.</KMH_Account_DiscordOutcomeExpired>
+  <KMH_Account_DiscordOutcomeCancelled>Abgebrochen. Es wurde nichts verknüpft.</KMH_Account_DiscordOutcomeCancelled>
+  <KMH_Account_DiscordOutcomeDeclined>Nicht verknüpft - dieses Discord-Konto wurde verworfen.</KMH_Account_DiscordOutcomeDeclined>
+  <KMH_Account_DiscordOutcomeUnavailable>Colony Nexus Global war nicht erreichbar. Es wurde nichts geändert - versuche es später erneut.</KMH_Account_DiscordOutcomeUnavailable>
+  <KMH_Account_DiscordOutcomeTaken>Dieses Discord-Konto ist bereits mit einem anderen Colony-Nexus-Konto verknüpft. Trenne es zuerst dort.</KMH_Account_DiscordOutcomeTaken>
+  <KMH_Account_DiscordOutcomeMismatch>Discord hat ein anderes Konto als das angezeigte geliefert, daher wurde nichts verknüpft. Fang neu an.</KMH_Account_DiscordOutcomeMismatch>
+  <KMH_Account_DiscordOutcomeRateLimited>Zu viele Versuche. Warte ein paar Minuten und fang dann neu an.</KMH_Account_DiscordOutcomeRateLimited>
+  <KMH_Account_DiscordOutcomeNeedsUsername>Wähle zuerst einen Colony-Nexus-Benutzernamen.</KMH_Account_DiscordOutcomeNeedsUsername>
+  <KMH_Account_DiscordServerCode>Dieser Server: mit einem Code als {0} verknüpft. Hier trennen mit /kmh unlink.</KMH_Account_DiscordServerCode>
+  <KMH_Account_DiscordServerVerified>Dieser Server fragt einmal beim Beitritt, ob er deine Discord-Verknüpfung hier nutzen darf. Prüfen mit /kmh link status; erneut fragen mit /kmh link use.</KMH_Account_DiscordServerVerified>
+  <KMH_Account_DiscordServerOld>Dieser Server kann deine Discord-Verknüpfung noch nicht nutzen. Verknüpfe hier mit einem Einmal-Code.</KMH_Account_DiscordServerOld>
+  <KMH_Account_DiscordServerNeedsCode>Ohne Discord-Verknüpfung kann dich dieser Server weiterhin mit einem Einmal-Code verknüpfen.</KMH_Account_DiscordServerNeedsCode>
+  <KMH_Link_CodeIntro>Dein Discord-Verknüpfungscode:</KMH_Link_CodeIntro>
+  <KMH_Link_CodeWhere>Poste ihn auf Discord in einem der Bot-Kanäle dieses Servers: !kmh-link {0}</KMH_Link_CodeWhere>
+  <KMH_Link_CodeConfirm>Gib dann hier /kmh link confirm ein. Dir wird der @Benutzername des Discord-Kontos gezeigt, das den Code benutzt hat - bestätige nur, wenn es deiner ist.</KMH_Link_CodeConfirm>
+  <KMH_Link_CopyCode>Code kopieren</KMH_Link_CopyCode>
+  <KMH_Link_Close>Schließen</KMH_Link_Close>
+  <KMH_Link_OfferTitle>Discord {0} (ID {1}) auf {2} nutzen?</KMH_Link_OfferTitle>
+  <KMH_Link_OfferBody>Das ist das Discord-Konto, das du mit Colony Nexus verknüpft hast. Mit "Nutzen" teilt Colony Nexus Global diesem Server mit, welches Konto es ist, und der Server kann es dann über Discord für dich handeln, kaufen und posten lassen. Jederzeit änderbar auf der Kontoseite oder mit /kmh unlink.</KMH_Link_OfferBody>
+  <KMH_Link_ApproveFailed>Colony Nexus Global konnte diesen Server nicht freigeben, daher wurde nichts geteilt. Versuche es erneut mit /kmh link use.</KMH_Link_ApproveFailed>
+  <KMH_Link_ApproveRejoin>Colony Nexus Global kennt keinen aktuellen Beitritt von dir zu diesem Server, daher wurde nichts geteilt. Tritt dem Server erneut bei und versuche es dann noch einmal.</KMH_Link_ApproveRejoin>
+  <KMH_Link_WithdrawFailed>Colony Nexus Global war nicht erreichbar, um die Freigabe dieses Servers zurückzuziehen. Widerrufe sie auf der Kontoseite.</KMH_Link_WithdrawFailed>
+  <KMH_Link_OfferUse>Nutzen</KMH_Link_OfferUse>
+  <KMH_Link_OfferNotHere>Nicht auf diesem Server</KMH_Link_OfferNotHere>
   <KMH_Account_ConnectDiscord>Discord verbinden</KMH_Account_ConnectDiscord>
-  <KMH_Account_DiscordConnectBlurb>Verknüpft dein Colony-Nexus-Konto auf allen Colony-Nexus-Servern gleichzeitig mit Discord. Colony Nexus sieht nur deinen Discord-Namen, sonst nichts.</KMH_Account_DiscordConnectBlurb>
+  <KMH_Account_DiscordConnectBlurb>Verknüpft Discord einmal mit deinem Colony-Nexus-Konto. Jeder Server fragt, bevor er es nutzen darf, und du kannst hier jedem Server den Zugriff entziehen. Colony Nexus sieht deinen Discord-Namen und sonst nichts.</KMH_Account_DiscordConnectBlurb>
   <KMH_Account_DiscordNotOffered>Dieses Colony Nexus Global bietet keine Discord-Verknüpfung an.</KMH_Account_DiscordNotOffered>
   <KMH_Presence_JoinEnforces>Dieser Server gibt seine eigene Mod-Liste vor. Colony Nexus fragt vor jeder Änderung und bietet danach im Hauptmenü an, deine eigene Liste wiederherzustellen.</KMH_Presence_JoinEnforces>
   <KMH_Discord_StatusOff>&lt;color=#A9AFB9&gt;Status in den Colony-Nexus-Einstellungen aus&lt;/color&gt;</KMH_Discord_StatusOff>
@@ -955,24 +1028,20 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
 
   <!-- What's New -->
   <KMH_WhatsNew_Title>Neu in {0} v{1}</KMH_WhatsNew_Title>
-  <KMH_WhatsNew_Subtitle>Connected Worlds: Server finden, Freunde mitbringen, deine Gilde föderieren.</KMH_WhatsNew_Subtitle>
-  <KMH_WhatsNew_Hotfix>v1.3.1.1: Einstellungen, die nur nach Anzeige klangen, etwa die Spawnrate von Alpha Animals, werden jetzt durchgesetzt; Vorbereiten und beitreten erkennt eine alte Workshop-Kopie mit derselben Mod-ID; Siedlungen anderer Spieler sind auf der Weltkarte umrandet; und keine Kolonie startet mehr leer.</KMH_WhatsNew_Hotfix>
-  <KMH_WhatsNew_Rw17>Läuft auf RimWorld 1.7, zusammen mit der eigenen 1.7-Version von RimWorld Together (26.10.20.1 oder neuer).</KMH_WhatsNew_Rw17>
-  <KMH_WhatsNew_Look>Ein neuer Colony-Nexus-Look: ein Ladebildschirm im Vollbild mit echtem Fortschritt und Tipps, eine Colony-Nexus-Karte im Hauptmenü und ein aufgeräumterer Colony-Nexus-Tab.</KMH_WhatsNew_Look>
-  <KMH_WhatsNew_Leaderboards>Ranglisten: 22 Listen in der Serverwertung und dieselben Ranglisten auf der Colony-Nexus-Website, mit Bildern zum Teilen.</KMH_WhatsNew_Leaderboards>
-  <KMH_WhatsNew_Browser>Server direkt im Hauptmenü finden: Der Colony Nexus Serverbrowser zeigt Status, Spieler, Versionen und die erwarteten Mods jedes Servers, und Beitreten verbindet über den Login von RimWorld Together selbst.</KMH_WhatsNew_Browser>
-  <KMH_WhatsNew_Mods>Vorbereiten und beitreten: Ein Knopf zeigt, was ein Server braucht, abonniert und lädt dann seine Workshop-Mods, installiert seine RimWorld-Together-Version, setzt deine Mod-Liste (deine bleibt erhalten und lässt sich wiederherstellen), startet RimWorld neu, prüft, was geladen wurde, und tritt bei.</KMH_WhatsNew_Mods>
-  <KMH_WhatsNew_Account>Verknüpfe über Steam mit einem kurzen Code ein Colony-Nexus-Global-Konto: ein Benutzername, Freunde, Online-Status, Direktnachrichten und Global-Chat, die dich von Server zu Server begleiten. Global ist optional - jeder Server läuft auch ohne.</KMH_WhatsNew_Account>
-  <KMH_WhatsNew_Federation>Gildenföderation: Gilden auf verschiedenen Servern schließen sich zu einer Föderation mit Ansehen, wöchentlichen Zielen und kleinen lokalen Boni zusammen. Silber, Gegenstände und Ressourcen wechseln nie den Server.</KMH_WhatsNew_Federation>
-  <KMH_WhatsNew_Enforcement>Die Mod-Einstellungen eines Servers werden beim Beitreten angewendet, bevor die Welt lädt: einmal zustimmen, danach prüft ein erneuter Beitritt nur deine Dateien - höchstens ein Neustart, und keiner, wenn sich nichts geändert hat.</KMH_WhatsNew_Enforcement>
-  <KMH_WhatsNew_Sites>Standorte werden von Kolonisten bearbeitet, nicht von Konten: Setze mehrere deiner Kolonisten auf einen Standort und rufe sie einzeln zurück.</KMH_WhatsNew_Sites>
-  <KMH_WhatsNew_Discord>Verknüpfe Discord unter Konto &amp; Verknüpfungen. Rich Presence zeigt den Server, auf dem du spielst (private Server bleiben ungenannt); was du im Spiel tust, erscheint ebenfalls und lässt sich in den Mod-Einstellungen abschalten.</KMH_WhatsNew_Discord>
-  <KMH_WhatsNew_Update>Alle aktualisieren gemeinsam: v1.3.1 spricht Protokoll v3, und Patch und Server-Addon aus verschiedenen Generationen sagen das und bleiben aus, statt halb zu funktionieren.</KMH_WhatsNew_Update>
+  <KMH_WhatsNew_Subtitle>Eine vierte Geschwindigkeit, eine Chat-Taste, eine Discord-Verknüpfung für alle Server und weniger Arbeit für dein Spiel.</KMH_WhatsNew_Subtitle>
+  <KMH_WhatsNew_Update>Gemischte Versionen funktionieren weiter: v1.4.0 spricht weiterhin Protokoll v3, sodass Spieler und Server mit v1.3.1 mitspielen können, während alle aktualisieren.</KMH_WhatsNew_Update>
   <KMH_WhatsNew_FullNotes>Colony-Nexus-Discord / alle Hinweise</KMH_WhatsNew_FullNotes>
   <KMH_WhatsNew_GitHub>Colony Nexus auf GitHub</KMH_WhatsNew_GitHub>
   <KMH_WhatsNew_GotIt>Verstanden</KMH_WhatsNew_GotIt>
-  <KMH_WhatsNew_Reports>Melde einen Fehler oder eine Idee über den Colony-Nexus-Tab, „Advanced &amp; tools“ oder das Hauptmenü. Du siehst Screenshot und Diagnosedaten, bevor etwas gesendet wird, und das Fenster sagt dir, wer die Meldung erhalten hat.</KMH_WhatsNew_Reports>
-  <KMH_WhatsNew_Performance>Flüssigeres Online-Spiel: Senden hält keinen Frame mehr auf, große Updates werden außerhalb des Spiel-Threads zusammengesetzt, und ein großes komprimiertes Update trennt die Verbindung nicht mehr. „Advanced &amp; tools“ zeigt Bildrate, Spieltempo und was Colony Nexus pro Frame kostet.</KMH_WhatsNew_Performance>
+  <KMH_WhatsNew_Performance>v1.4.0 entlastet dein Spiel: Beim Beitritt zu einem Server wird jede Übersicht einmal statt drei- oder viermal gesendet, ein offenes Fenster fragt erneut nach, ohne eine unveränderte Übersicht neu herunterzuladen, und Chat und Benachrichtigungen werden außerhalb des Spiel-Threads verarbeitet.</KMH_WhatsNew_Performance>
+  <KMH_WhatsNew_Deposits>Deine Waren sind unterwegs sicherer: Eine vom Server genehmigte Einlagerung wird auch dann für dich abgeschlossen, wenn sie verspätet ankommt – genau einmal –, und sie gilt erst als erledigt, wenn dein Spielstand sie wirklich enthält.</KMH_WhatsNew_Deposits>
+  <KMH_WhatsNew_Rwt>Funktioniert mit RimWorld Together 26.11.21.1 und 26.11.2.1 und enthält v1.3.1.2: Ein langes Speichern trennt dich nicht mehr vom Server, und die antiken Komplexe und Arbeitsstätten anderer Spieler schränken deine eigenen nicht mehr ein.</KMH_WhatsNew_Rwt>
+  <KMH_WhatsNew_ReportPrivacy>Ein Bericht nur für die Entwickler geht über Colony Nexus Global oder den Server, auf dem du ihn geschrieben hast – nie über einen anderen Server.</KMH_WhatsNew_ReportPrivacy>
+  <KMH_WhatsNew_Fixes>Viele Korrekturen aus einer vollständigen Durchsicht von Colony Nexus: Handel, Gilden, Standorte, Chat, Discord, Serverbrowser und Config Enforcement.</KMH_WhatsNew_Fixes>
+  <KMH_WhatsNew_Speed>Eine vierte Spielgeschwindigkeit: ein vierter Knopf neben der Zeitsteuerung oder Taste 4, auf Servern, die sie erlauben.</KMH_WhatsNew_Speed>
+  <KMH_WhatsNew_Keys>Taste 6 öffnet den Colony-Nexus-Chat dort, wo du ihn verlassen hast. In der Tastenbelegung von RimWorld kannst du sie ändern oder dem Colony-Nexus-Reiter eine eigene Taste geben.</KMH_WhatsNew_Keys>
+  <KMH_WhatsNew_DiscordLink>Verknüpfe Discord einmal unter Konto &amp; Verknüpfungen und bestätige es im Browser und hier im Spiel. Jeder Server fragt, bevor er die Verknüpfung nutzt, und dort kannst du die Freigabe für jeden Server widerrufen.</KMH_WhatsNew_DiscordLink>
+  <KMH_WhatsNew_BrowserCopy>Im Serverbrowser kopiert ein Klick die Adresse, „Mod-Liste kopieren“ die Mods eines Servers, und ein Doppelklick tritt bei. „Meine Meldungen“ öffnet sich jetzt auch im Melden-Fenster.</KMH_WhatsNew_BrowserCopy>
 
   <!-- Gemeinsame Schaltflächen -->
   <KMH_Common_Cancel>Abbrechen</KMH_Common_Cancel>
@@ -1031,7 +1100,8 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Report_HowItem>{0}: {1}</KMH_Report_HowItem>
   <KMH_Report_HowViaServer>über {0}</KMH_Report_HowViaServer>
   <KMH_Report_HowDirect>direkt mit deinem verknüpften Colony-Nexus-Konto</KMH_Report_HowDirect>
-  <KMH_Report_HowLater>gespeichert und automatisch gesendet, sobald es geht</KMH_Report_HowLater>
+  <KMH_Report_HowLater>gespeichert und gesendet, sobald du dein Colony-Nexus-Konto verknüpfst</KMH_Report_HowLater>
+  <KMH_Report_HowLaterServer>gespeichert und gesendet, sobald {0} ihn weitergeben kann oder du dein Colony-Nexus-Konto verknüpfst</KMH_Report_HowLaterServer>
   <KMH_Report_OldServerForwards>Über {0} geht jede Meldung auch an die Colony-Nexus-Entwickler.</KMH_Report_OldServerForwards>
   <KMH_Report_Attach>Anhängen</KMH_Report_Attach>
   <KMH_Report_AttachShot>Ein Screenshot des Spiels, wie es beim Öffnen dieses Fensters aussah</KMH_Report_AttachShot>
@@ -1044,7 +1114,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Report_PreviewIdLater>wird beim Senden vergeben</KMH_Report_PreviewIdLater>
   <KMH_Report_PreviewShot>ein JPEG-Bild, {0} KB</KMH_Report_PreviewShot>
   <KMH_Report_CopyAll>Alles kopieren</KMH_Report_CopyAll>
-  <KMH_Report_Privacy>Nie enthalten: Passwörter, Konto-Tokens, Chat oder Spielstände. Dein Windows-Benutzerordner wird aus jedem Pfad entfernt.</KMH_Report_Privacy>
+  <KMH_Report_Privacy>Nie enthalten: Passwörter, Konto-Tokens, Spielstände und der Text von Chat und Post (nur ein Chat-Link, der sich nicht öffnen ließ, kann erscheinen). Dein Windows-Benutzerordner wird aus jedem Pfad entfernt.</KMH_Report_Privacy>
   <KMH_Report_Send>Meldung senden</KMH_Report_Send>
   <KMH_Report_SendAgain>Erneut senden</KMH_Report_SendAgain>
   <KMH_Report_OpenCopies>Gespeicherte Kopie öffnen</KMH_Report_OpenCopies>
@@ -1107,7 +1177,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Load_PreviewStatus>Verbindung zum Server</KMH_Load_PreviewStatus>
   <KMH_Load_PreviewDetail>Vorschau: Es wird nichts geladen</KMH_Load_PreviewDetail>
   <!-- Prepare and join, browser -->
-  <KMH_Prep_EnforcementApplied>Die Config Enforcement eines anderen Servers ist in diesem Spiel noch aktiv. Stelle zuerst deine Einstellungen über Colony Nexus &gt; Erweiterte Werkzeuge wieder her.</KMH_Prep_EnforcementApplied>
+  <KMH_Prep_EnforcementApplied>Die Config Enforcement eines anderen Servers ist in diesem Spiel noch aktiv. Stelle zuerst deine eigenen Einstellungen wieder her: mit „Restore my original configs“ im Hauptmenü oder unter Optionen &gt; Mod-Einstellungen &gt; KMH: Colony Nexus.</KMH_Prep_EnforcementApplied>
   <KMH_Prep_MainMenuOnly>Die Vorbereitung eines Servers ändert deine Mod-Liste und läuft deshalb nur im Hauptmenü.</KMH_Prep_MainMenuOnly>
   <KMH_Prep_Cancelled>Abgebrochen. Bereits Heruntergeladenes bleibt erhalten; deine Mod-Liste kannst du unten wiederherstellen.</KMH_Prep_Cancelled>
   <KMH_Prep_NotSaved>Colony Nexus konnte nicht festhalten, wie weit es gekommen ist, und startet RimWorld deshalb nicht für dich neu. Starte es selbst neu und wähle den Server erneut.</KMH_Prep_NotSaved>
@@ -1147,6 +1217,8 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Prep_RwtWorkshop>Deine Steam-Workshop-Kopie ({0}) wird nach dem Neustart geladen - nichts herunterzuladen.</KMH_Prep_RwtWorkshop>
   <KMH_Prep_RwtPrevious>{0}, das Colony Nexus schon einmal installiert hat, wird nach dem Neustart geladen - nichts herunterzuladen.</KMH_Prep_RwtPrevious>
   <KMH_Prep_RwtSwitchFailed>Colony Nexus konnte RimWorld Together nicht auf {0} umstellen: {1}</KMH_Prep_RwtSwitchFailed>
+  <KMH_Prep_RwtLocked>RimWorld Together {0} läuft aus {1} und kann nicht ersetzt werden, solange RimWorld geöffnet ist. Abonniere RimWorld Together im Steam Workshop und versuche es erneut, oder ersetze den Ordner bei geschlossenem RimWorld.</KMH_Prep_RwtLocked>
+  <KMH_Prep_RwtViaWorkshop>Zuerst wird deine Workshop-Kopie verwendet; {0} wird nach dem Neustart eingerichtet.</KMH_Prep_RwtViaWorkshop>
   <KMH_Prep_ResumedFailed>Die Vorbereitung für {0} ist beim letzten Mal stehen geblieben: {1} Erneut versuchen oder abbrechen.</KMH_Prep_ResumedFailed>
   <KMH_Prep_RwtBusy>RimWorld Together {0} wird heruntergeladen: {1}</KMH_Prep_RwtBusy>
   <KMH_Prep_RwtFailed>RimWorld Together {0} konnte nicht installiert werden: {1}</KMH_Prep_RwtFailed>
@@ -1181,7 +1253,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Prep_Headline_Connecting>Beitritt läuft. Ab hier übernimmt RimWorld Together.</KMH_Prep_Headline_Connecting>
   <KMH_Prep_Joined>Beigetreten.</KMH_Prep_Joined>
   <KMH_Prep_Headline_Done>Fertig. Viel Spaß auf {0}!</KMH_Prep_Headline_Done>
-  <KMH_Prep_ConnectFailed>RimWorld Together konnte nicht beitreten (seine eigene Meldung sagt warum - ein vergebener Spielername, ein falsches Serverpasswort oder ein Server, der nicht mehr antwortet). Versuche es erneut, wenn das geklärt ist.</KMH_Prep_ConnectFailed>
+  <KMH_Prep_ConnectFailed>RimWorld Together konnte nicht beitreten (seine eigene Meldung sagt warum - eine Mod-Liste, die der Server ablehnt, ein vergebener Spielername, ein falsches Serverpasswort oder ein Server, der nicht mehr antwortet). Versuche es erneut, wenn das geklärt ist.</KMH_Prep_ConnectFailed>
   <KMH_Prep_Rwt_Verifying>Download wird geprüft</KMH_Prep_Rwt_Verifying>
   <KMH_Prep_Rwt_Extracting>wird entpackt</KMH_Prep_Rwt_Extracting>
   <KMH_Prep_Rwt_Activating>wird installiert</KMH_Prep_Rwt_Activating>
@@ -1233,7 +1305,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Browser_Why_ModsPrepare>Deine Mod-Liste entspricht nicht dem, was dieser Server verlangt. „Vorbereiten und beitreten“ lädt herunter, was fehlt, setzt deine Mod-Liste, startet RimWorld neu und tritt bei - jeden Schritt siehst du vorher.</KMH_Browser_Why_ModsPrepare>
   <KMH_Browser_Why_ModsNoSteam>Deine Mod-Liste passt nicht, und einige fehlende Mods kommen aus dem Steam Workshop. Starte Steam, damit Colony Nexus sie abonnieren kann.</KMH_Browser_Why_ModsNoSteam>
   <KMH_Browser_Why_RwtPrepare>„Vorbereiten und beitreten“ stellt auf die passende Version um und lädt sie nur dann von ihrer offiziellen Release-Seite herunter, wenn sie noch nicht auf diesem PC ist.</KMH_Browser_Why_RwtPrepare>
-  <KMH_Browser_Why_ModsUnchecked>Die Mod-Liste dieses Servers konnte gerade nicht gelesen werden ({0}) und daher nicht verglichen werden. Du kannst trotzdem beitreten; RimWorld Together prüft an der Tür.</KMH_Browser_Why_ModsUnchecked>
+  <KMH_Browser_Why_ModsUnchecked>Die Mod-Liste dieses Servers konnte gerade nicht gelesen und daher nicht verglichen werden. Du kannst trotzdem beitreten; RimWorld Together prüft an der Tür.</KMH_Browser_Why_ModsUnchecked>
   <KMH_Browser_RimWorldDiffers>Dieser Server läuft mit RimWorld {0} und du hast {1}. RimWorld Together lehnt den Beitritt eventuell ab, bis beide übereinstimmen; RimWorld selbst aktualisiert Steam.</KMH_Browser_RimWorldDiffers>
   <KMH_Browser_Favourited>★ Favorit</KMH_Browser_Favourited>
   <KMH_Browser_AddFavourite>☆ Zu Favoriten</KMH_Browser_AddFavourite>
@@ -1343,7 +1415,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_MyReports_NotLinked>Verknüpfe dein Colony-Nexus-Konto, um zu sehen, was die Entwickler mit deinen Meldungen gemacht haben.</KMH_MyReports_NotLinked>
   <KMH_MyReports_NoService>Dieses Colony-Nexus-Verzeichnis meldet noch keinen Stand zu Meldungen zurück.</KMH_MyReports_NoService>
   <KMH_MyReports_Failed>Colony Nexus war gerade nicht erreichbar; es wird später erneut versucht.</KMH_MyReports_Failed>
-  <KMH_MyReports_NewReply>Die Colony-Nexus-Entwickler haben auf deine Meldung {0} geantwortet.</KMH_MyReports_NewReply>
+  <KMH_MyReports_NewReply>Die Colony-Nexus-Entwickler haben auf deine Meldung {0} geantwortet. Du liest die Antwort unter „Meine Meldungen“, im Melden-Fenster oder im Colony-Nexus-Reiter.</KMH_MyReports_NewReply>
   <KMH_MyReports_NewStatus>Deine Meldung {0} ist jetzt: {1}.</KMH_MyReports_NewStatus>
   <KMH_MyReports_StatusNew>Eingegangen</KMH_MyReports_StatusNew>
   <KMH_MyReports_StatusSeen>Von den Entwicklern gesehen</KMH_MyReports_StatusSeen>
@@ -1392,7 +1464,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_GH_MemberMany>{0} Mitglieder</KMH_GH_MemberMany>
   <KMH_GH_WhyTitle>Was dir eine Gilde bringt</KMH_GH_WhyTitle>
   <KMH_GH_WhyVault>Gemeinsamer Tresor</KMH_GH_WhyVault>
-  <KMH_GH_WhyVaultText>Legt Silber und Waren in einem Tresor zusammen. Die Ränge bestimmen, wer daraus nehmen darf.</KMH_GH_WhyVaultText>
+  <KMH_GH_WhyVaultText>Ein gemeinsamer Tresor: Mitglieder spenden Silber aus ihrer eigenen Schatzkammer. Die Ränge bestimmen, wer daraus nehmen darf.</KMH_GH_WhyVaultText>
   <KMH_GH_WhyRanks>Ränge und Vorteile</KMH_GH_WhyRanks>
   <KMH_GH_WhyRanksText>Vergib Ränge an Mitglieder und kaufe mit dem Geld der Gilde Vorteile für alle.</KMH_GH_WhyRanksText>
   <KMH_GH_WhySites>Standorte und Außenposten</KMH_GH_WhySites>
@@ -1453,9 +1525,8 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_GH_VaultItems>Gegenstände im Tresor:</KMH_GH_VaultItems>
   <KMH_GH_None>keine</KMH_GH_None>
   <KMH_GH_PlusMore>(+{0} weitere)</KMH_GH_PlusMore>
-  <KMH_GH_MemberStatsOne>{0} gespendet • 1 Auftrag</KMH_GH_MemberStatsOne>
-  <KMH_GH_MemberStats>{0} gespendet • {1} Aufträge</KMH_GH_MemberStats>
-  <KMH_GH_MemberStatsTip>{0} an den Gildentresor gespendet, {1} Auftrag/Aufträge erledigt</KMH_GH_MemberStatsTip>
+  <KMH_GH_MemberDonated>{0} gespendet</KMH_GH_MemberDonated>
+  <KMH_GH_MemberDonatedTip>{0} an den Gildentresor gespendet</KMH_GH_MemberDonatedTip>
   <KMH_GH_NoMembers>Keine Mitglieder.</KMH_GH_NoMembers>
   <KMH_GH_NoOtherGuilds>Keine anderen Gilden verfügbar.</KMH_GH_NoOtherGuilds>
   <KMH_GH_ProposeWith>Bündnis vorschlagen mit</KMH_GH_ProposeWith>
@@ -1529,8 +1600,8 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_PP_RankTipReported>Vom eigenen Spiel des Spielers gemeldet; der Server prüft nur, ob der Wert plausibel ist.</KMH_PP_RankTipReported>
   <KMH_PP_RankTipMeasured>Vom Server selbst gemessen.</KMH_PP_RankTipMeasured>
   <KMH_PP_FootWaiting>warte auf den Server</KMH_PP_FootWaiting>
-  <KMH_PP_FootJustNow>gerade aktualisiert</KMH_PP_FootJustNow>
-  <KMH_PP_FootAgo>vor {0} aktualisiert</KMH_PP_FootAgo>
+  <KMH_PP_FootJustNow>gerade geprüft</KMH_PP_FootJustNow>
+  <KMH_PP_FootAgo>vor {0} geprüft</KMH_PP_FootAgo>
   <KMH_PP_Footer>Statistiken {0}  ·  Summen auf diesem Server</KMH_PP_Footer>
   <KMH_PP_NoRep>noch kein Ruf</KMH_PP_NoRep>
   <KMH_PP_Rep>{0} Ruf</KMH_PP_Rep>
@@ -1546,7 +1617,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_PP_TileRep>Ruf</KMH_PP_TileRep>
   <KMH_PP_TileRepNone>Noch kein Ruf erfasst.</KMH_PP_TileRepNone>
   <KMH_PP_TileTrade>Handelsvolumen</KMH_PP_TileTrade>
-  <KMH_PP_TileTradeTip>{0} durch Verkäufe verdient, {1} für Käufe ausgegeben.</KMH_PP_TileTradeTip>
+  <KMH_PP_TileTradeTip>{0} durch Marktplatzverkäufe verdient, {1} für Marktplatzkäufe ausgegeben.</KMH_PP_TileTradeTip>
   <KMH_PP_TileDonated>Gespendet</KMH_PP_TileDonated>
   <KMH_PP_TileDonatedTip>Silber für Gildentresore und Serverprojekte.</KMH_PP_TileDonatedTip>
   <KMH_PP_TileTime>Spielzeit</KMH_PP_TileTime>
@@ -1633,6 +1704,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <!-- Server Standings -->
   <KMH_St_Title>Server-Ranglisten</KMH_St_Title>
   <KMH_St_Subtitle>Saison {0} · Summen werden auf diesem Server fortlaufend gezählt; die Spitzenreiter jeder Saison stehen im Saisonarchiv.</KMH_St_Subtitle>
+  <KMH_St_SubtitleNoSeason>Summen werden auf diesem Server fortlaufend gezählt; die Spitzenreiter jeder Saison stehen im Saisonarchiv.</KMH_St_SubtitleNoSeason>
   <KMH_St_NavLeaderboards>Bestenlisten</KMH_St_NavLeaderboards>
   <KMH_St_NavPlayer>Spieler-Rangliste</KMH_St_NavPlayer>
   <KMH_St_NavGuild>Gilden-Rangliste</KMH_St_NavGuild>
@@ -1806,9 +1878,9 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_LbD_Economy>Gespendetes Silber, die Hälfte der Handelserlöse, 100 pro Auftrag, 50 pro gebautem Standort und ein Zehntel der Arbeiter-EP.</KMH_LbD_Economy>
   <KMH_LbD_Donated>An Gilden gegebenes Silber, abzüglich Abhebungen.</KMH_LbD_Donated>
   <KMH_LbD_Vault>Was der Spieler auf diesem Server im Colony-Nexus-Lager hält, vom Server bewertet.</KMH_LbD_Vault>
-  <KMH_LbD_Trade>Durch Marktplatz- und Auktionsverkäufe verdientes Silber.</KMH_LbD_Trade>
-  <KMH_LbD_LargestSale>Der einzelne wertvollste Verkauf.</KMH_LbD_LargestSale>
-  <KMH_LbD_Purchases>Für Käufe bei anderen Spielern ausgegebenes Silber.</KMH_LbD_Purchases>
+  <KMH_LbD_Trade>Durch Marktplatzverkäufe verdientes Silber.</KMH_LbD_Trade>
+  <KMH_LbD_LargestSale>Der einzelne wertvollste Marktplatzverkauf.</KMH_LbD_LargestSale>
+  <KMH_LbD_Purchases>Für Käufe auf dem Marktplatz ausgegebenes Silber.</KMH_LbD_Purchases>
   <KMH_LbD_Contracts>Erledigte Kopfgelder, Lieferungen, Jagden und Verteidigungen.</KMH_LbD_Contracts>
   <KMH_LbD_Streak>Aufträge in Folge seit dem letzten Fehlschlag.</KMH_LbD_Streak>
   <KMH_LbD_Posted>Anderen Spielern angebotene Aufträge.</KMH_LbD_Posted>
@@ -1832,7 +1904,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Tab_DashboardUnavailable>(Übersicht nicht verfügbar - siehe Colony-Nexus-Protokoll)</KMH_Tab_DashboardUnavailable>
   <KMH_Tab_Reconnecting>Verbindung zu Colony Nexus wird wiederhergestellt… zuletzt bekannte Funktionen werden angezeigt.</KMH_Tab_Reconnecting>
   <KMH_Tab_Marketplace>Marktplatz</KMH_Tab_Marketplace>
-  <KMH_Tab_MarketplaceTip>Offene Angebote durchsuchen und kaufen; eigene aus einer ausgewählten Karawane einstellen.</KMH_Tab_MarketplaceTip>
+  <KMH_Tab_MarketplaceTip>Offene Angebote durchsuchen und kaufen; eigene aus deiner Schatzkammer einstellen.</KMH_Tab_MarketplaceTip>
   <KMH_Tab_Treasury>Schatzkammer</KMH_Tab_Treasury>
   <KMH_Tab_TreasuryTip>Deine persönliche oder Gilden-Schatzkammer ansehen; Silber und Gegenstände einzahlen und abheben.</KMH_Tab_TreasuryTip>
   <KMH_Tab_GuildHall>Gildenhalle</KMH_Tab_GuildHall>
@@ -1976,6 +2048,9 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Treasury_UnitSilver>Silber</KMH_Treasury_UnitSilver>
   <KMH_Treasury_DepositAllSilver>Alles Silber einzahlen ({0})</KMH_Treasury_DepositAllSilver>
   <KMH_Treasury_WithdrawAllSilver>Alles Silber entnehmen ({0})</KMH_Treasury_WithdrawAllSilver>
+  <KMH_Treasury_WithdrawMostSilver>{0} Silber entnehmen (das meiste, was eine Lieferung trägt)</KMH_Treasury_WithdrawMostSilver>
+  <KMH_Treasury_WithdrawTooLarge>Entnimm höchstens {0} Silber auf einmal - mehr trägt eine Lieferung nicht.</KMH_Treasury_WithdrawTooLarge>
+  <KMH_Treasury_WithdrawItemsTooMany>Entnimm höchstens {0} davon auf einmal - mehr trägt eine Lieferung nicht.</KMH_Treasury_WithdrawItemsTooMany>
   <KMH_Treasury_WithdrawItems>Gegenstände entnehmen</KMH_Treasury_WithdrawItems>
   <KMH_Treasury_WithdrawFromGuild>Aus der Gilden-Schatzkammer entnehmen</KMH_Treasury_WithdrawFromGuild>
   <KMH_Treasury_WithdrawFromPersonal>Aus dem persönlichen Tresor entnehmen</KMH_Treasury_WithdrawFromPersonal>
@@ -2201,7 +2276,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Settings_LogShareNeverHelp>Es wird nie etwas gesendet, und du wirst nicht gefragt.</KMH_Settings_LogShareNeverHelp>
   <KMH_Settings_LogShareAutoHelp>Das Teilen beginnt, sobald ein Server fragt. Es endet, wenn du die Verbindung trennst oder es hier beendest.</KMH_Settings_LogShareAutoHelp>
   <KMH_Settings_LogShareAskHelp>Du wirst pro Server und Sitzung einmal gefragt. Nichts wird gesendet, wenn du nicht zustimmst, und diese Antwort verfällt, wenn du die Verbindung trennst.</KMH_Settings_LogShareAskHelp>
-  <KMH_Settings_LogShareScope>Nur Colony-Nexus-Protokollzeilen - nie Chat, Spielstände oder Hardware-/Systeminformationen.</KMH_Settings_LogShareScope>
+  <KMH_Settings_LogShareScope>Nur Colony-Nexus-Protokollzeilen - nie Spielstände, Hardware- oder Systeminformationen und nie der Text von Chat und Post (nur ein Chat-Link, der sich nicht öffnen ließ, kann erscheinen).</KMH_Settings_LogShareScope>
   <KMH_Settings_GlobalHeader>Colony Nexus Global</KMH_Settings_GlobalHeader>
   <KMH_Settings_DirectoryAddress>Verzeichnisadresse (leer = das offizielle)</KMH_Settings_DirectoryAddress>
   <KMH_Settings_DirectoryOfficial>Das offizielle Colony-Nexus-Verzeichnis wird verwendet.</KMH_Settings_DirectoryOfficial>
@@ -2299,6 +2374,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Prep_WaitForSteam>Workshop-Einträge werden bei Steam geprüft …</KMH_Prep_WaitForSteam>
   <KMH_Prep_WorkshopRefused>Steam führt {0} (Workshop {1}) nicht als RimWorld-Mod, daher kann es nicht abonniert werden.</KMH_Prep_WorkshopRefused>
   <KMH_Restore_ListOnly>Deine Mod-Liste wurde zurückgelegt, aber die RimWorld-Together-Kopie nicht: {0}</KMH_Restore_ListOnly>
+  <KMH_Restore_RwtAfterRestart>deine eigene RimWorld-Together-Kopie kommt zurück, wenn du RimWorld neu startest und erneut wiederherstellst</KMH_Restore_RwtAfterRestart>
   <KMH_Review_Adds>Fügt Einstellungen hinzu für</KMH_Review_Adds>
   <KMH_Review_Apply>Diese Einstellungen anwenden</KMH_Review_Apply>
   <KMH_Review_Intro>Colony Nexus hat die Einstellungen des Servers und noch nichts geschrieben. Deine eigenen Kopien werden zuerst gesichert und können jederzeit über den Colony-Nexus-Tab, die Mod-Optionen oder das Hauptmenü zurückgeholt werden.</KMH_Review_Intro>
@@ -2311,4 +2387,23 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Review_Restart>RimWorld startet danach einmal neu, damit jede Mod ihre neuen Einstellungen liest.</KMH_Review_Restart>
   <KMH_Review_Title>Was die Einstellungen dieses Servers ändern</KMH_Review_Title>
   <KMH_Review_Unused>{0} Datei(en) gehören zu Mods, die bei dir nicht laufen; sie werden gespeichert, aber nichts liest sie.</KMH_Review_Unused>
+  <KMH_Update_Title>Colony Nexus aktualisieren</KMH_Update_Title>
+  <KMH_Update_Body>Dieser Server erwartet Colony Nexus v{0} oder neuer, du hast v{1}. Steam aktualisiert Workshop-Mods beim Neustart von RimWorld. Hast du Colony Nexus aus einer ZIP-Datei installiert, lösche diesen Ordner in RimWorld\Mods und abonniere es im Workshop, sonst lädt weiter die alte Kopie.</KMH_Update_Body>
+  <KMH_RwtBrowser_Title>Serverbrowser von RimWorld Together</KMH_RwtBrowser_Title>
+  <KMH_RwtBrowser_Closed>Der Serverbrowser von RimWorld Together hat die Verbindung getrennt, ohne eine Serverliste zu senden. Der Dienst ist vielleicht offline oder lehnt deine Netzwerkadresse ab. Du kannst weiterhin per Adresse über Direct Connect oder über den Colony-Nexus-Browser beitreten.</KMH_RwtBrowser_Closed>
+  <KMH_RwtBrowser_TimedOut>Der Serverbrowser von RimWorld Together hat die Verbindung angenommen, aber {0} Sekunden lang keine Serverliste gesendet. Der Dienst ist vielleicht überlastet. Du kannst weiterhin per Adresse über Direct Connect oder über den Colony-Nexus-Browser beitreten.</KMH_RwtBrowser_TimedOut>
+  <KMH_RwtBrowser_Unreadable>Der Serverbrowser von RimWorld Together hat eine Antwort gesendet, die diese Kopie von RimWorld Together nicht lesen konnte. Ein Update von RimWorld Together behebt das meistens. Du kannst weiterhin per Adresse über Direct Connect oder über den Colony-Nexus-Browser beitreten.</KMH_RwtBrowser_Unreadable>
+  <KMH_RwtBrowser_Busy>Die letzte Browser-Verbindung wird noch geschlossen. Versuche es gleich noch einmal.</KMH_RwtBrowser_Busy>
+  <KMH_RwtBrowser_Cancel>Abbrechen</KMH_RwtBrowser_Cancel>
+  <KMH_RwtBrowser_Retry>Erneut versuchen</KMH_RwtBrowser_Retry>
+  <KMH_FourthSpeed_Tip>Vierte Geschwindigkeit, auf diesem Server erlaubt.</KMH_FourthSpeed_Tip>
+  <KMH_FourthSpeed_OffTip>Vierte Geschwindigkeit: vom Betreiber dieses Servers abgeschaltet.</KMH_FourthSpeed_OffTip>
+  <KMH_FourthSpeed_Off>Der Betreiber dieses Servers hat die vierte Geschwindigkeit abgeschaltet.</KMH_FourthSpeed_Off>
+  <KMH_FourthSpeed_Unsupported>Dieser Server nutzt ein älteres Colony Nexus ohne vierte Geschwindigkeit.</KMH_FourthSpeed_Unsupported>
+  <KMH_FourthSpeed_Dropped>Dieser Server hat die vierte Geschwindigkeit abgeschaltet, daher läuft das Spiel wieder mit der dritten.</KMH_FourthSpeed_Dropped>
+  <KMH_ChatKey_Label>Colony-Nexus-Chat öffnen</KMH_ChatKey_Label>
+  <KMH_ChatKey_Desc>Öffnet den Colony-Nexus-Chat dort, wo du ihn verlassen hast. Erneut gedrückt, schließt die Taste das Kommunikationsfenster. Während du tippst, tut sie nichts.</KMH_ChatKey_Desc>
+  <KMH_ChatKey_Category>Colony-Nexus-Tastenkürzel.</KMH_ChatKey_Category>
+  <KMH_ChatKey_Bound>Chat-Taste: {0}</KMH_ChatKey_Bound>
+  <KMH_ChatKey_Unbound>Keine Chat-Taste festgelegt. Lege eine unter {0} > {1} im Abschnitt Colony Nexus fest.</KMH_ChatKey_Unbound>
 </LanguageData>

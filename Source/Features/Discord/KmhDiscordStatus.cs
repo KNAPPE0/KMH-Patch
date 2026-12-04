@@ -7,9 +7,6 @@ namespace KMHPatch.Features.Discord
     // Derived on read from the facts the presence uses, so the screen cannot disagree with what was sent.
     internal static class KmhDiscordStatus
     {
-        public static bool PresenceOn => KMHPatchMod.SettingsOrDefault.DiscordPresenceEnabled
-                                      && KmhRichPresence.Active;
-
         public static string PresenceLine()
         {
             KMHPatchSettings s = KMHPatchMod.SettingsOrDefault;
@@ -47,12 +44,6 @@ namespace KMHPatch.Features.Discord
         private static readonly TimeSpan CardRecheck = TimeSpan.FromSeconds(1);
         private static DateTime _cardBlockUntil = DateTime.MinValue;
         private static AdvertiseBlock _cardBlock = AdvertiseBlock.NotListed;
-
-        internal static void ResetForTest()
-        {
-            _cardBlockUntil = DateTime.MinValue;
-            _cardBlock = AdvertiseBlock.NotListed;
-        }
 
         public static string JoinLine() => LineFor(JoinBlock());
 

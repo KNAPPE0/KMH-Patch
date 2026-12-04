@@ -64,7 +64,7 @@ namespace KMHPatch.Features.Frontier
                          + "|" + randomValue.ToString(inv) + "|" + tiles.ToString(inv));
         }
 
-        private static string Fnv1a(string s)
+        internal static string Fnv1a(string s)
         {
             ulong hash = 14695981039346656037UL;
             foreach (char c in s)

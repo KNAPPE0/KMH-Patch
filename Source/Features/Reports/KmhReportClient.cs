@@ -102,6 +102,20 @@ namespace KMHPatch.Features.Reports
 
         public static bool ServerAvailable => CurrentView().ServerTakesReports;
 
+        // The server is kept for a developers-only report too: its relay may go only through the server it was written on.
+        internal static ReportOutboxEntry EntryFor(ReportSubmit submit, ReportRouteView v, bool toServer, bool toDevelopers, long now)
+            => new ReportOutboxEntry
+            {
+                ReportId    = submit.ReportId,
+                Title       = submit.Title,
+                Kind        = submit.Kind,
+                ServerId    = v.ServerId ?? "",
+                ServerName  = v.ServerName ?? "",
+                CreatedUnix = now,
+                Server      = ReportDelivery.For(toServer, now),
+                Developers  = ReportDelivery.For(toDevelopers, now),
+            };
+
         // Which hop the developers' copy takes right now: the same choice Plan makes.
         internal static ReportHop DevelopersRoute(ReportRouteView v, bool toServer)
         {
@@ -125,7 +139,9 @@ namespace KMHPatch.Features.Reports
                 ReportHop hop = DevelopersRoute(v, toServer);
                 string how = hop == ReportHop.Server ? KmhText.Get("KMH_Report_HowViaServer", "via {0}", server)
                            : hop == ReportHop.Global ? KmhText.Get("KMH_Report_HowDirect", "directly with your linked Colony Nexus account")
-                           : KmhText.Get("KMH_Report_HowLater", "saved and sent automatically as soon as possible");
+                           // Privacy (DE-D19): only the server it was written on, or Global, ever carries it.
+                           : v.Connected ? KmhText.Get("KMH_Report_HowLaterServer", "saved, and sent once {0} can pass it on or you link your Colony Nexus account", server)
+                           : KmhText.Get("KMH_Report_HowLater", "saved, and sent once you link your Colony Nexus account");
                 parts.Add(KmhText.Get("KMH_Report_HowItem", "{0}: {1}", KmhText.Get("KMH_Report_ToDevelopers", "Colony Nexus developers"), how));
             }
             string line = string.Join("   ·   ", parts.ToArray());
@@ -179,13 +195,15 @@ namespace KMHPatch.Features.Reports
             ReportFields f = fields.Normalized();
             long now = Now;
             ReportRouteView v = CurrentView();
+            // A copy for the developers goes straight to Global, past any server's redaction, so it is scrubbed here.
+            KmhReportDiagnostics.Redactor redact = diagnostics?.Redact ?? KmhReportDiagnostics.Redactor.ForThisMachine();
             var submit = new ReportSubmit
             {
                 ReportId      = Guid.NewGuid().ToString("N"),
                 Kind          = f.Kind,
-                Title         = KmhReportDiagnostics.Cap((f.Title ?? "").Trim(), ReportLimits.MaxTitleChars),
-                Body          = KmhReportDiagnostics.Cap((body ?? "").Trim(), ReportLimits.MaxBodyChars),
-                ClientVersion = KmhProtocol.DisplayVersion + "+" + KmhProtocol.UiBuildTag,
+                Title         = KmhReportDiagnostics.Cap(redact.ApplyTyped((f.Title ?? "").Trim()), ReportLimits.MaxTitleChars),
+                Body          = KmhReportDiagnostics.Cap(redact.ApplyTyped((body ?? "").Trim()), ReportLimits.MaxBodyChars),
+                ClientVersion = KmhProtocol.ClientBuild,
                 CreatedAtUnix = now,
                 Destinations  = ReportDestinations.Of(f.ToServer, f.ToDevelopers),
                 Area          = f.Area,
@@ -193,17 +211,7 @@ namespace KMHPatch.Features.Reports
                 Frequency     = f.Frequency,
             };
             bool toServer = f.ToServer && v.ServerTakesReports;
-            var entry = new ReportOutboxEntry
-            {
-                ReportId    = submit.ReportId,
-                Title       = submit.Title,
-                Kind        = submit.Kind,
-                ServerId    = toServer ? v.ServerId : "",
-                ServerName  = toServer ? v.ServerName : "",
-                CreatedUnix = now,
-                Server      = ReportDelivery.For(toServer, now),
-                Developers  = ReportDelivery.For(f.ToDevelopers, now),
-            };
+            ReportOutboxEntry entry = EntryFor(submit, v, toServer, f.ToDevelopers, now);
             string delivery = HowText(v, toServer, f.ToDevelopers);
             string folder = CopiesFolder;
             Phase = ReportPhase.Preparing;
@@ -236,7 +244,8 @@ namespace KMHPatch.Features.Reports
             _memory[e.ReportId] = s;
             KmhReportOutbox.Add(e);
             KmhReportOutbox.Save(e);
-            KmhLog.Info($"Report {e.Reference}: {e.Kind} \"{e.Title}\" for "
+            // No title: the log travels with later reports, possibly to another server's staff.
+            KmhLog.Info($"Report {e.Reference}: {e.Kind} for "
                       + $"{(e.Server.Chosen ? "server staff" : "")}{(e.Server.Chosen && e.Developers.Chosen ? " and " : "")}"
                       + $"{(e.Developers.Chosen ? "the developers" : "")}" + (e.Stem.Length == 0 ? " (no copy could be saved)" : ""));
             Pump(e, true);

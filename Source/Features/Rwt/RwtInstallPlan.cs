@@ -64,31 +64,6 @@ namespace KMHPatch.Features.Rwt
     // The requested version is never widened to the latest release: the point is to match the server exactly.
     internal static class RwtResolver
     {
-        public static RwtOs CurrentOs
-        {
-            get
-            {
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return RwtOs.Windows;
-                if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return RwtOs.Linux;
-                return RwtOs.Any;
-            }
-        }
-
-        public static RwtArch CurrentArch
-        {
-            get
-            {
-                switch (RuntimeInformation.OSArchitecture)
-                {
-                    case Architecture.X86:   return RwtArch.X86;
-                    case Architecture.X64:   return RwtArch.X64;
-                    case Architecture.Arm:   return RwtArch.Arm;
-                    case Architecture.Arm64: return RwtArch.Arm64;
-                    default: return RwtArch.Any;
-                }
-            }
-        }
-
         // Takes RwtVersion, not string: a display name cannot be parsed into one, so it cannot reach the resolver.
         public static RwtInstallPlan PlanClient(RwtVersion requestedVersion, RwtVersion installedVersion)
             => Plan(requestedVersion.Value, installedVersion.Value, RwtAssetRole.Client, RwtOs.Any, RwtArch.Any);

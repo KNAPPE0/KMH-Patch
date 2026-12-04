@@ -93,11 +93,7 @@ namespace KMHPatch.Features.Sites
             => Send(KmhProtocol.Kind.SiteCancel, new { tile });
 
         private static bool Send(string kind, object data, string opId = null)
-        {
-            bool sent = KmhDispatcher.Send(kind, data, opId);
-            if (!sent) KmhNotifications.NotConnected();
-            return sent;
-        }
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(kind, data, opId));
 
         private static void OnSnapshot(KmhEnvelope env)
         {

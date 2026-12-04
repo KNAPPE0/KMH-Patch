@@ -17,14 +17,18 @@ namespace KMHPatch.Features.Identity
             new Dictionary<string, Badge>(StringComparer.OrdinalIgnoreCase);
 
         // Server switch: the next server's staff are not this one's.
-        public static void Clear() { _badges.Clear(); _roles.Clear(); KmhCacheEvents.Bump(); }
+        public static void Clear() { _badges.Clear(); _roles.Clear(); Changed(); }
+
+        // Its own count as well as the shared one, so a drawn name is rebuilt for a badge change and not for every cache.
+        internal static int Version { get; private set; }
+        private static void Changed() { Version++; KmhCacheEvents.Bump(); }
 
         // A malformed entry is skipped, not thrown: a handshake failing on a cosmetic field would kill the session.
         public static void ApplyWire(string wire)
         {
             _badges.Clear();
             // A badge changes every chat line that names its holder, and this arrives on the hello rather than a snapshot.
-            KmhCacheEvents.Bump();
+            Changed();
             if (string.IsNullOrEmpty(wire)) return;
 
             foreach (string part in wire.Split(';'))
@@ -72,6 +76,7 @@ namespace KMHPatch.Features.Identity
         public static void ApplyRoles(string wire)
         {
             _roles.Clear();
+            Changed();
             if (string.IsNullOrWhiteSpace(wire)) return;
             foreach (string pair in wire.Split(';'))
             {
@@ -95,16 +100,8 @@ namespace KMHPatch.Features.Identity
             if (_roles.TryGetValue(username, out string mapped)) return mapped;
 
             // Then the snapshot, the only source for a live RWT admin on no list, which needs RWT's own user store.
-            try
-            {
-                var entries = PlayerStats.PlayerStatsCache.Entries;
-                if (entries == null) return "";
-                foreach (var e in entries)
-                    if (e != null && string.Equals(e.Username, username, StringComparison.OrdinalIgnoreCase))
-                        return e.StaffRole ?? "";
-            }
-            catch { }
-            return "";
+            try { return PlayerStats.PlayerStatsCache.Find(username)?.StaffRole ?? ""; }
+            catch { return ""; }
         }
 
         // Empty for everyone who is not staff, so callers can concatenate it unconditionally.

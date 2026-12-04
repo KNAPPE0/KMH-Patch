@@ -14,7 +14,6 @@ namespace KMHPatch.Features.Global
         // The session a request is running for, so a new connection is never shut out by one still in flight.
         private static int _runningFor = -1;
 
-        public static string LastResult = "";
         public static bool Verified;
 
         // SignedOut, Global's refusal code, or ServerRefused; empty while nothing has failed.
@@ -30,6 +29,9 @@ namespace KMHPatch.Features.Global
         private static int _session = -1;
         private static string _serverId = "";
         private static bool _ticketSent;
+        // The server a v2 ticket of this session was sent to, then the one that verified it: the only one ever approved.
+        private static string _sentV2For = "";
+        public static string VerifiedV2ServerId { get; private set; } = "";
         private static int _failures;
         private static DateTime _nextTryUtc = DateTime.MaxValue;
 
@@ -45,7 +47,7 @@ namespace KMHPatch.Features.Global
                 // An older server answers a no-ticket notice as a failed ticket; only a ticket actually sent has a verdict.
                 if (!_ticketSent) return;
                 Verified = ok;
-                LastResult = ok ? "verified" : reason;
+                VerifiedV2ServerId = ok ? _sentV2For : "";
                 if (ok) { Problem = ""; ServerRefusal = ""; _failures = 0; _nextTryUtc = DateTime.MaxValue; return; }
                 Problem = ServerRefused;
                 ServerRefusal = reason;
@@ -113,6 +115,7 @@ namespace KMHPatch.Features.Global
             {
                 if (!StillSameSession(session, serverId, KmhDispatcher.SessionGeneration, KmhDispatcher.ServerId)) return;
                 _ticketSent = true;
+                _sentV2For = IsV2TicketFor(r.Body, serverId, SessionNonce) ? serverId : "";
                 KmhDispatcher.Send(KmhProtocol.Kind.JoinTicket, new { ticket = r.Body, unverified = "" });
             });
         }
@@ -240,25 +243,53 @@ namespace KMHPatch.Features.Global
         private static void BeginSession(int session, string serverId)
         {
             _session = session; _serverId = serverId ?? "";
-            Verified = false; LastResult = ""; Problem = ""; ServerRefusal = ""; Dialled = "";
+            Verified = false; Problem = ""; ServerRefusal = ""; Dialled = "";
             _ticketSent = false; _failures = 0; _nextTryUtc = DateTime.MaxValue;
+            _sentV2For = ""; VerifiedV2ServerId = "";
+        }
+
+        // Read from the ticket Global signed, not from the request: a v1 ticket, or one for another server or session, is none.
+        internal static bool IsV2TicketFor(JObject ticket, string serverId, string sessionNonce)
+            => ticket != null && !string.IsNullOrEmpty(serverId) && !string.IsNullOrEmpty(sessionNonce)
+            && ticket["version"] is JValue v && v.Type == JTokenType.Integer && (long)v == 2
+            && ticket["server_id"] is JValue s && s.Type == JTokenType.String && (string)s == serverId
+            && ticket["session_nonce"] is JValue n && n.Type == JTokenType.String && (string)n == sessionNonce;
+
+        // The server this session may approve at Global, or empty: verified now, by a v2 ticket of this very session.
+        public static string ApprovableServer(int session) => Verified && session == _session ? VerifiedV2ServerId : "";
+
+        internal static (int, bool, string) SaveForTest() => (_session, Verified, VerifiedV2ServerId);
+        internal static void RestoreForTest((int Session, bool Verified, string Server) s)
+        {
+            _session = s.Session; Verified = s.Verified; VerifiedV2ServerId = s.Server ?? "";
         }
 
         internal static void ForgetSession()
         {
+            SessionNonce = "";
             BeginSession(-1, "");
             Volatile.Write(ref _runningFor, -1);
         }
 
+        // The nonce from this session's hello; empty on a server that sends none, which then gets a v1 ticket.
+        public static string SessionNonce = "";
+
+        // Version 2 only where the server says it verifies one and gave this session a nonce to bind it to.
         internal static string RequestBody(string serverId, string dialled)
-            => new JObject { ["server_id"] = serverId, ["dialled"] = dialled ?? "" }.ToString(Newtonsoft.Json.Formatting.None);
+            => RequestBody(serverId, dialled, KmhCapabilities.Has(KmhCapabilities.JoinTicketV2), SessionNonce);
+
+        internal static string RequestBody(string serverId, string dialled, bool v2, string sessionNonce)
+        {
+            var body = new JObject { ["server_id"] = serverId, ["dialled"] = dialled ?? "" };
+            if (v2 && !string.IsNullOrEmpty(sessionNonce))
+            {
+                body["version"] = 2;
+                body["session_nonce"] = sessionNonce;
+            }
+            return body.ToString(Newtonsoft.Json.Formatting.None);
+        }
 
         internal static bool StillSameSession(int askedIn, string askedFor, int nowIn, string nowFor)
             => askedIn == nowIn && string.Equals(askedFor, nowFor, StringComparison.Ordinal);
-
-        internal static void ResetForTest() => ForgetSession();
-
-        internal static void SetForTest(string problem, string serverRefusal, string dialled)
-        { Problem = problem ?? ""; ServerRefusal = serverRefusal ?? ""; Dialled = dialled ?? ""; }
     }
 }

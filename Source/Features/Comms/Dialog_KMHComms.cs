@@ -41,6 +41,8 @@ namespace KMHPatch.Features.Comms
             {
                 if (!OnServer) return;
                 ChatHandler.RequestSnapshot(); ChatHandler.RequestModeration(); MailHandler.RequestSnapshot();
+                // The open guild chat or DM too, or it shows nothing new until it is reopened.
+                if (_selected != MailView && ChatChannels.IsServerConversation(_selected)) ChatHandler.RequestSnapshot(_selected);
             });
             ChatCache.Updated           += MarkRefreshed;
             ChatModerationCache.Updated += MarkRefreshed;
@@ -71,9 +73,16 @@ namespace KMHPatch.Features.Comms
             open.Select(channel);
         }
 
+        public override void PostOpen()
+        {
+            base.PostOpen();
+            KmhChatHotkey.LastOpened = KmhChatHotkey.Surface.Hub;
+        }
+
         public override void PostClose()
         {
             base.PostClose();
+            KmhChatHotkey.HubClosed(_selected);
             ChatCache.Updated           -= MarkRefreshed;
             ChatModerationCache.Updated -= MarkRefreshed;
             MailCache.Updated           -= MarkRefreshed;
@@ -270,8 +279,11 @@ namespace KMHPatch.Features.Comms
             }
             list.Add(Entry.Button("  + New DM…", NewDm));
 
+            // Kept while this server has blocking off, so it says those blocks do nothing here until it is back on.
             if (ChatModerationCache.Count > 0)
-                list.Add(Entry.Button($"Blocked players ({ChatModerationCache.Count})", ShowBlocked));
+                list.Add(Entry.Button(ChatModerationCache.BlockingEnabled
+                    ? KmhText.Get("KMH_Comms_BlockedPlayers", "Blocked players ({0})", ChatModerationCache.Count)
+                    : KmhText.Get("KMH_Comms_BlockedNotEnforced", "Blocked players ({0}, not enforced here)", ChatModerationCache.Count), ShowBlocked));
 
             list.Add(Entry.Header(""));
             list.Add(new Entry("Mail", MailCache.Unread, _selected == MailView, () => _selected = MailView, false));
@@ -327,7 +339,7 @@ namespace KMHPatch.Features.Comms
 
             string note = online ? ChatRosterCache.ActiveOf(name) : ChatRosterCache.LastSeenOf(name);
             // Said in words, not by hiding the row: the player still needs to see that this person is here.
-            if (ChatModerationCache.BlockingEnabled && ChatModerationCache.IsBlocked(name))
+            if (ChatModerationCache.Hides(name))
                 note = note.Length > 0 ? note + " · blocked" : "blocked";
             string tail = note.Length > 0 ? $" <color=#A9AFB9>· {note}</color>" : "";
 
@@ -383,7 +395,7 @@ namespace KMHPatch.Features.Comms
 
         private void NewDm()
         {
-            Mail.Dialog_KMHPlayerPicker.Open(KmhText.Get("KMH_Comms_MessagePlayer", "Message a player"), u => Select(ChatChannels.Dm(KmhSession.Me, u)));
+            UI.Dialog_KMHPlayerPicker.Recipient(KmhText.Get("KMH_Comms_MessagePlayer", "Message a player"), u => Select(ChatChannels.Dm(KmhSession.Me, u)));
         }
 
         // Friends only: there is no directory of people to search, and acceptance is the recipient's privacy call.

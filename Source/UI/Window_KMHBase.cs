@@ -99,8 +99,12 @@ namespace KMHPatch
         public override void OnAcceptKeyPressed()
         {
             if (_claimedAccept) return;
+            if (OnAccept()) { try { Event.current?.Use(); } catch { } return; }
             base.OnAcceptKeyPressed();
         }
+
+        // True when Enter was handled; otherwise the window closes and what was typed is lost.
+        protected virtual bool OnAccept() => false;
 
         // Clearing the SAVED placement is the caller's job; only it knows which settings are its own.
         protected void CentreAt(float w, float h)

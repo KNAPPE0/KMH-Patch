@@ -12,6 +12,8 @@ namespace KMHPatch.Patches
         private const int MaxTracked = 512;
 
         private static readonly Dictionary<int, int> _lastPlayerDamageTick = new Dictionary<int, int>();
+        // Thing ids restart with every loaded save, so a hit recorded in one game must never credit a kill in the next.
+        private static object _game;
 
         public static void Record(Pawn victim, DamageInfo dinfo)
         {
@@ -19,6 +21,7 @@ namespace KMHPatch.Patches
             if (dinfo.Amount < MinDamageForAttribution) return;
             Thing inst = dinfo.Instigator;
             if (inst == null || inst.Faction != Faction.OfPlayer) return;
+            ForThisGame(Current.Game);
             int now = CurTick();
             _lastPlayerDamageTick[victim.thingIDNumber] = now;
             if (_lastPlayerDamageTick.Count > MaxTracked) Prune(now);
@@ -27,9 +30,22 @@ namespace KMHPatch.Patches
         public static bool PlayerDamagedRecently(Pawn victim)
         {
             if (victim == null) return false;
-            if (!_lastPlayerDamageTick.TryGetValue(victim.thingIDNumber, out int tick)) return false;
-            return CurTick() - tick <= AttributionWindowTicks;
+            ForThisGame(Current.Game);
+            return _lastPlayerDamageTick.TryGetValue(victim.thingIDNumber, out int tick) && Recent(CurTick(), tick);
         }
+
+        // A tick later than now is from another timeline (a reloaded save), never "just now".
+        internal static bool Recent(int now, int tick) => tick <= now && now - tick <= AttributionWindowTicks;
+
+        internal static void ForThisGame(object game)
+        {
+            if (ReferenceEquals(_game, game)) return;
+            _game = game;
+            _lastPlayerDamageTick.Clear();
+        }
+
+        internal static void RecordForTest(int thingId, int tick) => _lastPlayerDamageTick[thingId] = tick;
+        internal static bool HeldForTest(int thingId) => _lastPlayerDamageTick.ContainsKey(thingId);
 
         public static void Forget(Pawn victim)
         {
@@ -45,7 +61,7 @@ namespace KMHPatch.Patches
         {
             List<int> drop = null;
             foreach (KeyValuePair<int, int> kv in _lastPlayerDamageTick)
-                if (now - kv.Value > AttributionWindowTicks) (drop ?? (drop = new List<int>())).Add(kv.Key);
+                if (!Recent(now, kv.Value)) (drop ?? (drop = new List<int>())).Add(kv.Key);
             if (drop != null) foreach (int k in drop) _lastPlayerDamageTick.Remove(k);
             // Still over the cap: drop arbitrary entries; attribution is best-effort, memory must stay bounded.
             if (_lastPlayerDamageTick.Count > MaxTracked)

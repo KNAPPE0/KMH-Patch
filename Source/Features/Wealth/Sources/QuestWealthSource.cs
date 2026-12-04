@@ -2,7 +2,6 @@
 using System.Collections.Generic;
 using KMHPatch.Features.Quests;
 using KMHPatch.Features.Quests.Dto;
-using Verse;
 
 namespace KMHPatch.Features.Wealth.Sources
 {
@@ -23,13 +22,7 @@ namespace KMHPatch.Features.Wealth.Sources
                 if (q == null || !HoldsEscrow(q)) continue;
                 if (!string.Equals(q.PosterUsername, me, StringComparison.OrdinalIgnoreCase)) continue;
 
-                v += q.BountySilver;
-                if (q.BountyItems != null)
-                    foreach (KeyValuePair<string, int> kv in q.BountyItems)
-                    {
-                        ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(kv.Key);
-                        if (def != null) v += def.BaseMarketValue * kv.Value;
-                    }
+                v += q.BountySilver + KmhWealthValue.Keyed(q.BountyItems);
             }
             return v;
         }

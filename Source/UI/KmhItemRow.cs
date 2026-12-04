@@ -16,39 +16,41 @@ namespace KMHPatch.UI
             Color prev = GUI.color;
             if (!d.Allowed) GUI.color = new Color(1f, 1f, 1f, 0.45f);
 
-            KmhIconResolver.Draw(new Rect(row.x + 6f, row.y + 4f, IconSize, IconSize), defName);
+            ItemLabels.DrawIcon(new Rect(row.x + 6f, row.y + 4f, IconSize, IconSize), defName);
 
-            string label = KmhItemDisplayService.Label(defName);
             string countText = count > 0 ? $"   <color=#A9AFB9>x{count}</color>" : "";
             Rect labelRect = new Rect(row.x + 6f + IconSize + 8f, row.y + 6f, row.width - rightReserve - IconSize - 24f, row.height - 12f);
-            DialogLayout.LabelTrunc(labelRect, $"{label}{countText}");
+            DialogLayout.LabelTrunc(labelRect, $"{ItemLabels.ResolveLabel(defName)}{countText}");
             GUI.color = prev;
 
-            if (Mouse.IsOver(row)) TooltipHandler.TipRegion(row, KmhItemTooltipBuilder.For(defName, d));
+            if (Mouse.IsOver(row)) TooltipHandler.TipRegion(row, KmhItemDisplayService.Tooltip(defName, d));
             return d;
         }
 
         // No safety greyout: these are already-owned vault stacks and the server re-verifies every withdraw.
         public static void DrawPayload(Rect row, KmhThingPayload p, float rightReserve)
         {
-            KmhIconResolver.Draw(new Rect(row.x + 6f, row.y + 4f, IconSize, IconSize), p.DefName);
+            ItemLabels.DrawIcon(new Rect(row.x + 6f, row.y + 4f, IconSize, IconSize), p.DefName);
             Rect labelRect = new Rect(row.x + 6f + IconSize + 8f, row.y + 6f, row.width - rightReserve - IconSize - 24f, row.height - 12f);
             DialogLayout.LabelTrunc(labelRect, $"{PayloadLabel(p)}{PayloadSuffix(p)}   <color=#A9AFB9>x{p.StackCount}</color>");
         }
 
+        // Written by the depositor's client and drawn as rich text, so made inert for every view.
         public static string PayloadLabel(KmhThingPayload p)
-            => string.IsNullOrEmpty(p?.DisplayLabel) ? ItemLabels.ResolveLabel(p?.DefName ?? "") : p.DisplayLabel;
+            => string.IsNullOrEmpty(p?.DisplayLabel) ? ItemLabels.ResolveLabel(p?.DefName ?? "") : KmhDisplayText.InertLine(p.DisplayLabel, 80);
 
+        // The material is the depositor's text too, so it is resolved to a label (inert when no def has that name).
         public static string PayloadSuffix(KmhThingPayload p)
         {
-            var bits = new System.Collections.Generic.List<string>();
-            if (!string.IsNullOrEmpty(p.StuffDefName)) bits.Add(p.StuffDefName);
-            if (p.Quality > 0) bits.Add("q" + p.Quality);
-            if (p.HitPoints >= 0 && p.MaxHitPoints > 0 && p.HitPoints < p.MaxHitPoints) bits.Add($"{p.HitPoints}/{p.MaxHitPoints}hp");
-            if (p.Tainted) bits.Add("tainted");
-            if (p.Legacy) bits.Add("legacy");
-            else if (string.Equals(p.Fidelity, KmhThingPayload.FidelityMetadata, System.StringComparison.OrdinalIgnoreCase)) bits.Add("partial");
-            return bits.Count > 0 ? " <color=#A9AFB9>(" + string.Join(", ", bits) + ")</color>" : "";
+            string s = "";
+            void Add(string bit) => s = s.Length == 0 ? bit : s + ", " + bit;
+            if (!string.IsNullOrEmpty(p.StuffDefName)) Add(ItemLabels.ResolveLabel(p.StuffDefName));
+            if (p.Quality > 0) Add("q" + p.Quality);
+            if (p.HitPoints >= 0 && p.MaxHitPoints > 0 && p.HitPoints < p.MaxHitPoints) Add($"{p.HitPoints}/{p.MaxHitPoints}hp");
+            if (p.Tainted) Add("tainted");
+            if (p.Legacy) Add("legacy");
+            else if (string.Equals(p.Fidelity, KmhThingPayload.FidelityMetadata, System.StringComparison.OrdinalIgnoreCase)) Add("partial");
+            return s.Length > 0 ? " <color=#A9AFB9>(" + s + ")</color>" : "";
         }
     }
 }

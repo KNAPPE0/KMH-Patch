@@ -126,12 +126,14 @@ namespace KMHPatch
             }
 
             // By name, outside the attribute loop: a type missing on this RWT build would trip the scan otherwise.
-            Patch_DLG_GuildList_KmhRedirect.TryApply(HarmonyInstance);
-            Patch_DLG_Leaderboard_KmhRedirect.TryApply(HarmonyInstance);
+            Patch_DLG_KmhRedirect.TryApply(HarmonyInstance);
             Patch_RwtSettlementIcon.TryApply(HarmonyInstance);
             Patch_RwtSettlementRim.TryApply(HarmonyInstance);
             Patch_RwtMainThreadQueue.TryApply(HarmonyInstance);
             Patch_DiscordManager_KmhPresence.Apply(HarmonyInstance);
+#if RWT_RT
+            Patch_RwtBrowserGuard.TryApply(HarmonyInstance);
+#endif
 
             int patched = HarmonyInstance.GetPatchedMethods().Count();
             KmhLog.Info($"Patches applied - {patched} method(s)" + (skipped > 0 ? $", {skipped} class(es) skipped" : "") +
@@ -583,7 +585,7 @@ namespace KMHPatch
                         "You get one prompt per server, per session. Nothing is sent unless you say yes, and that answer is dropped when you disconnect."))
                 + "</color>");
             st.Label("<color=#A9AFB9>" + UI.KmhText.Get("KMH_Settings_LogShareScope",
-                         "Colony Nexus log lines only - never chat, saves, or hardware/system information.") + "</color>");
+                         "Colony Nexus log lines only - never saves, hardware or system information, or the text of chat and mail (only a chat link that failed to open can appear).") + "</color>");
 
             st.Gap(6f);
             st.Header(UI.KmhText.Get("KMH_Settings_GlobalHeader", "Colony Nexus Global"));
@@ -646,6 +648,7 @@ namespace KMHPatch
                         Messages.Message(UI.KmhText.Get("KMH_Settings_RestoredConfigs",
                                              "Colony Nexus: restored your personal config files. Restart RimWorld to load them."),
                                          RimWorld.MessageTypeDefOf.PositiveEvent, false);
+                    else Patches.Patch_MainMenuDrawer_EnforcementRestore.ShowRestoreFailed();
                 }
             }
             else st.Label("<color=#A9AFB9>" + UI.KmhText.Get("KMH_Settings_NoEnforcement", "No server config profile is applied.") + "</color>");

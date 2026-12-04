@@ -112,16 +112,19 @@ namespace KMHPatch.Features.Sites
         private float  _quoteSentAt = -999f;
         private const float QuoteReplySeconds = 6f;
         private const float QuoteRetrySeconds = 2f;
+        private const float QuoteRefreshSeconds = 30f;
 
         private void PumpQuote()
         {
             if (_setup) return;
             int.TryParse((_amount ?? "").Trim(), out int amount);
-            string key = $"{_itemDef}|{amount}|{_archetype}";
-            if (key != _quoteKey) { _quoteKey = key; _quoteReadyAt = Time.realtimeSinceStartup + 0.35f; }
+            // The tile prices the plan too, and the reply does not name it, so a new key drops the old quote.
+            string key = $"{_tile}|{_itemDef}|{amount}|{_archetype}";
+            if (key != _quoteKey) { _quoteKey = key; _quoteReadyAt = Time.realtimeSinceStartup + 0.35f; SiteQuoteCache.Clear(); }
 
-            // Latched only while a reply is plausible; latching for good stuck this on "Pricing…" forever.
-            if (_quoteKey == _quoteSent && Time.realtimeSinceStartup - _quoteSentAt < QuoteReplySeconds) return;
+            // Latched while a reply is plausible (for good, it stuck on "Pricing…"); an answer refreshes slowly, for its balance.
+            float wait = SiteQuoteCache.Matches(_itemDef, amount, _archetype) ? QuoteRefreshSeconds : QuoteReplySeconds;
+            if (_quoteKey == _quoteSent && Time.realtimeSinceStartup - _quoteSentAt < wait) return;
             if (string.IsNullOrEmpty(_itemDef) || amount <= 0) return;
             if (Time.realtimeSinceStartup < _quoteReadyAt) return;
 
@@ -305,20 +308,9 @@ namespace KMHPatch.Features.Sites
 
         private static string TileLabel(int tile) => tile < 0 ? "(none)" : $"tile {tile}";
 
-        private static float Row(Rect rect, float y, string label, ref string val)
-        {
-            const float labelW = 170f;
-            DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), label);
-            val = Widgets.TextField(new Rect(labelW, y, rect.width - labelW, 26f), val ?? "");
-            return y + 30f;
-        }
+        private static float Row(Rect rect, float y, string label, ref string val) => DialogLayout.FormField(rect, y, 170f, label, ref val);
 
-        private static bool ButtonRow(Rect rect, float y, string label, string value)
-        {
-            const float labelW = 170f;
-            DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), label);
-            return Widgets.ButtonText(new Rect(labelW, y, rect.width - labelW, 26f), value);
-        }
+        private static bool ButtonRow(Rect rect, float y, string label, string value) => DialogLayout.FormButton(rect, y, 170f, label, value);
 
         private static string AccessLabel(string a)
             => a == SiteEntry.AccessPublic ? "Public (owner takes a cut)"

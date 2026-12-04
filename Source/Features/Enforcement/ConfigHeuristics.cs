@@ -22,17 +22,17 @@ namespace KMHPatch.Features.Enforcement
             public Hint(Verdict v, int p, int t) { Verdict = v; Personal = p; Total = t; }
         }
 
-        private static readonly string[] Markers =
+        private static readonly HashSet<string> Markers = new HashSet<string>(StringComparer.Ordinal)
         {
-            "window", "position", "posx", "posy", "anchor",
+            "position", "posx", "posy", "anchor",
             "opacity", "color", "colour", "fontsize", "font", "texture",
             "volume", "sound", "mute", "audio",
             "hash", "cache", "lastloaded", "lastseen", "lastversion", "lastplayed",
             "loadingtimes", "startuploading", "tooltip",
         };
 
-        // As often gameplay as display (traderWealthOffset, raidPointsScale, Alpha Animals), so personal only beside a display word.
-        private static readonly string[] DisplayOnly = { "alpha", "offset", "scale" };
+        // As often gameplay as display (traderWealthOffset, raidPointsScale, disableSetupWindow), so personal only beside a display word.
+        private static readonly HashSet<string> DisplayOnly = new HashSet<string>(StringComparer.Ordinal) { "alpha", "offset", "scale", "window" };
 
         private static readonly HashSet<string> DisplayWords = new HashSet<string>(StringComparer.Ordinal)
         {
@@ -94,7 +94,7 @@ namespace KMHPatch.Features.Enforcement
         }
 
         // Public so the preserve-personal merge classifies fields by the exact same rules as the dialog hint.
-        // A marker has to start a word, so "position" is not found inside raidCompositionMode.
+        // A marker is whole words, plural or not, so "position" is not found in raidCompositionMode nor "color" in colorblind.
         public static bool IsPersonalField(string field)
         {
             if (string.IsNullOrEmpty(field)) return false;
@@ -111,11 +111,19 @@ namespace KMHPatch.Features.Enforcement
             bool display = words.Exists(DisplayWords.Contains);
             for (int i = 0; i < words.Count; i++)
             {
-                string from = string.Concat(words.GetRange(i, words.Count - i));
-                foreach (string m in Markers) if (from.StartsWith(m, StringComparison.Ordinal)) return true;
-                if (display) foreach (string m in DisplayOnly) if (from.StartsWith(m, StringComparison.Ordinal)) return true;
+                string run = "";
+                for (int j = i; j < words.Count; j++)
+                {
+                    run += words[j];
+                    if (Names(Markers, run) || (display && Names(DisplayOnly, run))) return true;
+                }
             }
             return false;
         }
+
+        private static bool Names(HashSet<string> markers, string run)
+            => markers.Contains(run)
+            || (run.EndsWith("s", StringComparison.Ordinal) && markers.Contains(run.Substring(0, run.Length - 1)))
+            || (run.EndsWith("es", StringComparison.Ordinal) && markers.Contains(run.Substring(0, run.Length - 2)));
     }
 }

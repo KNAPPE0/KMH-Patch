@@ -14,8 +14,7 @@ namespace KMHPatch.Features.WantBoard
 
         public static bool TryPost(string itemDefName, int qty, int unitPriceMilli, int hours, string visibility,
             int minQuality = 0, string requiredStuff = "", bool allowComplex = false, bool allowTainted = false, bool allowDamaged = false)
-        {
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.WantPost, new
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.WantPost, new
             {
                 item_def_name     = itemDefName ?? "",
                 qty,
@@ -28,28 +27,14 @@ namespace KMHPatch.Features.WantBoard
                 allow_complex     = allowComplex,
                 allow_tainted     = allowTainted,
                 allow_damaged     = allowDamaged,
-            }, KmhOpId.For($"want.post|{itemDefName}|{qty}|{unitPriceMilli}"));
-            if (sent) KmhNotifications.Neutral("Posting want…");
-            else      KmhNotifications.NotConnected();
-            return sent;
-        }
+            }, KmhOpId.For($"want.post|{itemDefName}|{qty}|{unitPriceMilli}")), "Posting want…");
 
         public static bool TryFulfill(long wantId, int qty)
-        {
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.WantFulfill, new { want_id = wantId, qty },
-                KmhOpId.For($"want.fulfill|{wantId}|{qty}"));
-            if (sent) KmhNotifications.Neutral($"Delivering {qty}…");
-            else      KmhNotifications.NotConnected();
-            return sent;
-        }
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.WantFulfill, new { want_id = wantId, qty },
+                KmhOpId.For($"want.fulfill|{wantId}|{qty}")), $"Delivering {qty}…");
 
         public static bool TryCancel(long wantId)
-        {
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.WantCancel, new { want_id = wantId });
-            if (sent) KmhNotifications.Positive("Cancel sent");
-            else      KmhNotifications.NotConnected();
-            return sent;
-        }
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.WantCancel, new { want_id = wantId }), "Cancel sent");
 
         private static void OnSnapshot(KmhEnvelope env)
         {

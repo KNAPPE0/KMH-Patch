@@ -174,7 +174,7 @@ namespace KMHPatch.Tabs
             Text.Font = GameFont.Small;
         }
 
-        private static readonly string BuildTag = $"{typeof(MainTabWindow_KMH).Assembly.GetName().Version.ToString(3)} · {KmhProtocol.UiBuildTag}";
+        internal const string BuildTag = KmhProtocol.DisplayVersion + " · " + KmhProtocol.UiBuildTag;
 
         private void DrawFullBody(Listing_Standard listing, Rect rect)
         {
@@ -207,7 +207,7 @@ namespace KMHPatch.Tabs
         }
 
         // Off: the server turned the feature off; shown greyed so its absence is explained.
-        private sealed class Tile
+        internal sealed class Tile
         {
             public string Label, Tip;
             public Texture2D Icon;
@@ -254,14 +254,19 @@ namespace KMHPatch.Tabs
             DrawGrid(listing, _toolTiles);
         }
 
-        private static System.Collections.Generic.List<Tile> FeatureTiles()
+        internal static System.Collections.Generic.List<Tile> FeatureTiles()
         {
             var tiles = new System.Collections.Generic.List<Tile>();
             tiles.Add(Feature("marketplace", KMHTextures.Marketplace, KmhText.Get("KMH_Tab_Marketplace", "Marketplace"),
-                KmhText.Get("KMH_Tab_MarketplaceTip", "Browse and buy from open listings; post your own from a selected caravan."), () => Find.WindowStack.Add(new Dialog_KMHMarketplace())));
+                KmhText.Get("KMH_Tab_MarketplaceTip", "Browse and buy from open listings; post your own from your Treasury."), () => Find.WindowStack.Add(new Dialog_KMHMarketplace())));
             tiles.Add(Feature("treasury", KMHTextures.Treasury, KmhText.Get("KMH_Tab_Treasury", "Treasury"),
                 KmhText.Get("KMH_Tab_TreasuryTip", "View your personal or guild treasury; deposit and withdraw silver and items."), () => Find.WindowStack.Add(new Dialog_KMHTreasury())));
-            tiles.Add(Feature("guilds", KMHTextures.Guild, KmhText.Get("KMH_Tab_GuildHall", "Guild Hall"),
+            // One click from the tab: behind the Marketplace they went unused.
+            tiles.Add(Feature("auctions", KMHTextures.Marketplace, KmhText.Get("KMH_Report_Area_Auctions", "Auctions"),
+                KmhText.Get("KMH_Tab_AuctionsTip", "Bid on goods other players put up, or auction your own from your Treasury."), () => Find.WindowStack.Add(new Features.Auctions.Dialog_KMHAuctions())));
+            tiles.Add(Feature("wantboard", KMHTextures.Marketplace, KmhText.Get("KMH_Report_Area_WantBoard", "Want Board"),
+                KmhText.Get("KMH_Tab_WantBoardTip", "Post what you want to buy, or deliver what others want from your Treasury."), () => Find.WindowStack.Add(new Features.WantBoard.Dialog_KMHWantBoard())));
+            tiles.Add(Feature("guilds", KMHTextures.Guild, GuildHallLabel(GuildCache.InGuild ? 0 : GuildCache.Envelope?.MyInvites?.Count ?? 0),
                 KmhText.Get("KMH_Tab_GuildHallTip", "Manage your guild - members, ranks, alliances, perks, MOTD."), () => Find.WindowStack.Add(new Dialog_KMHGuildHall())));
             // Hidden, not greyed: a server that does not speak kmh.federation.* has nothing behind the button.
             if (Features.Federation.FederationGate.FederationOffered)
@@ -283,10 +288,14 @@ namespace KMHPatch.Tabs
             {
                 Label = unread > 0 ? KmhText.Get("KMH_Tab_CommsUnread", "Communications ({0} unread)", unread) : KmhText.Get("KMH_Tab_Comms", "Communications"),
                 Icon = KMHTextures.Comms,
-                Tip = KmhText.Get("KMH_Tab_CommsTip", "Live server chat and player mail in one place. Pick mail recipients from the standings roster - online or offline."),
+                Tip = KmhText.Get("KMH_Tab_CommsTip", "Live server chat and player mail in one place. Pick mail recipients from the standings roster - online or offline.")
+                    + "\n\n" + Features.Comms.KmhChatHotkey.Hint(),
                 Off = !Features.KmhFeatures.IsEnabled("chat") && !Features.KmhFeatures.IsEnabled("mail"),
                 Open = () => Features.Comms.Dialog_KMHComms.Open(),
             });
+            tiles.Add(Feature("mail", KMHTextures.Comms, KmhText.Get("KMH_Tab_Mail", "Mail"),
+                KmhText.Get("KMH_Tab_MailTip", "Your mailbox: letters with silver or items from other players, including those sent while you were away."),
+                () => Features.Comms.Dialog_KMHComms.Open(openOnMail: true)));
             tiles.Add(Feature("standings", KMHTextures.Leaderboard, KmhText.Get("KMH_St_Title", "Server Standings"),
                 KmhText.Get("KMH_Tab_StandingsTip", "Player & guild standings plus colony, colonist, trade, contract, battle, site and reputation records."), () => Find.WindowStack.Add(new Features.Standings.Dialog_KMHStandings())));
             if (Features.Federation.FederationGate.TreasuryOffered)
@@ -322,6 +331,11 @@ namespace KMHPatch.Tabs
                     KmhText.Get("KMH_MyReports_Tip", "Every report sent from this game: whether it reached the server and the developers, and what the developers did with it."),
                     () => Features.Reports.Dialog_KMHMyReports.Open()),
             };
+
+        // Invites are shown only inside the Guild Hall, so the tile says when one waits.
+        internal static string GuildHallLabel(int invites)
+            => invites > 0 ? KmhText.Get("KMH_Tab_GuildHallInvites", "Guild Hall ({0} invite(s))", invites)
+                           : KmhText.Get("KMH_Tab_GuildHall", "Guild Hall");
 
         // The count is the requests waiting for this player's answer.
         internal static string FriendsLabel(int pending)

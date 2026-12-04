@@ -52,11 +52,16 @@ namespace KMHPatch.Features.Enforcement
             if (!Eq(PendingHash, serverHash)) { PendingHash = serverHash; _awaitingApply = false; }
             // A list other than the one the player agreed to is asked about again, never applied on that consent.
             if (_awaitingApply && !Eq(_consentedOrder, EnforcementCache.ModOrderFingerprint)) _awaitingApply = false;
-            if (_awaitingApply && !_reviewOpen && (DateTime.UtcNow - _applyRequestedUtc) > TimeSpan.FromSeconds(60)) _awaitingApply = false;
+            if (ConsentLapsed(DateTime.UtcNow)) _awaitingApply = false;
             if (!_awaitingApply) ShowConsentDialog();
         }
 
         public static void Clear() { PendingHash = ""; _awaitingApply = false; }
+
+        // The 60 s consent window runs from the last chunk, not from Apply, so a large profile still arriving keeps it.
+        internal static void NoteProgress() { if (_awaitingApply) _applyRequestedUtc = DateTime.UtcNow; }
+
+        internal static bool ConsentLapsed(DateTime nowUtc) => _awaitingApply && !_reviewOpen && nowUtc - _applyRequestedUtc > TimeSpan.FromSeconds(60);
 
         internal static bool MayApply(string hash)
             => ConsentedNow(hash) || AppliedAsConsented(hash);
@@ -121,11 +126,12 @@ namespace KMHPatch.Features.Enforcement
             KmhDispatcher.Send(KmhProtocol.Kind.EnforcementProfileRequest, null);
         }
 
+        // During admission Fail tells the server why and disconnects; disconnecting again queued RWT's teardown twice.
         public static void DeclineAndDisconnect()
         {
-            if (EnforcementAdmission.Pending) EnforcementAdmission.Fail("Player declined config enforcement.");
-            KmhLog.Info("Enforcement: player declined config enforcement - disconnecting.");
             Clear();
+            if (EnforcementAdmission.Pending) { EnforcementAdmission.Fail("Player declined config enforcement.", declined: true); return; }
+            KmhLog.Info("Enforcement: player declined config enforcement - disconnecting.");
             if (!RwtCompat.DisconnectToMainMenu())
                 KmhLog.Warn("Enforcement: RWT offered no way back to the menu - the player is still connected.");
         }

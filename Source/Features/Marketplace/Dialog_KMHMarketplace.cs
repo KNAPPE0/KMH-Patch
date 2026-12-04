@@ -42,30 +42,28 @@ namespace KMHPatch.Features.Marketplace
         private static readonly SortMode[] SortModes =
             { SortMode.Newest, SortMode.PriceAsc, SortMode.PriceDesc, SortMode.QtyDesc, SortMode.NameAsc };
 
-        private static readonly string[] CommonCategories =
+        // The stored values are ThingCategoryDef defNames, which the filter matches on; only the display differs.
+        private static readonly (string Def, Func<string> Name)[] Categories =
         {
-            "All", "Resources", "Manufactured", "Foods", "Drugs",
-            "Medicine", "Weapons", "Apparel", "Plants", "BodyParts", "Other"
+            ("All",          () => KmhText.Get("KMH_Market_CatAll", "All categories")),
+            ("Resources",    () => KmhText.Get("KMH_Market_CatResources", "Resources")),
+            ("Manufactured", () => KmhText.Get("KMH_Market_CatManufactured", "Manufactured")),
+            ("Foods",        () => KmhText.Get("KMH_Market_CatFoods", "Foods")),
+            ("Drugs",        () => KmhText.Get("KMH_Market_CatDrugs", "Drugs")),
+            ("Medicine",     () => KmhText.Get("KMH_Market_CatMedicine", "Medicine")),
+            ("Weapons",      () => KmhText.Get("KMH_Market_CatWeapons", "Weapons")),
+            ("Apparel",      () => KmhText.Get("KMH_Market_CatApparel", "Apparel")),
+            ("Plants",       () => KmhText.Get("KMH_Market_CatPlants", "Plants")),
+            ("BodyParts",    () => KmhText.Get("KMH_Market_CatBodyParts", "Body parts")),
+            ("Other",        () => KmhText.Get("KMH_Market_CatOther", "Other")),
         };
 
-        // The stored values are ThingCategoryDef defNames, which the filter matches on; only the display differs.
+        private static readonly string[] CommonCategories = Array.ConvertAll(Categories, c => c.Def);
+
         private static string CategoryName(string cat)
         {
-            switch (cat)
-            {
-                case "All":          return KmhText.Get("KMH_Market_CatAll", "All categories");
-                case "Resources":    return KmhText.Get("KMH_Market_CatResources", "Resources");
-                case "Manufactured": return KmhText.Get("KMH_Market_CatManufactured", "Manufactured");
-                case "Foods":        return KmhText.Get("KMH_Market_CatFoods", "Foods");
-                case "Drugs":        return KmhText.Get("KMH_Market_CatDrugs", "Drugs");
-                case "Medicine":     return KmhText.Get("KMH_Market_CatMedicine", "Medicine");
-                case "Weapons":      return KmhText.Get("KMH_Market_CatWeapons", "Weapons");
-                case "Apparel":      return KmhText.Get("KMH_Market_CatApparel", "Apparel");
-                case "Plants":       return KmhText.Get("KMH_Market_CatPlants", "Plants");
-                case "BodyParts":    return KmhText.Get("KMH_Market_CatBodyParts", "Body parts");
-                case "Other":        return KmhText.Get("KMH_Market_CatOther", "Other");
-                default:             return cat;
-            }
+            foreach ((string def, Func<string> name) in Categories) if (def == cat) return name();
+            return cat;
         }
 
         private static IEnumerable<string> CategoryNames()
@@ -467,11 +465,9 @@ namespace KMHPatch.Features.Marketplace
         // Capped so a wide dialog spends the extra room on the item name rather than on a date.
         private static float ListedColumnW(float w) => Mathf.Clamp((w - ActionW(w)) * 0.17f, 96f, 190f);
 
-        // "Other" is the catch-all, true for anything that matched none of these more specific categories.
-        private static readonly System.Collections.Generic.HashSet<string> KnownCategoryDefs
-            = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase)
-              { "Resources", "Manufactured", "Foods", "Drugs", "Medicine",
-                "Weapons", "Apparel", "Plants", "BodyParts" };
+        // "Other" is the catch-all, true for anything that matched none of the more specific categories.
+        private static readonly HashSet<string> KnownCategoryDefs
+            = new HashSet<string>(Array.FindAll(CommonCategories, c => c != "All" && c != "Other"), StringComparer.OrdinalIgnoreCase);
 
         private static bool MatchesCategory(string key, string category)
         {

@@ -45,12 +45,6 @@ namespace KMHPatch.Features.Sites
             }
         }
 
-        public bool IsHolding(int siteTile, string username)
-        {
-            ReattachRecordPawns();
-            return FindRecord(siteTile, username) != null;
-        }
-
         public bool IsHoldingAtTile(int siteTile)
         {
             ReattachRecordPawns();
@@ -61,12 +55,6 @@ namespace KMHPatch.Features.Sites
         {
             ReattachRecordPawns();
             return FindRecordByTile(siteTile)?.Pawn;
-        }
-
-        public Pawn HeldPawnFor(int siteTile, string username)
-        {
-            ReattachRecordPawns();
-            return FindRecord(siteTile, username)?.Pawn ?? HeldPawnAtTile(siteTile);
         }
 
         public bool HasLiveHeldColonist
@@ -177,7 +165,7 @@ namespace KMHPatch.Features.Sites
             }
         }
 
-        public void SyncClaims(Func<int, string, bool> siteExists, Func<int, string, bool> listedAsWorker)
+        public void SyncClaims(Func<int, string, bool> siteExists, Func<int, string, int, bool> listedAsWorker)
         {
             ReconcileIntegrity(returnUnrecordedOrphans: false);
             if (_records.Count == 0) return;
@@ -187,12 +175,12 @@ namespace KMHPatch.Features.Sites
                 try
                 {
                     if (!siteExists(rec.SiteTile, rec.Username)) reason = "the site is no longer active";
-                    else if (listedAsWorker(rec.SiteTile, rec.Username)) { rec.Confirmed = true; rec.UnconfirmedSyncs = 0; }
+                    else if (listedAsWorker(rec.SiteTile, rec.Username, rec.PawnLoadId)) { rec.Confirmed = true; rec.UnconfirmedSyncs = 0; }
                     else if (++rec.UnconfirmedSyncs >= UnconfirmedSyncLimit)
                         reason = rec.Confirmed ? "your worker claim ended" : "the server never confirmed the assignment";
                 }
                 catch { }
-                if (reason != null && Recall(rec.SiteTile, rec.Username, out string where))
+                if (reason != null && Recall(rec.SiteTile, rec.Username, out string where, rec.Pawn))
                     Notifications.KmhNotifications.Neutral($"Your site worker returned to {where} ({reason}).");
             }
         }
@@ -221,8 +209,10 @@ namespace KMHPatch.Features.Sites
             if (_held.Count == 0 && _records.Count == 0) return;
 
             bool canReturnUnknownOrphans = SiteCache.HasSnapshot;
-            if (canReturnUnknownOrphans)
-                AdoptOrphansFromSnapshot(SiteCache.Snapshot?.Sites, null);
+            // Only this player's rows, or a held pawn could be adopted into a stranger's row.
+            string me = UI.KmhSession.Me;
+            if (canReturnUnknownOrphans && !string.IsNullOrEmpty(me))
+                AdoptOrphansFromSnapshot(SiteCache.Snapshot?.Sites, me);
 
             ReconcileIntegrity(returnUnrecordedOrphans: canReturnUnknownOrphans);
         }
@@ -311,23 +301,31 @@ namespace KMHPatch.Features.Sites
             return null;
         }
 
+        // Rows are keyed 'user#pawnLoadId', so the key itself is never the account.
+        internal static string RowAccount(string key, WorkerProgressDto wp)
+            => !string.IsNullOrEmpty(wp?.Username) ? wp.Username : SiteWorkerKey.AccountOf(key ?? "");
+
+        // By id first, over every row; by name only for a row whose id no living pawn of this colony holds, or a
+        // namesake would take another colonist's row.
         private HeldWorker TryBuildRecordFromSnapshot(Pawn pawn, IEnumerable<SiteEntry> sites, string localUsername)
         {
             int loadId = pawn.thingIDNumber;
             string pawnName = PawnNameOf(pawn);
+            HashSet<int> living = null;
+            bool IdIsLiving(int id) => (living ?? (living = LivingColonyIds())).Contains(id);
+            for (int pass = 0; pass < 2; pass++)
             foreach (SiteEntry s in sites)
             {
                 if (s == null || s.Tile < 0 || s.WorkerProgress == null) continue;
                 foreach (KeyValuePair<string, WorkerProgressDto> kv in s.WorkerProgress)
                 {
-                    string user = kv.Key ?? "";
                     WorkerProgressDto wp = kv.Value;
+                    string user = RowAccount(kv.Key, wp);
                     if (!string.IsNullOrEmpty(localUsername) && !string.Equals(user, localUsername, StringComparison.OrdinalIgnoreCase))
                         continue;
                     if (wp == null) continue;
-                    bool idMatch = wp.PawnLoadId > 0 && wp.PawnLoadId == loadId;
-                    bool nameMatch = !string.IsNullOrEmpty(wp.PawnName) && string.Equals(wp.PawnName, pawnName, StringComparison.OrdinalIgnoreCase);
-                    if (!idMatch && !nameMatch) continue;
+                    bool match = pass == 0 ? wp.PawnLoadId > 0 && wp.PawnLoadId == loadId : NameAdoptable(wp, pawnName, IdIsLiving);
+                    if (!match) continue;
 
                     return new HeldWorker
                     {
@@ -342,6 +340,19 @@ namespace KMHPatch.Features.Sites
                 }
             }
             return null;
+        }
+
+        internal static bool NameAdoptable(WorkerProgressDto wp, string pawnName, Func<int, bool> idIsLiving)
+            => !string.IsNullOrEmpty(wp?.PawnName) && string.Equals(wp.PawnName, pawnName, StringComparison.OrdinalIgnoreCase)
+            && (wp.PawnLoadId <= 0 || !idIsLiving(wp.PawnLoadId));
+
+        private HashSet<int> LivingColonyIds()
+        {
+            var ids = new HashSet<int>();
+            if (_held != null) foreach (Pawn p in _held) if (p != null && !p.Destroyed) ids.Add(p.thingIDNumber);
+            try { foreach (Pawn p in PawnsFinder.AllMapsWorldAndTemporary_Alive) if (p.Faction == Faction.OfPlayer) ids.Add(p.thingIDNumber); }
+            catch { }
+            return ids;
         }
 
         private HeldWorker FindRecordByPawn(Pawn pawn)
@@ -374,7 +385,14 @@ namespace KMHPatch.Features.Sites
             return outp;
         }
 
-        public int HeldCountFor(int siteTile, string username) => HeldPawnsFor(siteTile, username).Count;
+        // FindColonist never looks in here, so a held but unrecorded pawn would read as dead.
+        public bool HoldsLoadId(int loadId)
+        {
+            if (_held == null || loadId <= 0) return false;
+            foreach (Pawn p in _held)
+                if (p != null && !p.Destroyed && p.thingIDNumber == loadId) return true;
+            return false;
+        }
 
         // Every pawn held inside a site, recorded or not: they are still the player's colonists while they work.
         public void AppendHeldPawns(List<Pawn> into)

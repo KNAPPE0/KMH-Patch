@@ -23,7 +23,8 @@ namespace KMHPatch.Diagnostics
         private static long     _sequence;   // lets the server spot a missing or out-of-order batch
         private static int  _dropped;
         private static bool _forcedDebug;
-        private static bool _sending;   // re-entry guard: Send itself logs via KmhLog
+        // Re-entry guard (Send itself logs via KmhLog), per thread: process-wide, it dropped other threads' lines uncounted.
+        [ThreadStatic] private static bool _sending;
 
         // A request only, never a grant.
         public static bool ServerRequested { get; set; }
@@ -36,10 +37,13 @@ namespace KMHPatch.Diagnostics
         private static int Mode
             => KMHPatchMod.Settings?.LogSharingMode ?? KMHPatchSettings.LogShareAsk;
 
+        // Standing consent is the mode the settings show; the old bool is only read to migrate older settings.
         public static bool Active
-            => KmhDispatcher.IsKmhServer
-               && Mode != KMHPatchSettings.LogShareNever
-               && (SessionConsent || KMHPatchMod.Settings?.ShareDebugLogsWithServer == true);
+            => IsActive(KmhDispatcher.IsKmhServer, ServerRequested, Mode, SessionConsent, Mode == KMHPatchSettings.LogShareAutomatic);
+
+        // Standing consent covers only servers that ask for the log.
+        internal static bool IsActive(bool kmhServer, bool requested, int mode, bool sessionConsent, bool standingConsent)
+            => kmhServer && requested && mode != KMHPatchSettings.LogShareNever && (sessionConsent || standingConsent);
 
         public static bool AwaitingConsent
             => KmhDispatcher.IsKmhServer && ServerRequested && !_prompted && !Active
@@ -58,13 +62,16 @@ namespace KMHPatch.Diagnostics
             KmhLog.Info("Debug uplink: declined for this server.");
         }
 
-        // Also clears the standing opt-in, or the next pump would restart sharing.
+        // Automatic becomes Ask, so the settings say what now happens: nothing is sent unless the player agrees again.
+        internal static int ModeAfterStop(int mode) => mode == KMHPatchSettings.LogShareAutomatic ? KMHPatchSettings.LogShareAsk : mode;
+
         public static void StopSharing()
         {
             SessionConsent = false;
             _prompted      = true;
             if (KMHPatchMod.Settings != null)
             {
+                KMHPatchMod.Settings.LogSharingMode = ModeAfterStop(KMHPatchMod.Settings.LogSharingMode);
                 KMHPatchMod.Settings.ShareDebugLogsWithServer = false;
                 KMHPatchMod.SaveSettings();
             }
@@ -101,7 +108,7 @@ namespace KMHPatch.Diagnostics
             => string.IsNullOrEmpty(s) ? 0 : System.Text.Encoding.UTF8.GetByteCount(s);
 
         // Cuts on a character boundary, so a multi-byte codepoint is never split into invalid UTF-8.
-        private static string TrimToBytes(string s, int maxBytes)
+        internal static string TrimToBytes(string s, int maxBytes)
         {
             if (Utf8Bytes(s) <= maxBytes) return s;
             int lo = 0, hi = s.Length;

@@ -14,8 +14,7 @@ namespace KMHPatch.Features.Auctions
 
         public static bool TryPost(string itemDefName, string stuffDefName, int qualityIndex, int qty,
             long startingBid, long minIncrement, long buyout, int hours, string visibility)
-        {
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.AuctionPost, new
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.AuctionPost, new
             {
                 item_def_name  = itemDefName ?? "",
                 stuff_def_name = stuffDefName ?? "",
@@ -26,17 +25,12 @@ namespace KMHPatch.Features.Auctions
                 buyout_silver  = buyout,
                 hours,
                 visibility     = visibility ?? "public",
-            }, KmhOpId.For($"auction.post|{itemDefName}|{stuffDefName}|{qualityIndex}|{qty}|{startingBid}"));
-            if (sent) KmhNotifications.Neutral("Posting auction…");
-            else      KmhNotifications.NotConnected();
-            return sent;
-        }
+            }, KmhOpId.For($"auction.post|{itemDefName}|{stuffDefName}|{qualityIndex}|{qty}|{startingBid}")), "Posting auction…");
 
         // By payload fingerprint, so a full-state item keeps its exact state through escrow.
         public static bool TryPostPayload(string fingerprint, int qty, long startingBid, long minIncrement,
             long buyout, int hours, string visibility)
-        {
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.AuctionPost, new
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.AuctionPost, new
             {
                 fingerprint    = fingerprint ?? "",
                 qty,
@@ -45,27 +39,14 @@ namespace KMHPatch.Features.Auctions
                 buyout_silver  = buyout,
                 hours,
                 visibility     = visibility ?? "public",
-            }, KmhOpId.For($"auction.post|{fingerprint}|{qty}|{startingBid}"));
-            if (sent) KmhNotifications.Neutral("Posting auction (full state)…");
-            else      KmhNotifications.NotConnected();
-            return sent;
-        }
+            }, KmhOpId.For($"auction.post|{fingerprint}|{qty}|{startingBid}")), "Posting auction (full state)…");
 
         public static bool TryBid(long auctionId, long amount)
-        {
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.AuctionBid, new { auction_id = auctionId, amount });
-            if (sent) KmhNotifications.Neutral(UI.KmhText.Get("KMH_Auction_Bidding", "Bidding {0}…", UI.SilverFmt.Format(amount)));
-            else      KmhNotifications.NotConnected();
-            return sent;
-        }
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.AuctionBid, new { auction_id = auctionId, amount }),
+                                          UI.KmhText.Get("KMH_Auction_Bidding", "Bidding {0}…", UI.SilverFmt.Format(amount)));
 
         public static bool TryCancel(long auctionId)
-        {
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.AuctionCancel, new { auction_id = auctionId });
-            if (sent) KmhNotifications.Positive("Cancel sent");
-            else      KmhNotifications.NotConnected();
-            return sent;
-        }
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.AuctionCancel, new { auction_id = auctionId }), "Cancel sent");
 
         private static void OnSnapshot(KmhEnvelope env)
         {

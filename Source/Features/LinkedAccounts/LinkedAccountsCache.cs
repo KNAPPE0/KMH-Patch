@@ -34,21 +34,40 @@ namespace KMHPatch.Features.LinkedAccounts
         public static string Canonical(string username)
         {
             if (string.IsNullOrEmpty(username)) return username;
-            try
-            {
-                var all = PlayerStats.PlayerStatsCache.Entries;
-                if (all != null)
-                    foreach (var e in all)
-                        if (e != null && string.Equals(e.Username, username, System.StringComparison.OrdinalIgnoreCase))
-                            return e.Username;
-            }
+            try { if (PlayerStats.PlayerStatsCache.Find(username) is { } e) return e.Username; }
             catch { }
             return username;   // roster not loaded yet: show the name as given rather than nothing
         }
 
+        // Everything a drawn name depends on besides itself; another cache's update leaves it, and every name, alone.
+        internal static (object, object, int, (int, bool, string, string, string, string, string), string) NamesKey
+            => (_links, PlayerStats.PlayerStatsCache.Entries, Identity.KmhStaff.Version, UI.KmhTheme.ChatKey, UI.KmhTheme.ServerDiscord);
+
+        // Called for every name in every visible row each frame, so the result is kept until one of its inputs changes.
         public static string Format(string username)
         {
             if (string.IsNullOrEmpty(username)) return "<color=#A9AFB9>(unknown)</color>";
+            var key = NamesKey;
+            lock (_formatted)
+            {
+                if (!key.Equals(_formattedFor)) { _formatted.Clear(); _formattedFor = key; }
+                if (_formatted.TryGetValue(username, out string done)) return done;
+            }
+            string shown = FormatNow(username);
+            lock (_formatted)
+            {
+                if (!key.Equals(_formattedFor)) return shown;
+                if (_formatted.Count >= 4096) _formatted.Clear();
+                _formatted[username] = shown;
+            }
+            return shown;
+        }
+
+        private static readonly Dictionary<string, string> _formatted = new Dictionary<string, string>(StringComparer.Ordinal);
+        private static (object, object, int, (int, bool, string, string, string, string, string), string) _formattedFor;
+
+        private static string FormatNow(string username)
+        {
             username = Canonical(username);
             // Here rather than at each render site, so "who is staff" is answerable everywhere instead of only in chat.
             string badge = Identity.KmhStaff.Tag(username);
@@ -63,10 +82,13 @@ namespace KMHPatch.Features.LinkedAccounts
 
         internal static void Apply(LinkedAccountsSnapshot snapshot)
         {
-            // Replaced wholesale: the server sends the full map on every push, never deltas.
-            _links = snapshot?.Links != null
-                ? new Dictionary<string, string>(snapshot.Links, StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            // Replaced wholesale: the server sends the full map on every push, never deltas. A Discord name is the other
+            // player's text and is only ever drawn or searched, so it is made inert once, here.
+            var links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (snapshot?.Links != null)
+                foreach (KeyValuePair<string, string> kv in snapshot.Links)
+                    if (!string.IsNullOrEmpty(kv.Key)) links[kv.Key] = UI.KmhDisplayText.InertLine(kv.Value, 64);
+            _links = links;
 
             LastUpdatedUtc = DateTime.UtcNow;
             HasSnapshot    = true;

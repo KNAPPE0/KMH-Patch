@@ -118,6 +118,8 @@ namespace KMHPatch.Features.Enforcement
         public static bool IsSafeId(string id)
             => !string.IsNullOrWhiteSpace(id) && _safe.Contains(id.Trim());
 
+        internal static HashSet<string> SwapSafeForTest(HashSet<string> safe) { HashSet<string> was = _safe; _safe = safe; return was; }
+
         // Workshop suffixes PackageId with "_steam" and a local test install is renamed; an exact compare would
         // miss KMH and lock the settings page that holds the restore button.
         public static bool IsKmhItself(ModContentPack content)
@@ -144,9 +146,14 @@ namespace KMHPatch.Features.Enforcement
             if (EnforcementProfileApplier.ModAwaitsRestart(content.FolderName)) return false;
             if (!IsLockActive()) return true;
             // Connected: live safe list. Offline: lock only what the profile wrote.
-            if (Enabled) return IsSafeId(content.PackageId) || IsSafeId(content.Name);
+            if (Enabled) return IsSafeMod(content);
             return !EnforcementProfileApplier.IsModConfigEnforced(content.FolderName);
         }
+
+        // One rule for the settings lock and the file enforcement, or a mod the server lists by folder has its files left
+        // alone while its settings page stays locked.
+        public static bool IsSafeMod(ModContentPack m)
+            => m != null && (IsSafeId(m.PackageId) || IsSafeId(m.Name) || IsSafeId(m.FolderName));
 
         // Preserve-personal keeps personal field VALUES on apply; it does NOT unlock the UI.
         public static bool PreservePersonalActive()

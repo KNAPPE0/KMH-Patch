@@ -14,8 +14,6 @@ namespace KMHPatch.Features.Reputation
 
         public static event Action Updated;
 
-        public static bool HasSnapshot { get; private set; }
-
         // Bumped on every snapshot, so views can cache a sorted copy instead of rebuilding one per frame.
         public static int Version { get; private set; }
 
@@ -26,7 +24,7 @@ namespace KMHPatch.Features.Reputation
 
         public static bool RequestSnapshot() => KmhDispatcher.Send(KmhProtocol.Kind.ReputationRequest, null);
 
-        public static void Clear() { _byUser = new Dictionary<string, ReputationEntryDto>(StringComparer.OrdinalIgnoreCase); HasSnapshot = false; Version++; }
+        public static void Clear() { _byUser = new Dictionary<string, ReputationEntryDto>(StringComparer.OrdinalIgnoreCase); Version++; }
 
         public static List<ReputationEntryDto> Leaderboard()
         {
@@ -66,7 +64,6 @@ namespace KMHPatch.Features.Reputation
             foreach (ReputationEntryDto e in snap.Entries)
                 if (!string.IsNullOrEmpty(e?.Username)) next[e.Username] = e;
             _byUser = next;
-            HasSnapshot = true;
             Version++;
             KmhCacheEvents.Raise(Updated, "Reputation");
         }

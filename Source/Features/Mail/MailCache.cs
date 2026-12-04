@@ -5,27 +5,20 @@ namespace KMHPatch.Features.Mail
 {
     public static class MailCache
     {
-        public static MailSnapshot Snapshot       { get; private set; }
-        public static DateTime     LastUpdatedUtc { get; private set; } = DateTime.MinValue;
-        public static bool         HasSnapshot    => Snapshot != null;
+        private static readonly KmhSnapshotCache<MailSnapshot> _c = new KmhSnapshotCache<MailSnapshot>("Mail", s => s.Revision, MakeInert);
+
+        public static MailSnapshot Snapshot       => _c.Snapshot;
+        public static DateTime     LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool         HasSnapshot    => _c.HasSnapshot;
         public static int          Unread         => Snapshot?.Unread ?? 0;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
-        public static event Action Updated;
-
-        internal static void Apply(MailSnapshot snapshot)
-        {
-            // Transports reorder; the disconnect clear is what lets a new server's lower revision still apply.
-            if (snapshot == null) return;
-            if (Snapshot != null && snapshot.Revision < Snapshot.Revision) return;
-            Snapshot       = MakeInert(snapshot);
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Mail");
-        }
+        internal static void Apply(MailSnapshot snapshot) => _c.Apply(snapshot);
+        internal static void Clear() => _c.Clear();
 
         // Widgets.Label renders rich text, so a subject or body carrying tags is neutralised once here, not at each label.
         private static MailSnapshot MakeInert(MailSnapshot s)
         {
-            if (s == null) return null;
             Inert(s.Messages);
             Inert(s.Outgoing);
             return s;
@@ -42,12 +35,6 @@ namespace KMHPatch.Features.Mail
                 m.Subject = UI.KmhDisplayText.Inert(m.Subject);
                 m.Body    = UI.KmhDisplayText.Inert(m.Body);
             }
-        }
-
-        internal static void Clear()
-        {
-            Snapshot       = null;
-            LastUpdatedUtc = DateTime.MinValue;
         }
     }
 }

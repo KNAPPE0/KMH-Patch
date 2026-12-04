@@ -74,62 +74,19 @@ namespace KMHPatch.Features.World
             }
 
             // Forget quests that are gone so the maps don't grow unbounded across a long session.
-            Prune(_huntBaseline, seen);
-            Prune(_buildBaseline, seen);
-            Prune(_lastSent, seen);
+            Quests.KmhQuestProgress.Prune(_huntBaseline, seen);
+            Quests.KmhQuestProgress.Prune(_buildBaseline, seen);
+            Quests.KmhQuestProgress.Prune(_lastSent, seen);
         }
 
-        // Kills of the target since this quest first appeared (baseline = tally at first sight).
         private int HuntContribution(ServerQuestDto q)
-        {
-            if (string.IsNullOrEmpty(q.TargetDefName)) return -1;
-            int now = Patch_Pawn_Kill_HuntTally.KillsOf(q.TargetDefName);
-            if (!_huntBaseline.TryGetValue(q.Id, out int baseline)) { _huntBaseline[q.Id] = now; baseline = now; }
-            int delta = now - baseline;
-            return delta < 0 ? 0 : delta;
-        }
+            => string.IsNullOrEmpty(q.TargetDefName) ? -1
+             : Quests.KmhQuestProgress.Since(_huntBaseline, q.Id, Patch_Pawn_Kill_HuntTally.KillsOf(q.TargetDefName));
 
-        // Counted from the standing total at first sight, so structures built before the quest never count.
         private int BuildContribution(ServerQuestDto q)
         {
-            if (string.IsNullOrEmpty(q.TargetDefName)) return -1;
-            // Case-insensitive fallback: the server has no def DB, so a "sandbags" typo in the quest command still tracks.
-            ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(q.TargetDefName)
-                        ?? DefDatabase<ThingDef>.AllDefsListForReading.Find(d => string.Equals(d.defName, q.TargetDefName, StringComparison.OrdinalIgnoreCase));
-            if (def == null) return -1;
-
-            int now = CountStanding(def);
-            if (!_buildBaseline.TryGetValue(q.Id, out int baseline)) { _buildBaseline[q.Id] = now; baseline = now; }
-            int delta = now - baseline;
-            return delta < 0 ? 0 : delta;
-        }
-
-        private static int CountStanding(ThingDef def)
-        {
-            int count = 0;
-            List<Map> maps = Find.Maps;
-            for (int i = 0; i < maps.Count; i++)
-            {
-                Map map = maps[i];
-                // Own colonies only: a visited player's map shows their structures as Faction.OfPlayer too.
-                if (map?.listerThings == null || !map.IsPlayerHome) continue;
-                List<Thing> things = map.listerThings.ThingsOfDef(def);
-                for (int j = 0; j < things.Count; j++)
-                {
-                    Thing t = things[j];
-                    if (t != null && t.Spawned && t.Faction == Faction.OfPlayer) count++;
-                }
-            }
-            return count;
-        }
-
-        private static void Prune(Dictionary<long, int> map, HashSet<long> keep)
-        {
-            if (map.Count == 0) return;
-            List<long> drop = null;
-            foreach (long id in map.Keys)
-                if (!keep.Contains(id)) (drop ?? (drop = new List<long>())).Add(id);
-            if (drop != null) foreach (long id in drop) map.Remove(id);
+            ThingDef def = Quests.KmhQuestProgress.ResolveThingDef(q.TargetDefName);
+            return def == null ? -1 : Quests.KmhQuestProgress.Since(_buildBaseline, q.Id, Quests.KmhQuestProgress.CountStanding(def));
         }
     }
 }

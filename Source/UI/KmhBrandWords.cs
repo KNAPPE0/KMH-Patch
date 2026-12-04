@@ -12,11 +12,11 @@ namespace KMHPatch.UI
             if (string.IsNullOrEmpty(s)) return "";
             var sb = new StringBuilder(s.Length);
             char last = '\0';
-            foreach (char raw in s.Normalize(NormalizationForm.FormKD))
+            foreach (char raw in WithoutLoneSurrogates(s).Normalize(NormalizationForm.FormKD))
             {
                 UnicodeCategory cat = CharUnicodeInfo.GetUnicodeCategory(raw);
                 if (cat == UnicodeCategory.NonSpacingMark || cat == UnicodeCategory.Format) continue;
-                char c = Plain(char.ToLowerInvariant(raw));
+                char c = Plain(char.ToLowerInvariant(Capital(raw)));
                 if (!char.IsLetterOrDigit(c) || c == last) continue;
                 sb.Append(c);
                 last = c;
@@ -40,6 +40,18 @@ namespace KMHPatch.UI
             }
         }
 
+        // Greek and Cyrillic capitals drawn like Latin ones whose lower-case forms are not; the server's table.
+        private static char Capital(char c)
+        {
+            switch (c)
+            {
+                case 'Β': case 'В': return 'B'; case 'Ζ': return 'Z'; case 'Η': case 'Н': return 'H';
+                case 'Κ': case 'К': return 'K'; case 'Μ': case 'М': return 'M'; case 'Ν': return 'N';
+                case 'Ρ': return 'P'; case 'Τ': case 'Т': return 'T'; case 'Υ': return 'Y'; case 'Χ': return 'X';
+                default: return c;
+            }
+        }
+
         private static readonly string[] Authority =
         {
             Skeleton("colony nexus"), Skeleton("nexus"), Skeleton("global"), Skeleton("official"), Skeleton("verified"),
@@ -56,6 +68,20 @@ namespace KMHPatch.UI
             return false;
         }
 
+        // Normalize throws on a lone surrogate under CoreCLR, and remote text can carry one.
+        internal static string WithoutLoneSurrogates(string s)
+        {
+            StringBuilder sb = null;
+            for (int i = 0; i < s.Length; i++)
+            {
+                bool pair = i + 1 < s.Length && char.IsSurrogatePair(s[i], s[i + 1]);
+                bool lone = !pair && char.IsSurrogate(s[i]);
+                if (lone && sb == null) sb = new StringBuilder(s, 0, i, s.Length);
+                if (!lone) { sb?.Append(s[i]); if (pair) { sb?.Append(s[i + 1]); i++; } }
+            }
+            return sb?.ToString() ?? s;
+        }
+
         // Marks a name uses to look official or verified; the browser draws the real mark itself.
         internal static string StripMarks(string text)
         {
@@ -63,7 +89,8 @@ namespace KMHPatch.UI
             var sb = new StringBuilder(text.Length);
             for (int i = 0; i < text.Length; i++)
             {
-                int cp = char.IsHighSurrogate(text[i]) && i + 1 < text.Length ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
+                // Only a real pair is combined; ConvertToUtf32 throws on a lone surrogate.
+                int cp = i + 1 < text.Length && char.IsSurrogatePair(text[i], text[i + 1]) ? char.ConvertToUtf32(text[i], text[i + 1]) : text[i];
                 bool pair = cp > 0xFFFF;
                 if (!IsMark(cp)) { sb.Append(text[i]); if (pair) sb.Append(text[i + 1]); }
                 if (pair) i++;

@@ -46,8 +46,26 @@ namespace KMHPatch.Features.Chat
             }
         }
 
-        internal static string PathFor(string videoId, int height)
-            => Path.Combine(Folder, Safe(videoId) + "_" + Math.Max(0, height) + ".mp4");
+        internal static string PathFor(string videoId, int height) => PathFor(videoId, height, ServerScope());
+
+        // Per serving server: bytes one relay sent under a video id must never play on another.
+        internal static string PathFor(string videoId, int height, string serverScope)
+            => Path.Combine(Folder, ScopeTag(serverScope) + "_" + Safe(videoId) + "_" + Math.Max(0, height) + ".mp4");
+
+        // The dialled address, which a server cannot choose, plus the id it claims.
+        internal static string ServerScope()
+            => Catalog.CatalogPushGuard.CurrentEndpoint() + "|" + (SubProtocol.KmhDispatcher.ServerId ?? "");
+
+        internal static string ScopeTag(string scope)
+        {
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(scope ?? ""));
+                var sb = new System.Text.StringBuilder(12);
+                for (int i = 0; i < 6; i++) sb.Append(h[i].ToString("x2"));
+                return sb.ToString();
+            }
+        }
 
         internal static string Safe(string videoId)
         {

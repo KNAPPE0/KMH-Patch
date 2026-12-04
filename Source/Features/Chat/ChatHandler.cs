@@ -46,14 +46,12 @@ namespace KMHPatch.Features.Chat
                 return false;
             }
 
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.ChatSend, new
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.ChatSend, new
             {
                 channel = channel ?? ChatCache.ServerChannel,
                 body,
                 token = Guid.NewGuid().ToString("N"),
-            });
-            if (!sent) KmhNotifications.NotConnected();
-            return sent;
+            }));
         }
 
         private static void OnSnapshot(KmhEnvelope env)

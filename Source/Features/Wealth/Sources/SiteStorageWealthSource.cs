@@ -3,7 +3,6 @@ using KMHPatch.Features.Guilds;
 using KMHPatch.Features.Sites;
 using KMHPatch.Features.Sites.Dto;
 using KMHPatch.UI;
-using Verse;
 
 namespace KMHPatch.Features.Wealth.Sources
 {
@@ -27,12 +26,7 @@ namespace KMHPatch.Features.Wealth.Sources
                 bool guildHeld = !mineOutright && KmhGuildShare.ControlledByMyGuild(s.ControllingGuild);
                 if (!mineOutright && !guildHeld) continue;
 
-                float here = 0f;
-                foreach (KeyValuePair<string, int> kv in s.StoredItems)
-                {
-                    ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail((kv.Key ?? "").Split('|')[0]);
-                    if (def != null && kv.Value > 0) here += def.BaseMarketValue * kv.Value;
-                }
+                float here = KmhWealthValue.Keyed(s.StoredItems);
                 v += guildHeld ? KmhGuildShare.Of(here, GuildCache.Guild, me) : here;
             }
             return v;

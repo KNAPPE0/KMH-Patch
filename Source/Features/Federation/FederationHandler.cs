@@ -89,8 +89,9 @@ namespace KMHPatch.Features.Federation
         public static bool TryUpdate(string name, string tag, string description, string color)
         {
             if (!Profile(name, tag, description, color, out string n, out string t, out string d, out string c)) return false;
+            // The whole edit, or a second change sent before the first is answered replays as the first and is dropped.
             return Mutate(KmhProtocol.Kind.FederationUpdate, new { name = n, tag = t, description = d, color = c },
-                          KmhOpId.For($"federation.update|{t}"));
+                          KmhOpId.For($"federation.update|{t}|{n}|{c}|{d}"));
         }
 
         // Refused here as well as in the window, so no path can disband without the tag typed exactly.
@@ -125,15 +126,8 @@ namespace KMHPatch.Features.Federation
             t = FederationRules.NormalizeTag(tag);
             d = FederationRules.NormalizeDescription(description);
             c = (color ?? "").Trim().ToUpperInvariant();
-            if (!FederationRules.ValidName(n))
-                return Refuse(KmhText.Get("KMH_Fed_BadName", "A federation name is 3 to 32 characters, without < or >."));
-            if (!FederationRules.ValidTag(t))
-                return Refuse(KmhText.Get("KMH_Fed_BadTag", "A tag is 2 to 5 letters or digits."));
-            if (!FederationRules.ValidDescription(d))
-                return Refuse(KmhText.Get("KMH_Fed_BadDescription", "A description is at most 280 characters, without < or >."));
-            if (!FederationRules.ValidColor(c))
-                return Refuse(KmhText.Get("KMH_Fed_BadColor", "Pick one of the offered colours, or none."));
-            return true;
+            string why = FederationRules.ProfileProblem(name, tag, description, color);
+            return why == null || Refuse(why);
         }
 
         // Stands in for RimWorld's toasts during a self-test, where MessageTypeDefOf cannot resolve.

@@ -34,6 +34,9 @@ namespace KMHPatch.Features.Global
 
         private bool Reviewing => _review != null && !KmhJoinPreparation.IsFor(_review.ServerId);
 
+        // The enforcement restart after the first join otherwise reads as being thrown out.
+        internal static bool WarnsOfEnforcementRestart(ModProfileDto profile) => profile?.EnforceSettings == true;
+
         public override void DoWindowContents(Rect inRect)
         {
             windowRect.width = Mathf.Max(windowRect.width, 460f);
@@ -62,7 +65,8 @@ namespace KMHPatch.Features.Global
 
         private void DrawReview(Rect rect)
         {
-            ModProfileClient.EnsureFetched(_review);
+            // The live card, as the browser behind passes, or two revisions refetch each other endlessly.
+            ModProfileClient.EnsureFetched(KmhDirectoryClient.CardById(_review.ServerId) ?? _review);
             ModProfileClient.Entry fetched = ModProfileClient.Peek(_review.ServerId);
             ModComparison c = fetched?.Comparison;
             ModProfileDto profile = fetched?.Profile;
@@ -140,7 +144,7 @@ namespace KMHPatch.Features.Global
                         y = Para(y, w, KmhText.Get("KMH_Prep_ReviewNoSteam", "Steam is not running or not signed in. Start it before you begin, or preparation stops at this step."), warn: true);
                 }
 
-                List<ModEntryDto> optional = OptionalChoices(c, profile);
+                List<ModEntryDto> optional = OptionalChoicesCached(c, profile);
                 if (optional.Count > 0)
                 {
                     y = Heading(y, w, KmhText.Get("KMH_Prep_ReviewOptional", "Optional mods this server allows (only if you tick them)"));
@@ -183,6 +187,8 @@ namespace KMHPatch.Features.Global
 
             y = Heading(y, w, KmhText.Get("KMH_Prep_ReviewThen", "Then"));
             y = Para(y, w, KmhText.Get("KMH_Prep_ReviewRestart", "RimWorld restarts to load the new setup (a second time only if newly downloaded mods have to be found first). Colony Nexus checks what actually loaded, then joins after a 5-second countdown you can stop."));
+            if (WarnsOfEnforcementRestart(profile))
+                y = Para(y, w, KmhText.Get("KMH_Prep_ReviewEnforced", "This server also sets its own mod settings. On your first join Colony Nexus shows them and asks first; RimWorld then restarts once more, and you join again after it."));
             y = Para(y, w, KmhText.Get("KMH_Prep_ReviewKeep", "Your current mod list is kept. \"Restore my mod list\" in the browser puts it back at any time."), dim: true);
 
             _reviewNeed = y + 10f;
@@ -253,17 +259,32 @@ namespace KMHPatch.Features.Global
             return null;
         }
 
-        private static List<ModEntryDto> OptionalChoices(ModComparison c, ModProfileDto profile)
+        private ModComparison _optionalFor;
+        private object _optionalProfile, _optionalInstalled;
+        private List<ModEntryDto> _optionalList;
+
+        internal List<ModEntryDto> OptionalChoicesCached(ModComparison c, ModProfileDto profile)
+        {
+            List<InstalledMod> installed = KmhLocalMods.InstalledCached();
+            if (_optionalList != null && ReferenceEquals(c, _optionalFor) && ReferenceEquals(profile, _optionalProfile)
+                && ReferenceEquals(installed, _optionalInstalled))
+                return _optionalList;
+            _optionalFor = c; _optionalProfile = profile; _optionalInstalled = installed;
+            return _optionalList = OptionalChoices(c, profile, installed);
+        }
+
+        internal static List<ModEntryDto> OptionalChoices(ModComparison c, ModProfileDto profile, IList<InstalledMod> installed)
         {
             List<ModEntryDto> list = new List<ModEntryDto>();
             HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (ModEntryDto e in c.OptionalSubscribable()) if (seen.Add(e.Name)) list.Add(e);
-            if (profile != null)
-                foreach (string n in c.OptionalNotInstalled)
-                {
-                    ModEntryDto e = profile.EntryFor(n);
-                    if (e != null && seen.Add(e.Name) && ModComparison.IsInstalled(e, KmhLocalMods.InstalledCached())) list.Add(e);
-                }
+            if (profile == null || c.OptionalNotInstalled.Count == 0) return list;
+            Dictionary<string, List<InstalledMod>> byWorkshop = KmhModPlan.ByWorkshopId(installed);
+            foreach (string n in c.OptionalNotInstalled)
+            {
+                ModEntryDto e = profile.EntryFor(n);
+                if (e != null && seen.Add(e.Name) && ModComparison.IsInstalled(e, installed, byWorkshop, c.ByFolder)) list.Add(e);
+            }
             return list;
         }
 
@@ -431,10 +452,12 @@ namespace KMHPatch.Features.Global
             string cancel = KmhText.Get("KMH_Prep_Cancel", "Cancel");
             if (Widgets.ButtonText(NextFor(cancel, 110f), cancel)) KmhJoinPreparation.Cancel();
             if (KmhJoinPreparation.Failed) DrawRestore(NextFor(restore, 200f), restartAfter: false);
-            Rect hide = new Rect(r.x, r.y, Mathf.Max(80f, x - r.x), r.height);
-            if (hide.width >= 80f && Widgets.ButtonText(new Rect(r.x, r.y, 100f, r.height), KmhText.Get("KMH_Prep_Hide", "Hide")))
-                Close();
-            TooltipHandler.TipRegion(new Rect(r.x, r.y, 100f, r.height), KmhText.Get("KMH_Prep_HideTip", "Preparation keeps going. Reopen it from the server browser."));
+            // Only where the buttons to its right left room; the window's close X does the same either way.
+            float room = x - r.x;
+            if (room < 80f) return;
+            Rect hide = new Rect(r.x, r.y, Mathf.Min(100f, room), r.height);
+            if (Widgets.ButtonText(hide, KmhText.Get("KMH_Prep_Hide", "Hide"))) Close();
+            TooltipHandler.TipRegion(hide, KmhText.Get("KMH_Prep_HideTip", "Preparation keeps going. Reopen it from the server browser."));
         }
 
         private static void DrawRestore(Rect b, bool restartAfter)

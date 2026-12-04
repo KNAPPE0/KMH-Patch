@@ -91,9 +91,8 @@ namespace KMHPatch.Features.Treasury
             string reqId = NewTxn();
             fields["req_id"] = reqId;
             _pending[reqId] = intent;
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.TreasuryDepositPreflight, EconomyCtx.With(fields));
-            if (sent) KmhNotifications.Neutral(flash);
-            else { _pending.Remove(reqId); KmhNotifications.NotConnected(); }
+            bool sent = KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.TreasuryDepositPreflight, EconomyCtx.With(fields)), flash);
+            if (!sent) _pending.Remove(reqId);
             return sent;
         }
 
@@ -139,8 +138,7 @@ namespace KMHPatch.Features.Treasury
                 KmhNotifications.FlashCoalesced("deposit", $"Deposited {amount} silver - save your game to finalize",
                     n => $"{n} deposits pending - save your game to finalize", RimWorld.MessageTypeDefOf.PositiveEvent);
             }
-            else if (ColonyGoods.DeliverSilver(amount)) KmhNotifications.Rejected("Not connected - silver returned");
-            else ReturnFailed($"{amount} silver");
+            else Returned(ColonyGoods.LandSilver(amount), $"{amount} silver", "Not connected - silver returned");
         }
 
         private static void CompleteItem(DepositIntent intent, string token)
@@ -163,8 +161,7 @@ namespace KMHPatch.Features.Treasury
                     KmhNotifications.FlashCoalesced("deposit", $"Deposited ×{qty} {ItemKeys.LabelForKey(itemDefName)} (full state kept) - save your game to finalize",
                         n => $"{n} deposits pending - save your game to finalize", RimWorld.MessageTypeDefOf.PositiveEvent);
                 }
-                else if (ColonyGoods.DeliverPayloads(payloads)) KmhNotifications.Rejected("Not connected - items returned");
-                else ReturnFailed($"×{qty} {ItemKeys.LabelForKey(itemDefName)}");
+                else Returned(ColonyGoods.DeliverPayloads(payloads, out _, out _), $"×{qty} {ItemKeys.LabelForKey(itemDefName)}", "Not connected - items returned");
                 return;
             }
             bool removed = caravan != null ? ColonyGoods.TryRemoveKey(caravan, itemDefName, qty) : ColonyGoods.TryRemoveOnMapKey(map, itemDefName, qty);
@@ -178,8 +175,18 @@ namespace KMHPatch.Features.Treasury
                 KmhNotifications.FlashCoalesced("deposit", $"Deposited ×{qty} {ItemKeys.LabelForKey(itemDefName)} - save your game to finalize",
                     n => $"{n} deposits pending - save your game to finalize", RimWorld.MessageTypeDefOf.PositiveEvent);
             }
-            else if (ColonyGoods.DeliverKey(itemDefName, qty)) KmhNotifications.Rejected("Not connected - items returned");
-            else ReturnFailed($"×{qty} {ItemKeys.LabelForKey(itemDefName)}");
+            else Returned(ColonyGoods.LandKey(itemDefName, qty), $"×{qty} {ItemKeys.LabelForKey(itemDefName)}", "Not connected - items returned");
+        }
+
+        // Send failed, so the goods go back; a part-way return is said as one, so the owner restores only what is missing.
+        private static void Returned(ColonyGoods.PayloadDelivery back, string desc, string returned)
+        {
+            if (back == ColonyGoods.PayloadDelivery.Delivered) KmhNotifications.Rejected(returned);
+            else if (back == ColonyGoods.PayloadDelivery.Partial)
+                KmhNotifications.Alert("Deposit partly returned",
+                    $"Colony Nexus took {desc} for a deposit, the server didn't receive it, and only part of it could be returned to " +
+                    "your colony. Take a screenshot and tell the server owner what is missing.");
+            else ReturnFailed(desc);
         }
 
         // Send failed AND the goods wouldn't go back: rare, but the value is gone, so alert loudly.
@@ -198,37 +205,51 @@ namespace KMHPatch.Features.Treasury
             RequestSnapshot();
         }
 
+        // The server's cap, checked before it takes anything; one delivery lands no more.
+        internal const int MaxSilverPerWithdrawal = 500_000;
+
+        // Lets "Withdraw all" empty a large vault in deliveries this game can land.
+        internal static int MostSilverPerWithdrawal
+            => System.Math.Min(MaxSilverPerWithdrawal, ColonyGoods.MostPerDelivery(null));
+
         // No caravan needed: the grant goes to the selected caravan, else it drops on the home map.
         public static bool TryWithdrawSilver(int amount)
         {
             if (amount <= 0) { KmhNotifications.Rejected("Amount must be greater than 0"); return false; }
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.TreasuryWithdrawSilver,
+            if (amount > MostSilverPerWithdrawal)
+            {
+                KmhNotifications.Rejected(KmhText.Get("KMH_Treasury_WithdrawTooLarge",
+                    "Withdraw at most {0} silver at a time - one delivery can't carry more.", MostSilverPerWithdrawal));
+                return false;
+            }
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.TreasuryWithdrawSilver,
                 EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object> { { "amount", amount } }),
-                KmhOpId.For($"treasury.withdraw_silver|{amount}"));
-            if (!sent) KmhNotifications.NotConnected();
-            return sent;
+                KmhOpId.For($"treasury.withdraw_silver|{amount}")));
         }
 
         public static bool TryWithdrawItem(string itemDefName, int qty)
         {
             if (string.IsNullOrEmpty(itemDefName)) { KmhNotifications.Rejected("Item is missing"); return false; }
             if (qty <= 0) { KmhNotifications.Rejected("Quantity must be greater than 0"); return false; }
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.TreasuryWithdrawItem,
+            int most = ColonyGoods.MostPerDelivery(itemDefName);
+            if (most > 0 && qty > most)
+            {
+                KmhNotifications.Rejected(KmhText.Get("KMH_Treasury_WithdrawItemsTooMany",
+                    "Withdraw at most {0} of that at a time - one delivery can't carry more.", most));
+                return false;
+            }
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.TreasuryWithdrawItem,
                 EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object> { { "item_def_name", itemDefName }, { "qty", qty } }),
-                KmhOpId.For($"treasury.withdraw_item|{itemDefName}|{qty}"));
-            if (!sent) KmhNotifications.NotConnected();
-            return sent;
+                KmhOpId.For($"treasury.withdraw_item|{itemDefName}|{qty}")));
         }
 
         public static bool TryWithdrawPayload(string fingerprint, int qty)
         {
             if (string.IsNullOrEmpty(fingerprint)) { KmhNotifications.Rejected("Item is missing"); return false; }
             if (qty <= 0) { KmhNotifications.Rejected("Quantity must be greater than 0"); return false; }
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.TreasuryWithdrawItem,
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.TreasuryWithdrawItem,
                 EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object> { { "fingerprint", fingerprint }, { "qty", qty } }),
-                KmhOpId.For($"treasury.withdraw_item|{fingerprint}|{qty}"));
-            if (!sent) KmhNotifications.NotConnected();
-            return sent;
+                KmhOpId.For($"treasury.withdraw_item|{fingerprint}|{qty}")));
         }
 
         // Deferred to the main thread: handlers run on the network thread and spawning mutates game state.
@@ -244,29 +265,20 @@ namespace KMHPatch.Features.Treasury
             {
                 var req = env.DataAs<Dto.TreasuryGrantPayloads>();
                 if (req?.Payloads == null || req.Payloads.Count == 0) return;
-                int total = 0; foreach (var p in req.Payloads) total += System.Math.Max(1, p?.StackCount ?? 0);
+                long total = 0; foreach (var p in req.Payloads) total += System.Math.Max(1, p?.StackCount ?? 0);
                 LongEventHandler.ExecuteWhenFinished(() =>
                 {
                     if (Delivery.GameComponent_KMHDeliveryReceipts.HeldAlready(deliveryId)) return;
                     string desc = $"×{total} item(s)";
+                    if (ColonyGoods.PayloadsTooLarge(req.Payloads)) { Delivery.KmhGrantNotice.TooLarge(desc, deliveryId); return; }
                     // Asked BEFORE anything is built, so a map appearing mid-delivery cannot turn a hold into a failure.
                     if (!ColonyGoods.CanDeliverNow()) { Delivery.KmhPendingDelivery.HoldPayloads(req.Payloads, desc, deliveryId); return; }
-                    switch (ColonyGoods.DeliverPayloads(req.Payloads, out string blocked, out string failed))
-                    {
-                        case ColonyGoods.PayloadDelivery.Delivered:
-                            Delivery.GameComponent_KMHDeliveryReceipts.RecordDelivered(deliveryId);
-                            KmhNotifications.Positive($"Received {desc}");
-                            Extensibility.KmhClientEventBus.Instance.RaiseGrantReceived(
-                                new KMH.Sdk.Client.Events.KmhGrantReceivedEvent { Kind = "item_payloads", Quantity = total });
-                            break;
-                        // Nothing placed: left owed, so it lands on a later join once this game has the content.
-                        case ColonyGoods.PayloadDelivery.Blocked: Delivery.KmhGrantNotice.Blocked(desc, blocked, deliveryId); break;
-                        case ColonyGoods.PayloadDelivery.Partial:
-                            Delivery.GameComponent_KMHDeliveryReceipts.RecordDelivered(deliveryId);
-                            Delivery.KmhGrantNotice.PartlyDelivered(desc, failed);
-                            break;
-                        default: GrantUndelivered(desc); break;
-                    }
+                    ColonyGoods.PayloadDelivery landed = ColonyGoods.DeliverPayloads(req.Payloads, out string blocked, out string failed);
+                    // Nothing placed: left owed, so it lands on a later join once this game has the content.
+                    if (landed == ColonyGoods.PayloadDelivery.Blocked) { Delivery.KmhGrantNotice.Blocked(desc, blocked, deliveryId); return; }
+                    Delivery.KmhGrantDecision.Report(landed, desc, deliveryId, failed,
+                        () => Received(desc, new KMH.Sdk.Client.Events.KmhGrantReceivedEvent { Kind = "item_payloads", Quantity = (int)System.Math.Min(int.MaxValue, total) }),
+                        () => Delivery.KmhGrantNotice.NotPlaced(desc));
                 });
                 return;
             }
@@ -280,48 +292,32 @@ namespace KMHPatch.Features.Treasury
                 if (Delivery.GameComponent_KMHDeliveryReceipts.HeldAlready(deliveryId)) return;
                 if (kind == "item")
                 {
-                    // DeliverKey restores material+quality from the composed key, and returns false for a removed mod's def.
+                    // The key restores material and quality, and a removed mod's def is refused before anything is placed.
                     string desc = $"×{amount} {ItemKeys.LabelForKey(defName)}";
                     string blocked = ColonyGoods.WhyCannotDeliverKey(defName);
                     if (blocked != null) { Delivery.KmhGrantNotice.Blocked(desc, blocked, deliveryId); return; }
-                    bool canDeliver = ColonyGoods.CanDeliverNow();
-                    switch (Delivery.KmhGrantDecision.Decide(canDeliver && ColonyGoods.DeliverKey(defName, amount), canDeliver))
-                    {
-                        case Delivery.KmhGrantOutcome.Delivered:
-                            Delivery.GameComponent_KMHDeliveryReceipts.RecordDelivered(deliveryId);
-                            KmhNotifications.Positive($"Received {desc}");
-                            Extensibility.KmhClientEventBus.Instance.RaiseGrantReceived(
-                                new KMH.Sdk.Client.Events.KmhGrantReceivedEvent { Kind = "item", ItemDefName = defName, Quantity = amount });
-                            break;
-                        case Delivery.KmhGrantOutcome.Held:      Delivery.KmhPendingDelivery.HoldItemKey(defName, amount, desc, deliveryId); break;
-                        default:                                 GrantUndelivered(desc); break;
-                    }
+                    if (amount > ColonyGoods.MostPerDelivery(defName)) { Delivery.KmhGrantNotice.TooLarge(desc, deliveryId); return; }
+                    if (!ColonyGoods.CanDeliverNow()) { Delivery.KmhPendingDelivery.HoldItemKey(defName, amount, desc, deliveryId); return; }
+                    Delivery.KmhGrantDecision.Report(ColonyGoods.LandKey(defName, amount), desc, deliveryId, null,
+                        () => Received(desc, new KMH.Sdk.Client.Events.KmhGrantReceivedEvent { Kind = "item", ItemDefName = defName, Quantity = amount }),
+                        () => Delivery.KmhGrantNotice.NotPlaced(desc));
                 }
                 else
                 {
                     string desc = $"{amount} silver";
-                    bool canDeliver = ColonyGoods.CanDeliverNow();
-                    switch (Delivery.KmhGrantDecision.Decide(canDeliver && ColonyGoods.DeliverSilver(amount), canDeliver))
-                    {
-                        case Delivery.KmhGrantOutcome.Delivered:
-                            Delivery.GameComponent_KMHDeliveryReceipts.RecordDelivered(deliveryId);
-                            KmhNotifications.Positive($"Received {desc}");
-                            Extensibility.KmhClientEventBus.Instance.RaiseGrantReceived(
-                                new KMH.Sdk.Client.Events.KmhGrantReceivedEvent { Kind = "silver", Silver = amount });
-                            break;
-                        case Delivery.KmhGrantOutcome.Held:      Delivery.KmhPendingDelivery.HoldSilver(amount, desc, deliveryId); break;
-                        default:                                 GrantUndelivered(desc); break;
-                    }
+                    if (amount > ColonyGoods.MostPerDelivery(null)) { Delivery.KmhGrantNotice.TooLarge(desc, deliveryId); return; }
+                    if (!ColonyGoods.CanDeliverNow()) { Delivery.KmhPendingDelivery.HoldSilver(amount, desc, deliveryId); return; }
+                    Delivery.KmhGrantDecision.Report(ColonyGoods.LandSilver(amount), desc, deliveryId, null,
+                        () => Received(desc, new KMH.Sdk.Client.Events.KmhGrantReceivedEvent { Kind = "silver", Silver = amount }),
+                        () => Delivery.KmhGrantNotice.NotPlaced(desc));
                 }
             });
         }
 
-        // Already debited and unplaceable even with a drop site (no-drop-site is held for retry instead), so never silent.
-        private static void GrantUndelivered(string desc)
+        private static void Received(string desc, KMH.Sdk.Client.Events.KmhGrantReceivedEvent e)
         {
-            KmhNotifications.Alert("Withdrawal not delivered",
-                $"Colony Nexus withdrew {desc} from your vault but couldn't place it in your colony (a missing mod or no valid " +
-                "drop cell). Your vault was already charged. Take a screenshot and ask the server owner to restore it.");
+            KmhNotifications.Positive($"Received {desc}");
+            Extensibility.KmhClientEventBus.Instance.RaiseGrantReceived(e);
         }
 
         private static void OnSnapshot(KmhEnvelope env)

@@ -141,6 +141,8 @@ namespace KMHPatch.Features.Rwt
             LastVerified = plan.Verifiable;
             if (!plan.Verifiable) KmhLog.Warn($"RWT install: {plan.Asset.Name} has no published checksum; installing it unverified as the player chose.");
 
+            // A cancel after the download still counts: the player was told it stopped, so nothing may be swapped in.
+            ct.ThrowIfCancellationRequested();
             Stage = RwtInstallStage.Extracting;
             // Unpacked beside Mods so activation is a same-drive rename; the cache's drive may not be the Steam library's.
             RwtCopies.SweepIncoming();
@@ -168,6 +170,8 @@ namespace KMHPatch.Features.Rwt
                 return;
             }
 
+            // The last point a cancel can stop it: activating moves the player's live copy aside.
+            if (ct.IsCancellationRequested) { DeleteQuietly(staging); ct.ThrowIfCancellationRequested(); }
             Stage = RwtInstallStage.Activating;
             if (!Activate(payload, plan.Release.Version, plan.Verifiable, out string why)) { DeleteQuietly(staging); Fail(why); return; }
             DeleteQuietly(staging);

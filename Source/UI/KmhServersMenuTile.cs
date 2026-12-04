@@ -81,8 +81,6 @@ namespace KMHPatch.UI
             return n;
         }
 
-        public static string CountsLine() => CountsLine(true);
-
         private static string CountsLine(bool withJoinable)
         {
             // Never invented: an unfinished first refresh says so rather than showing a confident zero.
@@ -114,15 +112,6 @@ namespace KMHPatch.UI
             string brief = "● " + counts, briefest = "● " + CountsLine(false);
             if (Text.CalcSize(brief).x <= width) return brief;
             return briefest.Truncate(width);
-        }
-
-        // For the test driver, which runs outside the card's own font.
-        public static string CardLineForTest(float width)
-        {
-            GameFont was = Text.Font;
-            Text.Font = GameFont.Tiny;
-            try { return CardLine(width, out _); }
-            finally { Text.Font = was; }
         }
     }
 }

@@ -228,10 +228,36 @@ namespace KMHPatch.Features.Rwt
         internal static string NewPreviousSlot()
             => Path.Combine(PreviousRoot, $"{RwtAssetClassifier.ClientWorkshopId}-{DateTime.UtcNow:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N").Substring(0, 6)}");
 
-        internal static bool UseWorkshop(out string why)
+        internal static Func<string> LoadedFromForTest;
+
+        // RimWorld 1.7 maps loaded assemblies, and Windows will not move a folder holding a mapped file.
+        internal static bool LocalCopyLoaded => IsUnder(LoadedFromForTest != null ? LoadedFromForTest() : RwtCompat.LoadedFrom, LocalCopy);
+
+        internal static bool IsUnder(string file, string root)
+        {
+            if (string.IsNullOrEmpty(file) || string.IsNullOrEmpty(root)) return false;
+            try
+            {
+                string dir = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                return Path.GetFullPath(file).StartsWith(dir, StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception) { return false; }
+        }
+
+        internal static string WorkshopVersion() => VersionOfCopy(WorkshopCopy());
+
+        // byWorkshopId: the Mods copy stays and the mod list names the Workshop copy by its "_steam" id.
+        internal static bool UseWorkshop(out string why, out bool byWorkshopId)
         {
             why = "";
+            byWorkshopId = false;
             if (!Directory.Exists(LocalCopy)) return true;
+            if (LocalCopyLoaded)
+            {
+                byWorkshopId = true;
+                KmhLog.Info("RWT: the copy in Mods is the one running, so the Workshop copy is picked by its \"_steam\" id instead.");
+                return true;
+            }
             RememberOriginal();
             string slot = NewPreviousSlot();
             try
@@ -240,6 +266,12 @@ namespace KMHPatch.Features.Rwt
                 bool players = !IsKmhCopy(LocalCopy);
                 Directory.Move(LocalCopy, slot);
                 if (players) NoteParkedOriginal(slot);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                byWorkshopId = true;
+                KmhLog.Info($"RWT: the copy in Mods could not be set aside ({ex.Message}); the Workshop copy is picked by its \"_steam\" id instead.");
+                return true;
             }
             catch (Exception ex) { why = ex.Message; return false; }
             KmhLog.Info($"RWT: the copy in Mods was set aside ({slot}); the Steam Workshop copy loads on the next start.");
@@ -291,6 +323,8 @@ namespace KMHPatch.Features.Rwt
         {
             public bool HadLocal;
             public string ParkedAs = "";
+            // A first restore pointed the list at the Workshop copy; the player's own copy coming back points it home again.
+            public bool PointedAtWorkshop;
         }
 
         internal static bool HasOriginal => File.Exists(OriginalPath);
@@ -331,14 +365,20 @@ namespace KMHPatch.Features.Rwt
             catch (Exception) { return null; }
         }
 
-        internal static bool RestoreOriginal(out bool changed, out string why)
+        internal static bool RestoreOriginal(out bool changed, out string why) => RestoreOriginal(out changed, out why, out _);
+
+        // listId: the RWT id the restored mod list must name, or null to leave it as restored.
+        internal static bool RestoreOriginal(out bool changed, out string why, out string listId)
         {
-            changed = false; why = "";
+            changed = false; why = ""; listId = null;
             Original o = ReadOriginal();
             if (o == null) { if (File.Exists(OriginalPath)) TryDelete(OriginalPath); return true; }
+            bool ours = Directory.Exists(LocalCopy) && IsKmhCopy(LocalCopy);
+            bool workshop = Directory.Exists(WorkshopCopy() ?? "");
+            if (ours && workshop && LocalCopyLoaded) return PickWorkshopById(o, out why, out listId);
             try
             {
-                if (Directory.Exists(LocalCopy) && IsKmhCopy(LocalCopy))
+                if (ours)
                 {
                     Directory.CreateDirectory(PreviousRoot);
                     Directory.Move(LocalCopy, NewPreviousSlot());
@@ -348,11 +388,34 @@ namespace KMHPatch.Features.Rwt
                 {
                     Directory.Move(o.ParkedAs, LocalCopy);
                     changed = true;
+                    if (o.PointedAtWorkshop) listId = Mods.KmhModPlan.RwtId;
                 }
+            }
+            catch (Exception ex) when (ours && workshop && !changed && (ex is IOException || ex is UnauthorizedAccessException))
+            {
+                return PickWorkshopById(o, out why, out listId);
             }
             catch (Exception ex) { why = ex.Message; return false; }
             TryDelete(OriginalPath);
+            if (changed && !Directory.Exists(LocalCopy)) listId = Mods.KmhModPlan.RwtId;
             if (changed) KmhLog.Info("RWT: your own RimWorld Together setup is back; it loads on the next start.");
+            return true;
+        }
+
+        private static bool PickWorkshopById(Original o, out string why, out string listId)
+        {
+            listId = Mods.KmhModPlan.RwtId + Mods.KmhModPlan.SteamDuplicateSuffix;
+            why = "";
+            KmhLog.Info("RWT: Colony Nexus's copy in Mods is open in RimWorld, so the Workshop copy is picked by its \"_steam\" id.");
+            if (o.HadLocal && o.ParkedAs.Length > 0 && Directory.Exists(o.ParkedAs))
+            {
+                o.PointedAtWorkshop = true;
+                try { Persistence.KmhAtomicFile.Write(OriginalPath, JsonConvert.SerializeObject(o)); }
+                catch (Exception ex) { KmhLog.Warn($"RWT: could not note that the mod list now names the Workshop copy: {ex.Message}"); }
+                why = UI.KmhText.Get("KMH_Restore_RwtAfterRestart", "your own RimWorld Together copy goes back once you restart RimWorld and restore again");
+                return false;
+            }
+            TryDelete(OriginalPath);
             return true;
         }
 

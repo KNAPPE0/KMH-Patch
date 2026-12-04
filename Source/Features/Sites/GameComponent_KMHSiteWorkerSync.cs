@@ -22,6 +22,8 @@ namespace KMHPatch.Features.Sites
         // Per colonist, not per site: a per-tile key lets one pawn's presence overwrite another's.
         private readonly Dictionary<(int Tile, int PawnLoadId), bool> _lastPresent  = new Dictionary<(int, int), bool>();
         private readonly HashSet<(int Tile, int PawnLoadId)>          _deadNotified = new HashSet<(int, int)>();
+        private readonly Dictionary<(int Tile, int PawnLoadId), (int Tick, float Real)> _retryAt = new Dictionary<(int, int), (int, float)>();
+        internal const int MismatchRetryTicks = 60000;
 
         public GameComponent_KMHSiteWorkerSync(Game game) { }
 
@@ -36,6 +38,7 @@ namespace KMHPatch.Features.Sites
         private void Sync()
         {
             if (!KmhDispatcher.IsKmhServer || !SiteCache.HasSnapshot) return;
+            _pawnsThisPass = null;
             List<SiteEntry> sites = SiteCache.Snapshot?.Sites;
             string me = KmhSession.Me;
             if (sites == null || string.IsNullOrEmpty(me)) return;
@@ -43,21 +46,16 @@ namespace KMHPatch.Features.Sites
             WorldComponent_KMHSiteWorkers holding = WorldComponent_KMHSiteWorkers.Instance;
 
             Dictionary<int, SiteEntry> byTile = new Dictionary<int, SiteEntry>();
-            HashSet<int> myWorkerTiles = new HashSet<int>();
             foreach (SiteEntry s in sites)
-            {
-                if (s == null || s.Tile < 0) continue;
-                byTile[s.Tile] = s;
-                if (SiteWorkerKey.Works(s, me)) myWorkerTiles.Add(s.Tile);
-            }
+                if (s != null && s.Tile >= 0) byTile[s.Tile] = s;
 
             // Must run before reconciliation: a load can lose the record->pawn cross-ref and the Recall button with it.
             holding?.AdoptOrphansFromSnapshot(sites, me);
 
-            // Recalls anything orphaned, so no pawn can stay stuck inside a site that is gone.
+            // Recalls anything orphaned, so no pawn can stay stuck inside a site that is gone or that refused it.
             holding?.SyncClaims(
                 (tile, user) => byTile.ContainsKey(tile),
-                (tile, user) => myWorkerTiles.Contains(tile));
+                (tile, user, pawnLoadId) => Claimed(byTile, me, tile, pawnLoadId));
 
             foreach (SiteEntry s in sites)
             {
@@ -80,6 +78,7 @@ namespace KMHPatch.Features.Sites
                 {
                     WorkerProgressDto wp = kv.Value;
                     if (wp.PawnLoadId <= 0 || reported.Contains(wp.PawnLoadId)) continue;
+                    if (holding != null && holding.HoldsLoadId(wp.PawnLoadId)) continue;
                     Pawn pawn = FindColonist(wp.PawnLoadId);
                     if (pawn == null || pawn.Dead)
                     {
@@ -89,6 +88,7 @@ namespace KMHPatch.Features.Sites
                             // Names the colonist, so one dead pawn does not pull the whole crew off the site.
                             SiteHandler.TryLeave(s.Tile, wp.PawnLoadId);
                             _lastPresent.Remove((s.Tile, wp.PawnLoadId));
+                            _retryAt.Remove((s.Tile, wp.PawnLoadId));
                         }
                         continue;
                     }
@@ -106,12 +106,28 @@ namespace KMHPatch.Features.Sites
             bool mismatch = serverPaused == present;   // present but server paused, or absent but server active
             int loadId = pawn?.thingIDNumber ?? (wp?.PawnLoadId ?? -1);
             var slot = (s.Tile, loadId);
-            if (_lastPresent.TryGetValue(slot, out bool was) && was == present && !mismatch) return;
+            bool known = _lastPresent.TryGetValue(slot, out bool was) && was == present;
+            int now = Find.TickManager.TicksGame;
+            float nowReal = UnityEngine.Time.realtimeSinceStartup;
+            _retryAt.TryGetValue(slot, out (int Tick, float Real) retryAt);
+            if (!ShouldReport(known, mismatch, now, retryAt.Tick, nowReal, retryAt.Real)) return;
             _lastPresent[slot] = present;
             int lvl = SkillLevelOf(pawn, s.RelevantSkillDef);
             string name = pawn?.Name?.ToStringShort ?? pawn?.LabelShortCap ?? (wp?.PawnName ?? "");
-            SiteHandler.TryJoin(s.Tile, lvl, name, loadId, present);
+            // An unsent report is retried next pass, as before; only a delivered one that stays mismatched waits.
+            _retryAt[slot] = SiteHandler.TryJoin(s.Tile, lvl, name, loadId, present)
+                ? (now + MismatchRetryTicks, nowReal + Speed.KmhGamePace.ThirdSpeedSeconds(MismatchRetryTicks))
+                : (now, nowReal);
         }
+
+        // Each held colonist needs its own row: a refused join leaves the player's other rows at that site, not one for it.
+        internal static bool Claimed(Dictionary<int, SiteEntry> byTile, string me, int tile, int pawnLoadId)
+            => byTile.TryGetValue(tile, out SiteEntry s) && SiteWorkerKey.For(s, me, pawnLoadId) != null;
+
+        // Still mismatched after reporting this state means the server refused it (a full site): each refusal is a toast,
+        // so the report that takes a freed slot is retried daily, not on every pass, and never faster than third speed's day.
+        internal static bool ShouldReport(bool known, bool mismatch, int now, int retryAt, float nowReal = 0f, float retryAtReal = 0f)
+            => !known || (mismatch && now >= retryAt && nowReal >= retryAtReal);
 
         private static bool IsPawnAtSite(Pawn pawn, int tile)
         {
@@ -119,22 +135,23 @@ namespace KMHPatch.Features.Sites
             return car != null && car.IsPlayerControlled && car.Tile == tile;
         }
 
-        private static Pawn FindColonist(int loadId)
+        // Every pawn the game holds, so one in a transport pod, a travelling ship or a container is not taken for dead.
+        // Gathered once per pass: the game builds that list anew on each call, thousands of pawns in a long game.
+        private Dictionary<int, Pawn> _pawnsThisPass;
+
+        private Pawn FindColonist(int loadId)
         {
-            try
+            if (_pawnsThisPass == null)
             {
-                foreach (Caravan car in Find.WorldObjects.Caravans)
+                _pawnsThisPass = new Dictionary<int, Pawn>();
+                try
                 {
-                    if (car == null || !car.IsPlayerControlled) continue;
-                    foreach (Pawn p in car.PawnsListForReading)
-                        if (p != null && p.thingIDNumber == loadId) return p;
+                    foreach (Pawn p in PawnsFinder.AllMapsWorldAndTemporary_AliveOrDead)
+                        if (p != null && !_pawnsThisPass.ContainsKey(p.thingIDNumber)) _pawnsThisPass[p.thingIDNumber] = p;
                 }
-                foreach (Map map in Find.Maps)
-                    foreach (Pawn p in map.mapPawns.AllPawnsSpawned)
-                        if (p != null && p.thingIDNumber == loadId) return p;
+                catch { }
             }
-            catch { }
-            return null;
+            return _pawnsThisPass.TryGetValue(loadId, out Pawn found) ? found : null;
         }
 
         private static void GrantSiteXp(Pawn pawn, string skillDefName)

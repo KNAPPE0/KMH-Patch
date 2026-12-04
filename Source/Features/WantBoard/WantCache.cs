@@ -5,26 +5,14 @@ namespace KMHPatch.Features.WantBoard
 {
     public static class WantCache
     {
-        public static WantSnapshot Snapshot       { get; private set; }
-        public static DateTime     LastUpdatedUtc { get; private set; } = DateTime.MinValue;
-        public static bool         HasSnapshot    => Snapshot != null;
+        private static readonly KmhSnapshotCache<WantSnapshot> _c = new KmhSnapshotCache<WantSnapshot>("Want", s => s.Revision);
 
-        public static event Action Updated;
+        public static WantSnapshot Snapshot       => _c.Snapshot;
+        public static DateTime     LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool         HasSnapshot    => _c.HasSnapshot;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
-        internal static void Apply(WantSnapshot snapshot)
-        {
-            // Two transports can deliver out of order; Clear() on disconnect lets a new server's lower revision still apply.
-            if (snapshot == null) return;
-            if (Snapshot != null && snapshot.Revision < Snapshot.Revision) return;
-            Snapshot       = snapshot;
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Want");
-        }
-
-        internal static void Clear()
-        {
-            Snapshot       = null;
-            LastUpdatedUtc = DateTime.MinValue;
-        }
+        internal static void Apply(WantSnapshot snapshot) => _c.Apply(snapshot);
+        internal static void Clear() => _c.Clear();
     }
 }

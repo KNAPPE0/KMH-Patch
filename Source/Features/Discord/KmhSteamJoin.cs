@@ -47,7 +47,5 @@ namespace KMHPatch.Features.Discord
             if (string.IsNullOrEmpty(serverId)) return;
             KmhPresenceJoin.Accept(KmhPresenceJoin.Prefix + serverId);
         }
-
-        internal static void ResetForTest() => _startupHandled = false;
     }
 }

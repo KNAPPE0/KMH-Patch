@@ -19,7 +19,6 @@ namespace KMHPatch.Features.Friends
         public static string ErrorCode { get; private set; } = "";
         public static int LastMatched { get; private set; }
         public static int LastAdded { get; private set; }
-        public static DateTime LastRunUtc { get; private set; }
 
         // Only the slot: this client's retry timing is its own, not the shared interval backoff.
         private static readonly Global.KmhPollGate _gate = Global.KmhPollGate.SlotOnly();
@@ -39,7 +38,6 @@ namespace KMHPatch.Features.Friends
         {
             State = SteamDiscoveryState.Idle;
             ErrorCode = ""; LastMatched = LastAdded = 0;
-            LastRunUtc = default;
             _ranThisLaunch = false;
         }
 
@@ -47,9 +45,14 @@ namespace KMHPatch.Features.Friends
         public static void RunOnceIfOffered()
         {
             if (_ranThisLaunch || !Offered) return;
+            // Friends' ids leave the PC only once the player's own setting is loaded and on.
+            if (KmhPrivacyClient.State != PrivacyState.Loaded) { KmhPrivacyClient.RefreshIfNeeded(); return; }
             _ranThisLaunch = true;
-            Run();
+            if (MayUpload(KmhPrivacyClient.State, KmhPrivacyClient.SteamDiscovery)) Run();
+            else State = SteamDiscoveryState.Refused;
         }
+
+        internal static bool MayUpload(PrivacyState privacy, bool steamDiscovery) => privacy == PrivacyState.Loaded && steamDiscovery;
 
         public static void Run()
         {
@@ -71,6 +74,11 @@ namespace KMHPatch.Features.Friends
         {
             string token = Token;
             if (token.Length == 0) { State = SteamDiscoveryState.Idle; return; }
+            if (!MayUpload(KmhPrivacyClient.State, KmhPrivacyClient.SteamDiscovery))
+            {
+                State = KmhPrivacyClient.State == PrivacyState.Loaded ? SteamDiscoveryState.Refused : SteamDiscoveryState.Unavailable;
+                return;
+            }
 
             // An empty list is sent: it tells Global the stored evidence no longer holds. Only a failed read stops here.
             List<ulong> ids;
@@ -95,7 +103,6 @@ namespace KMHPatch.Features.Friends
             LastMatched = (int?)r.Body["matched"] ?? 0;
             // "pending" is always empty: Global keeps it only for older clients.
             LastAdded   = (r.Body["added"]   as JArray)?.Count ?? 0;
-            LastRunUtc  = DateTime.UtcNow;
             ErrorCode = "";
             State = SteamDiscoveryState.Done;
 

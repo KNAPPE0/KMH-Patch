@@ -3,6 +3,254 @@
 All notable changes to the KMH: Colony Nexus client mod (called KMH Patch before v1.3.1). Versions follow the
 KMH build number shared with the Colony Nexus Server Addon.
 
+## v1.4.0
+
+A client update for v1.3.1 (build rel-293, the same build as the v1.4.0 server addon), with new features, performance work and fixes. It still speaks protocol
+v3, so it plays on every v1.3.1 server, v1.3.1.2 included, and a v1.3.1.2 client keeps playing on a v1.4.0 server,
+which asks it by letter to update. It includes everything in v1.3.1.2.
+
+The notes are grouped: compatibility, what is new, what is faster, what was changed or fixed, and what was fixed
+after the first release candidate.
+
+### Compatibility
+
+- **RimWorld 1.7** with RimWorld Together 26.11.21.1 (servers may run its re-release "26.11.21.1 (1)"), 26.11.2.1
+  or 26.10.20.1. **RimWorld 1.6** with RimWorld Together 26.10.15.1. The mod still carries its builds for the older
+  RimWorld Together generations from 26.5.24.1 on. Your RimWorld Together must be the same release as the server's.
+- A save made with v1.4.0 holds one new game component, for the update letter. Loading that save with v1.3.1.x logs
+  "could not find class" and loses nothing.
+- A community translation made for v1.3.1.2 lacks the 115 new texts; English shows in their place.
+- The fourth game speed needs a v1.4.0 server; on an older one there is no fourth button, and key 4 says why.
+- Discord linking on the Account page needs Colony Nexus Global's update: until it is live the page offers no Connect
+  button, and servers keep using their one-time link codes. Once it is live, a v1.3.1.x client can no longer finish
+  Connect Discord, and a link made before counts only after you confirm it once in game with v1.4.0.
+
+### New in this release
+
+- **A fourth game speed.** On a server that allows it, a fourth button sits beside RimWorld's time controls and key 4
+  selects it, for every player, not only RimWorld Together admins in development mode. It is RimWorld's own fourth
+  speed, so pauses, forced slowdowns and RimWorld Together's synchronous sessions work as before, and key 4 does
+  nothing while a window that pauses the game is open. Where the server's owner has turned it off the button is
+  dimmed, and if that happens while you play, the game drops back to third speed and tells you.
+- **A chat key.** Key 6 opens Colony Nexus chat where you left it: Global Chat anywhere, a server's chats on that
+  server, your guild chat while you are in the guild. Pressed again, it closes the Communications window; in a text
+  field it types a 6. It works in a game, not on the main menu. Change it in RimWorld's keyboard settings, under
+  Colony Nexus; the Communications tile's tooltip names the key.
+- **A key for the Colony Nexus tab.** RimWorld's keyboard settings list "Colony Nexus tab" among the main tabs,
+  unbound, so you can give it any free key.
+- **Discord, linked once.** The Account page has one Discord section. Connect Discord opens Colony Nexus Global's
+  page, which hands you to Discord's sign-in; you confirm in the browser and then in game ("Link Discord @username
+  (id ...) to your Colony Nexus account?", with Confirm and "That's not me"). A link made before this release waits
+  for one confirmation in game. The section shows the linked @username, Unlink and Change account, and the servers
+  that can see your Discord, each with Revoke. It says in words when a link timed out, was cancelled, could not reach
+  Colony Nexus Global or belongs to another account, and when the list of servers could not be loaded.
+- **Each server asks before it uses your Discord.** When you join a server with a Discord bot, it asks "Use Discord
+  @username (id ...) on <server>?". Use approves that server on Colony Nexus Global, which then tells the server
+  which Discord account is yours; Not on this server shares nothing. The question waits until your colony has
+  loaded. A server without a Discord bot asks nothing, and the Account page says it does not use Discord. Where a
+  server cannot use the link, its one-time link code still works, and the code window now shows the confirm step.
+  Once you approve a server, its Colony Nexus tab and Communications show your Discord as linked; other players
+  still see only links made with a code.
+- **Server browser.** Click a server's address to copy it. Copy mod list copies its mods in load order, with package
+  ids, DLC and Steam Workshop links. A double-click joins wherever the Join button would, and the list says how many
+  offline servers it hides.
+- **Why you are back at the main menu.** When the mod-settings check takes you out of a server, the main menu says
+  why and what to do: restart RimWorld, put your own settings back, or join again.
+- **Colony Nexus tab.** Auctions, Want Board and Mail have their own tiles, and the Guild Hall tile counts your
+  invites.
+- **Your reports.** My reports opens from the Report window too.
+- **Deposits.** A message tells you when pending deposits have reached your save and are final, so you can spend
+  them.
+
+### Performance
+
+- On RimWorld 1.7, joining a server took 10-19 % less time in testing and rejoining 15-18 % less; Colony Nexus's own
+  cost per frame stayed under 0.01 ms in that test.
+- The fourth speed button costs 3-5 µs a frame on RimWorld 1.7 and 8-9 µs on 1.6, nearly all of it RimWorld drawing
+  one more button; its own logic allocates nothing. The chat key check costs well under 1 µs.
+- **Lighter joins and refreshes.** On a v1.4.0 server each board arrives once at join instead of three or four times,
+  an open window that asks again for a board that has not changed gets a short "unchanged" answer and redraws the
+  copy it holds, and the site and item catalogs are uploaded only to a server that does not hold them yet. Large
+  messages are put together on RimWorld Together's network thread instead of the game's. On an older server
+  everything works as before.
+
+### Changes and fixes
+
+#### Deposits, withdrawals and deliveries
+
+- **A deposit counts as done only once your save really holds it.** RimWorld logs a failed save and carries on, and
+  Colony Nexus confirmed pending deposits as soon as a save began, so a save that never reached the disk could leave
+  the goods both in the vault and in the saved colony. The save file is now read back first. After a failed save
+  the deposit stays pending, the game says so ("A save did not reach the disk ..."), and the next save that lands
+  confirms it. "Save now" is available again at once after a failed save.
+- **Food keeps its ingredients.** Kibble lost its ingredient list when it was banked, and meals made from different
+  ingredients folded into one stack that kept only one list. Ingredient lists now survive the vault, the marketplace
+  and deliveries, and food made from different ingredients shows as separate rows.
+- **Withdrawals ask for what one delivery can land.** "Withdraw all" no longer asks the server for more than it
+  allows; a large vault empties in several withdrawals.
+- **Every delivery reports what really arrived.** A caravan delivery that failed part-way was reported as "nothing
+  placed" and the server sent it again at the next join; it is now acknowledged as partly delivered, so nothing
+  arrives twice, and a delivery that could not be placed at all stays owed. Every kind of delivery is capped at
+  1,000 stacks and an oversized one is refused before anything is built. A deposit that fails while splitting a
+  stack says which pieces it could not give back.
+- The deposit entry under a guild's treasury title opens the guild donation, and every spending screen reads your
+  personal vault, not whichever vault arrived last.
+- Goods held in mail, bounties and site storage count toward raid wealth at their real value (stuffed and quality
+  items counted nothing before), and parked Colony Nexus wealth counts toward one home map only.
+- A loaded save keeps one save id across reloads, and a new colony gets its own, which matters on servers that reset
+  a player's economy for a new save.
+
+#### Connection and joining
+
+- **The Colony Nexus connection comes back after it drops.** When the connection to the server was replaced (a network
+  hiccup, a stalled game, a server that closed a link it could not write to), the reconnect could be refused: a
+  second greeting from the server at join could leave the client holding a sign-in token the server had already used,
+  and every retry then failed, leaving Colony Nexus on the slower RimWorld Together chat for the rest of the session (or
+  off, where the server allows no chat fallback). The client now keeps the token from its own last connection and tries
+  the greeting's only if that one is refused.
+- **After a reconnect, Colony Nexus shows the server's current state.** Anything the server sent while the connection
+  was being replaced, such as a new vault balance, was lost with it, and only windows that were open refreshed; the
+  rest kept showing old values until opened. A reconnect now asks for every snapshot again (at most every 30 seconds;
+  a second reconnect inside them is caught up afterwards).
+- **An outdated copy says so.** The client reports its exact build when it joins, and the server names the client
+  release it was built for. A client older than that release gets a letter asking the player to update, including
+  the fix for a copy installed from a zip, which keeps loading instead of the Workshop one.
+- **RimWorld Together's server browser no longer sits on WAIT.** When its service dropped the connection, RWT's client
+  could not tell, and showed WAIT for a full minute before closing it with no message. A dropped connection is now
+  seen at once, a service that says nothing gives up after 15 seconds, and either way the player is told what happened
+  and can try again. WAIT has a Cancel button, and a late reply can no longer close a newer WAIT.
+- Nothing but the handshake is processed until a Colony Nexus server has introduced itself.
+- Joining while already connected is refused cleanly instead of changing RimWorld Together's address under it, and a
+  new connection starts without anything left over from the last server.
+- Joining from Friends goes through the server browser's checks, including the missing RimWorld Together account
+  prompt. The browser list is no longer rebuilt every frame, an unreadable directory answer waits before retrying,
+  seen servers are saved off the game thread, and a favourite you never joined reads "not joined yet".
+- Colony Nexus Global: the Global chat socket checks the server certificate and reads long messages whole, a short
+  outage no longer hides Global features for the rest of the session, signing out always finishes or says it did
+  not, and Discord link polling keeps going until you finish on Discord.
+
+#### Config Enforcement and Prepare and join
+
+- **A mod saving its own settings no longer restarts RimWorld.** Enforced settings files were compared byte for byte,
+  so a mod that rewrites its settings at start-up, such as Dubs Rimatomics, looked changed on every join: the server's
+  copy went back, the join was refused until a restart, and during play the game asked to restart mid-colony. Files are
+  now compared by their values. Every setting the server enforces has to be there and the same; layout, the byte order
+  mark and fields a newer version of the mod adds do not count.
+- **Newcomers restart once, not twice.** The first join copied the server's files as they were, and the next check
+  merged them and found a difference in layout alone, so Alpha Animals Events, Caravan Adventures and others asked for
+  a second restart. The first copy and every later merge now give the same file, a merge changes the server's file only
+  where one of your personal values really differs, and a merged file keeps the encoding yours had.
+- **Caravan Adventures' setup window switch is enforced.** A marker now has to be a whole word (plurals count), and
+  "window" is personal only next to a display word, as alpha, offset and scale already were. Of about 300 settings in
+  the live server profiles, only disableSetupWindow changes; window positions, colours and LastVersion stay yours.
+- A settings file belongs to the mod with the longest matching folder name, so one mod's safe-mod exemption no longer
+  covers another's file, and the settings lock and the file check agree.
+- Applying a profile copes with a pending restart, a failed mod order and leftover staging files; the consent window
+  counts from the last piece received, so a large profile no longer expires while it downloads, and declining
+  disconnects once without logging an error. Only changes to enforced files wake the settings watcher.
+- Recovering another mod list keeps your own saved list recoverable.
+- For admins, a disconnect ends a profile upload with a reason instead of leaving "Uploading..." for the session.
+- **On RimWorld Together 26.11.2.1 and newer, Workshop mods are matched by folder, as RimWorld Together does.** A
+  hand-installed copy of a Workshop mod shows as missing, and Prepare subscribes the Workshop item.
+- **RimWorld 1.7: switching or restoring RimWorld Together works while it is loaded.** It failed with "Access to the
+  path ... is denied"; now it works, at the cost of at most one more restart (Prepare allows four).
+- Prepare asks before each unsubscribe on its own, Cancel stops a RimWorld Together download, and a Workshop
+  subscription that went through is no longer reported as failed.
+
+#### Windows, boards and chat
+
+- One player picker for guild invites, mail and direct messages.
+- Enter confirms single-line and amount fields and adds a line in multi-line editors, so a quest description or a
+  proof is no longer lost by pressing Enter.
+- Every version label reads "1.4.0 · rel-288", and RimWorld Together's dialog footer shows the full version.
+- New-message and unread counts are right, Comms and the chat pop-out refresh an open guild chat or DM, Global Chat
+  mentions use your Global name, and chat toasts mark Discord senders like the chat does.
+- When a server switches player blocking off, your kept blocks are shown as not enforced and can still be removed.
+- Chat media: GIFs are decoded off the game thread, large pictures finish arriving, and a failed fresh link says so.
+  Videos are cached per server (videos cached by v1.3.1.2 are downloaded once more), Full works in the video window,
+  and leaving fullscreen keeps the pop-out playing.
+- Marketplace: the payout preview rounds like the server. Auctions: the minimum bid stops at the buyout. Mail:
+  deleting a mail whose attachment you have not claimed asks first. "Request sent" messages are neutral, not green.
+- Quests: a build quest counts only structures built after you first see it (one claimed before the update counts
+  from the update), a quest claimed again starts from zero, and kind labels say how each kind is settled.
+- Sites: the screen shows buildings and destinations as the server applies them (Storage is offered only for the
+  share the server stores), the build quote follows the tile, refused worker joins retry once a day without "Join
+  failed" toasts, colonists in pods or ships are no longer reported dead, markers name the real controller, and
+  roads are planned from the site's surface tile. The Colony Nexus tab counts the sites your colonists work.
+- Aurora weather comes back every night of a server event.
+- Server Standings opens one profile at a time and names the real season; the Guild Hall shows donations only and
+  colours the owner; guild settings change only when the server confirms them.
+- The What's New window is rewritten for v1.4.0, in English, German and Spanish.
+
+#### Safer text and privacy
+
+- Text from other players and servers is drawn as plain text: item labels and materials, board notes, quest targets,
+  relaying server names, browser card status, the log viewer, the season archive, My Reports and the server config
+  editor. Nobody can inject formatting or a fake message.
+- The brand-name filter catches Greek and Cyrillic look-alike capitals, a broken character no longer crashes it, and
+  shortened text keeps emoji whole.
+- Reports: paths, tokens and your user name are removed before a report leaves your PC, report titles are no longer
+  logged, and a report meant only for the developers goes through Colony Nexus Global or the server you wrote it on,
+  never another server.
+- Debug logs go only to a server that asks for them and only as you allow; "Stop sharing" switches the setting to
+  Ask. Steam friend ids leave your PC only with friend discovery switched on.
+- Discord rich presence hides the party id along with a hidden server name, logs less about your Discord account, and
+  no longer restarts its client every few seconds; Steam "Join Game" is offered only with presence on.
+- The in-game self-test runs only off a server, outside play.
+
+#### Translations
+
+- 115 texts added since v1.3.1.2 and the unused ones removed; English, German and Spanish now have the same
+  2,350 keys.
+
+#### Extensions (client SDK 1.4.0)
+
+- `RegisterHandler` calls made in `Register` take effect when `Register` returns; an extension whose `Register` or
+  `Name` throws is disabled alone, claims no kinds, and is logged as a warning (event subscriptions it made stay).
+- Every SDK event reaches its handler on the main thread, a frame later when it was raised off it.
+- `IMarketplaceCache.Listings` reports each listing's real `Visibility`, and the whole-silver `TryPost` returns false
+  for a price above 2,147,483 silver instead of clamping it. Quest posts send the full quest draft.
+- A presence provider registered again while its old instance was failing is kept.
+- `MarketplaceHandler.VisibilityPublic` and `QuestHandler.QuestVisibilityPublic`, which were never part of the SDK,
+  are gone; code that used them passes "public".
+- The `ClientExtension` template lists RimWorld 1.7, names the real Colony Nexus Workshop item and resets per server.
+- `ILinkedAccountsCache` still lists only links made with a server's `/kmh link` code; a Discord link a player
+  accepted on that server through Colony Nexus Global is not in it.
+
+### Fixes after the first release candidate
+
+Fixed after the first v1.4.0 release candidate (rel-286), from a full review of v1.4.0 and from community reports.
+
+- A withdrawal that only partly reached a caravan is recorded as partly delivered, so the next join no longer sends
+  it again and doubles what arrived. A deposit that could only partly be given back says so.
+- If the connection drops twice within 30 seconds, closed windows such as the treasury still catch up once the 30
+  seconds have passed.
+- A mod with thousands of entries in its settings no longer stalls the game at each join or settings re-apply.
+- At fourth speed, a quest's automatic check and the daily retry of a refused site worker come no more often than at
+  third speed, so a fast game does not flood the server with them.
+- The first developers' reply to a report you had not seen before is announced; the message says where to read it.
+- When a server and your copy cannot work together, the message names both Colony Nexus releases and what to do,
+  not only protocol numbers.
+- Prepare and join warns that a server which enforces its own mod settings needs one more restart on the first join.
+- Clearer texts: "Join failed" says RimWorld Together is probably still connected to, or leaving, another server;
+  "Not connected" points to Browse servers; the way back from another server's settings names "Restore my original
+  configs"; the browser's mod check no longer shows an internal error code; the Marketplace tile says listings are
+  posted from your Treasury; and guild invites are described as Moderators and above.
+- Sites window: Build is hidden on a server that lets nobody build, it no longer shows Loading for ever when the
+  server sent nothing, and a paused site says when the server no longer allows what it produces.
+- Videos: Play here is offered only where the server can play the video, and a video is fetched from the address
+  your Colony Nexus connection uses, so a server's `PublicApiHost` covers it.
+
+### Privacy notes
+
+- The mod now ships `PRIVACY.md` and `SECURITY.md`: what Colony Nexus shares, with whom and for how long, how to turn
+  each part off, and how to report a security problem privately. The mod's description points to them and says the
+  mod is not official and not endorsed by Ludeon.
+- **Chat and mail text stay out of the Colony Nexus log.** A chat notification is logged by its channel only (for
+  example "DM · message shown"), and a server letter, such as new mail, by its title only. The report window and the
+  log-sharing setting (English, German, Spanish) say so; only a chat link that failed to open can still appear in the
+  log.
+
 ## v1.3.1.2
 
 An optional client update for v1.3.1. It works with every v1.3.1 server, including the v1.3.1.2 server hotfix;

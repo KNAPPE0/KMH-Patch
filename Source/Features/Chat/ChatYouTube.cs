@@ -22,7 +22,11 @@ namespace KMHPatch.Features.Chat
             public string Queued;             // resolved, waiting for the one download slot
             public ChatVideoServer.Answer FromServer;
             public ChatVideoCache.Download Download;
+            // Cancelled, its worker still letting go of the part-file a replay would write to.
+            public ChatVideoCache.Download Stopping;
         }
+
+        internal static bool StillStopping(ChatVideoCache.Download stopping) => stopping != null && !stopping.WorkerDone;
 
         private static readonly Dictionary<string, Entry> _byId = new Dictionary<string, Entry>(StringComparer.Ordinal);
 
@@ -66,8 +70,9 @@ namespace KMHPatch.Features.Chat
                 return;
             }
             // A second click while one is already in flight would start a second download onto the same part-file.
+            // Nor while a stopped one still holds that part-file: its worker deletes it once it lets go.
             if (_byId.TryGetValue(id, out Entry busy)
-                && (busy.Loading || busy.Download != null || busy.Queued != null)) return;
+                && (busy.Loading || busy.Download != null || busy.Queued != null || StillStopping(busy.Stopping))) return;
 
             KmhLog.Info($"YouTube: recognized {id}");
 
@@ -104,6 +109,7 @@ namespace KMHPatch.Features.Chat
             if (e.Download != null)
                 return $"Downloading… {Mathf.RoundToInt(e.Download.Progress * 100f)}% ({e.Download.Megabytes} MB) - click to stop";
             if (e.Queued != null) return "Waiting for another download to finish… - click to cancel";
+            if (StillStopping(e.Stopping)) return "Stopping…";
             if (e.Loading) return "The server is fetching it…";
             return e.Error;
         }
@@ -123,6 +129,7 @@ namespace KMHPatch.Features.Chat
             if (e.Download != null)
             {
                 ChatVideoCache.Cancel(e.Download);   // the download's own thread removes the part once it lets go
+                e.Stopping = e.Download;
             }
             e.Download = null;
             e.Queued = null;
@@ -258,29 +265,6 @@ namespace KMHPatch.Features.Chat
 
             if (!path.Equals("/watch", StringComparison.OrdinalIgnoreCase)) return "";
             return Clean(QueryValue(u.Query, "v"));
-        }
-
-        // Where a link asks playback to begin, in seconds - "?t=90", "?t=1m30s", "&start=90".
-        internal static int StartSecondsOf(string url)
-        {
-            Uri u;
-            try { if (!Uri.TryCreate((url ?? "").Trim(), UriKind.Absolute, out u) || u == null) return 0; }
-            catch { return 0; }
-
-            string t = QueryValue(u.Query, "t");
-            if (t.Length == 0) t = QueryValue(u.Query, "start");
-            if (t.Length == 0) return 0;
-
-            int total = 0, digits = 0;
-            foreach (char c in t)
-            {
-                if (c >= '0' && c <= '9') { digits = digits * 10 + (c - '0'); continue; }
-                if (c == 'h') { total += digits * 3600; digits = 0; continue; }
-                if (c == 'm') { total += digits * 60; digits = 0; continue; }
-                if (c == 's') { total += digits; digits = 0; continue; }
-                return 0;   // not a form this understands, and a wrong offset is worse than none
-            }
-            return total + digits;
         }
 
         private static string QueryValue(string query, string key)

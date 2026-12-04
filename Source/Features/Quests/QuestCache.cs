@@ -5,22 +5,15 @@ namespace KMHPatch.Features.Quests
 {
     public static class QuestCache
     {
-        public static QuestSnapshot Snapshot       { get; private set; }
-        public static DateTime      LastUpdatedUtc { get; private set; } = DateTime.MinValue;
+        private static readonly KmhSnapshotCache<QuestSnapshot> _c = new KmhSnapshotCache<QuestSnapshot>("Quest", s => s.Revision, MakeInert);
 
-        public static bool HasSnapshot => Snapshot != null;
+        public static QuestSnapshot Snapshot       => _c.Snapshot;
+        public static DateTime      LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool          HasSnapshot    => _c.HasSnapshot;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
-        public static event Action Updated;
-
-        internal static void Apply(QuestSnapshot snapshot)
-        {
-            // Two transports can deliver out of order; Clear() on disconnect lets a new server's lower revision apply.
-            if (snapshot == null) return;
-            if (Snapshot != null && snapshot.Revision < Snapshot.Revision) return;
-            Snapshot       = MakeInert(snapshot);
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Quest");
-        }
+        internal static void Apply(QuestSnapshot snapshot) => _c.Apply(snapshot);
+        internal static void Clear() => _c.Clear();
 
         // Written by players and drawn as rich text, so markup is neutralised once here; key fields stay raw.
         internal static QuestSnapshot MakeInert(QuestSnapshot s)
@@ -34,14 +27,11 @@ namespace KMHPatch.Features.Quests
                 q.EscortTargetDescription = UI.KmhDisplayText.Inert(q.EscortTargetDescription);
                 q.ProofText               = UI.KmhDisplayText.Inert(q.ProofText);
                 q.ReviewNote              = UI.KmhDisplayText.Inert(q.ReviewNote);
+                // Def names never hold '<' or '>', so auto-verify matches the same text.
+                q.BuildStructureDefName   = UI.KmhDisplayText.Inert(q.BuildStructureDefName);
+                q.HuntTargetDefName       = UI.KmhDisplayText.Inert(q.HuntTargetDefName);
             }
             return s;
-        }
-
-        internal static void Clear()
-        {
-            Snapshot       = null;
-            LastUpdatedUtc = DateTime.MinValue;
         }
     }
 }

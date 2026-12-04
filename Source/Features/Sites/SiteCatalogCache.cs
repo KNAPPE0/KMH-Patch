@@ -6,7 +6,6 @@ namespace KMHPatch.Features.Sites
     public static class SiteCatalogCache
     {
         public static SiteCatalogSnapshot Catalog { get; private set; }
-        public static bool HasCatalog => Catalog != null;
 
         public static event Action Updated;
 

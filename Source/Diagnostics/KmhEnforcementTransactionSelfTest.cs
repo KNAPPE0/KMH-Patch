@@ -98,6 +98,13 @@ namespace KMHPatch.Diagnostics
                 // Repaired at once, but the restart is asked for: this profile already restarted the game minutes ago.
                 Check("DriftRepairWithinTheLoopWindowAsksInsteadOfRestarting", restarts == 1 && Prompts == promptsBefore + 1
                     && File.ReadAllText(Path.Combine(root, "Config", "settings.xml")) == "<settings>server</settings>");
+                // The player chose Later and rejoins in the same process: the join is refused and the restart asked for again.
+                int failuresRejoin = failures;
+                promptsBefore = Prompts;
+                Receive(zip);
+                Check("RejoinWhileARestartIsPendingRefusesTheJoinAndAsksAgain",
+                    failures == failuresRejoin + 1 && Prompts == promptsBefore + 1 && restarts == 1);
+                promptsBefore = Prompts - 1;
                 File.WriteAllText(Path.Combine(root, "source", "settings.xml"), "<settings>changed</settings>");
                 byte[] changed = ServerShapedZip(Path.Combine(root, "source"));
                 using (var lockedState = new FileStream(statePath, FileMode.Open, FileAccess.Read, FileShare.None))
@@ -344,6 +351,20 @@ namespace KMHPatch.Diagnostics
                     && !EnforcementProfileApplier.RecoveryRequired,
                     $"failures {fReadBack}->{failures} ({lastFailure}), exact={Same(Bytes(modsPath), mine2)}, "
                     + $"journal={File.Exists(journalPath)}, recovery={EnforcementProfileApplier.RecoveryRequired}");
+
+                // The settings had changed and were committed before the order failed: they go back in this session.
+                string gammaBefore = Text(Path.Combine(cfg, "Mod_Gamma.xml"));
+                ModSyncApply.ReadBackOverrideForTest = _ => "<not what was written/>";
+                SetOrder("H-good2c", "brrainz.harmony", "ludeon.rimworld", "nova.rimworldtogether", "knappe.kmh.patch", "server.mod");
+                int fSettings = failures;
+                ReceiveQuietly(zipM2);
+                ModSyncApply.ReadBackOverrideForTest = null;
+                string gammaAfter = Text(Path.Combine(cfg, "Mod_Gamma.xml"));
+                Checked("ModOrderFailureAfterTheSettingsCommitPutsThemBackThisSession",
+                    failures == fSettings + 1 && gammaAfter == gammaBefore && !File.Exists(crashMarkPath)
+                    && !EnforcementProfileApplier.RecoveryRequired && Same(Bytes(modsPath), mine2),
+                    $"failures {fSettings}->{failures} ({lastFailure}), settings '{gammaBefore}' -> '{gammaAfter}', "
+                    + $"crash mark={File.Exists(crashMarkPath)}, recovery={EnforcementProfileApplier.RecoveryRequired}");
 
                 // The process dies after the state is durable but before the journal is cleared: that apply stands.
                 string journalAtCommit = null;
@@ -648,6 +669,20 @@ namespace KMHPatch.Diagnostics
                 Verdict(results, "AServerThatOnlyReordersStillGetsThePlayersOwnListBack",
                     reorderedBack && outcome5 == ModsConfigJournal.RestoreOutcome.Restored && SameBytes(Now(), mine),
                     $"ok={reorderedBack} ({why5}), outcome={outcome5}, now {Ids()}");
+
+                // Picking another list while the player's own is saved must not delete the only copy of theirs.
+                byte[] fourth = ListXml("brrainz.harmony", "ludeon.rimworld", "player.fourth", "nova.rimworldtogether_steam", "knappe.kmh.patch");
+                byte[] rimworldOld = ListXml("brrainz.harmony", "ludeon.rimworld", "player.rimworld", "nova.rimworldtogether_steam", "knappe.kmh.patch");
+                Set(fourth);
+                ServerWrites("browser:e", w1);
+                File.WriteAllBytes(Path.Combine(cfg, "backup_ModsConfig.xml"), rimworldOld);
+                ModsConfigJournal.Candidate fromRimWorld = ModsConfigJournal.RecoverableLists(root).Find(c => c.Source == "rimworld");
+                bool pickedOther = fromRimWorld != null && ModsConfigJournal.RecoverList(root, fromRimWorld, out string why6);
+                File.Delete(Path.Combine(cfg, "backup_ModsConfig.xml"));
+                bool stillOffered = ModsConfigJournal.RecoverableLists(root).Exists(c => SameBytes(c.Bytes, fourth));
+                Verdict(results, "RecoveringAnotherListKeepsThePlayersSavedListRecoverable",
+                    pickedOther && SameBytes(Now(), rimworldOld) && stillOffered,
+                    $"picked={pickedOther}, now {Ids()}, saved list still offered={stillOffered}");
             }
             catch (Exception ex) { results.Add(("ModListRecoveryHarness", false, ex.ToString())); }
             finally
@@ -1052,14 +1087,100 @@ namespace KMHPatch.Diagnostics
                 Verdict(results, "MergingNeverExpandsAServersEntities", merged == serverText && merged.IndexOf("expanded</", StringComparison.Ordinal) < 0,
                     merged.Length > 160 ? merged.Substring(0, 160) : merged);
 
-                // Field names from the live server profiles; raidCompositionMode and the display ones are made up.
+                // Field names from the live server profiles; raidCompositionMode, colorblindTraitChance, playSounds and the display ones are made up.
                 string[] gameplay = { "alphaAnimalSpawnMultiplier", "traderWealthOffsetFromTimesTraded", "currentMilianModifyScale",
-                                      "offsetMultiLayerClothingAmount", "raidCompositionMode" };
-                string[] personal = { "colors", "colorStorage", "disableSetupWindow", "lastLoadingModHash", "LastVersion", "loadingTimesMeasuredToMenu",
+                                      "offsetMultiLayerClothingAmount", "disableSetupWindow", "raidCompositionMode", "colorblindTraitChance" };
+                string[] personal = { "colors", "colorStorage", "lastLoadingModHash", "LastVersion", "loadingTimesMeasuredToMenu", "playSounds",
                                       "MiliraRace_ModSetting_MilianHairColorOffset", "ToolbarWindowPos", "iconScale", "UIScale", "labelOffsetX", "windowposx", "showtooltips" };
                 string misread = string.Join(",", Array.FindAll(gameplay, ConfigHeuristics.IsPersonalField))
                                + " | " + string.Join(",", Array.FindAll(personal, f => !ConfigHeuristics.IsPersonalField(f)));
                 Verdict(results, "AGameplayValueNamedLikeADisplaySettingIsEnforced", misread == " | ", misread);
+
+                // Rimatomics' file as RimWorld saves it; the server's copy is laid out otherwise (LF), as another machine may write it.
+                string nl = Environment.NewLine, decl = "<?xml version=\"1.0\" encoding=\"utf-8\"?>";
+                string rim = decl + "\r\n<SettingsBlock>\r\n\t<ModSettings Class=\"" + own + "\">\r\n\t\t<MannedReactor>True</MannedReactor>\r\n"
+                           + "\t\t<LastVersion>Rimatomics 1.7.2500</LastVersion>\r\n\t</ModSettings>\r\n</SettingsBlock>";
+                string served = rim.Replace("\r\n", "\n");
+                string theirs = rim.Replace("1.7.2500", "1.6.4000").Replace("</ModSettings>", "<colorStorage>blue</colorStorage></ModSettings>");
+                string once = ConfigMerge.MergePreservingPersonal(served, theirs);
+                bool idempotent = ConfigMerge.MergePreservingPersonal(served, null) == served && ConfigMerge.MergePreservingPersonal(served, served) == served
+                    && ConfigMerge.MergePreservingPersonal(served, rim) == served && ConfigMerge.MergePreservingPersonal(served, once) == once
+                    && once.IndexOf("1.6.4000", StringComparison.Ordinal) >= 0 && once.IndexOf("<colorStorage>blue</colorStorage>", StringComparison.Ordinal) >= 0
+                    && once.StartsWith(decl + nl + "<SettingsBlock>" + nl + "\t<ModSettings", StringComparison.Ordinal);
+                Verdict(results, "AMergeChangesTheServersTextOnlyWhereAPersonalValueDiffersAndOnlyOnce", idempotent, once);
+
+                // Layout between elements is not a value, but a setting made of spaces is.
+                string spacedServer = served.Replace("</ModSettings>", "\t\t<separator> </separator>\n\t</ModSettings>");
+                string spacedOnce = ConfigMerge.MergePreservingPersonal(spacedServer, theirs);
+                Verdict(results, "AMergeKeepsASettingMadeOfSpaces",
+                    spacedOnce.IndexOf("<separator> </separator>", StringComparison.Ordinal) >= 0 && spacedOnce.IndexOf("<colorStorage>blue</colorStorage>", StringComparison.Ordinal) >= 0,
+                    spacedOnce);
+
+                // Compared on the game thread at every join and re-apply, so a mod's long exclusion list must cost its length, not its square.
+                string Listed(int count, string layout)
+                {
+                    var sb = new System.Text.StringBuilder("<SettingsBlock><ModSettings><excluded>");
+                    for (int i = 0; i < count; i++) sb.Append(layout).Append("<li>Def_").Append(i).Append("</li>");
+                    return sb.Append("</excluded></ModSettings></SettingsBlock>").ToString();
+                }
+                string flat = Listed(40000, ""), laidOut = Listed(40000, "\n\t\t\t");
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                bool sameList = ConfigMerge.SameValues(flat, laidOut) && ConfigMerge.Enforces(flat, laidOut, false)
+                             && !ConfigMerge.SameValues(flat, laidOut.Replace("Def_39999<", "Def_x<"));
+                long listMs = clock.ElapsedMilliseconds;
+                Verdict(results, "ALongSettingsListIsComparedInTimeThatGrowsWithItsLength", sameList && listMs < 1000,
+                    $"40000 list items, laid out and not, compared three times in {listMs} ms, values judged right={sameList}");
+
+                // A newcomer's first copy is the server's file to the byte, and a later re-apply builds those same bytes.
+                object StateNow() => stateField.GetValue(null);
+                string Generation() => (string)StateNow().GetType().GetProperty("ApplyGeneration").GetValue(StateNow());
+                // A new process: the restart ticket on disk belongs to the boot before it.
+                void NextBoot()
+                {
+                    StateNow().GetType().GetProperty("RestartBootId").SetValue(StateNow(), "previous-process");
+                    applier.GetMethod("SaveState", flags).Invoke(null, null);
+                }
+                string Hash(string p) => File.Exists(p) ? ConfigProfileUtility.Sha256Hex(File.ReadAllBytes(p)) : "<missing>";
+                MethodInfo build = applier.GetMethod("BuildCandidate", flags), reapply = applier.GetMethod("ReapplyIfActive", flags);
+                string firstCopy = "", resaves = "";
+                try
+                {
+                    foreach (bool keep in new[] { true, false })
+                    {
+                        Fresh();
+                        File.Delete(alpha);
+                        EnforcementCache.Apply(false, false, keep, false, false, null, "", new List<string>(), "");
+                        byte[] rimZip = Zip(("Mod_Alpha_AlphaMod.xml", "\uFEFF" + served));
+                        string copy = Path.Combine(profiles, ConfigProfileUtility.Sha256Hex(rimZip), "Mod_Alpha_AlphaMod.xml");
+                        string staging = Path.Combine(root, "rebuilt");
+                        int nudges = restarts + Prompts, failed = failures;
+                        ReceiveQuietly(rimZip);
+                        build.Invoke(null, new object[] { Path.GetDirectoryName(copy), staging, false, null });
+                        if (Hash(alpha) != Hash(copy) || Hash(Path.Combine(staging, "Mod_Alpha_AlphaMod.xml")) != Hash(copy) || restarts + Prompts != nudges + 1)
+                            firstCopy += $" keep={keep}: copied={Hash(alpha) == Hash(copy)}, rebuilt={Hash(Path.Combine(staging, "Mod_Alpha_AlphaMod.xml")) == Hash(copy)}, nudges {nudges}->{restarts + Prompts};";
+
+                        // Rimatomics at its next start: its layout and BOM, a field its newer version adds, a new LastVersion where that is personal.
+                        string resaved = rim.Replace("1.7.2500", keep ? "1.7.2600" : "1.7.2500")
+                                            .Replace("\t\t<LastVersion>", "\t\t<PlutoniumProcessingSpeedInt>4</PlutoniumProcessingSpeedInt>\r\n\t\t<LastVersion>");
+                        File.WriteAllBytes(alpha, ConfigMerge.Encode(resaved, true));
+                        NextBoot();
+                        string generation = Generation(), resavedHash = Hash(alpha);
+                        nudges = restarts + Prompts;
+                        ReceiveQuietly(rimZip);
+                        reapply.Invoke(null, new object[] { false });
+                        bool left = Hash(alpha) == resavedHash && Generation() == generation && restarts + Prompts == nudges && failures == failed;
+
+                        File.WriteAllBytes(alpha, ConfigMerge.Encode(resaved.Replace("<MannedReactor>True", "<MannedReactor>False"), true));
+                        reapply.Invoke(null, new object[] { false });
+                        bool repaired = Text(alpha).IndexOf("<MannedReactor>True</MannedReactor>", StringComparison.Ordinal) >= 0 && restarts + Prompts == nudges + 1
+                            && EnforcementProfileApplier.LastDrift.IndexOf("Mod_Alpha_AlphaMod.xml", StringComparison.Ordinal) >= 0;
+                        if (!left || !repaired)
+                            resaves += $" keep={keep}: re-save left alone={left}, changed value put back={repaired}, nudges {nudges}->{restarts + Prompts}, failures {failed}->{failures} ({EnforcementProfileApplier.LastDrift});";
+                    }
+                }
+                finally { EnforcementCache.Apply(false, false, false, false, false, null, "", new List<string>(), ""); }
+                Verdict(results, "ANewcomersFirstCopyIsTheServersFileAndARebuildMakesTheSameBytes", firstCopy.Length == 0, firstCopy);
+                Verdict(results, "AModSavingItsSettingsAgainIsNotDriftButAChangedValueIs", resaves.Length == 0, resaves);
 
                 Fresh();
                 try
@@ -1067,10 +1188,11 @@ namespace KMHPatch.Diagnostics
                     EnforcementCache.Apply(false, false, true, false, false, null, "", new List<string>(), "");
                     string Fields(string inner) => "<?xml version=\"1.0\" encoding=\"utf-8\"?><SettingsBlock><ModSettings Class=\"" + own + "\">"
                                                  + inner + "</ModSettings></SettingsBlock>";
-                    string serverSide = Fields("<flagMime>True</flagMime><colors>server</colors>");
-                    byte[] keeping = Zip(("Mod_Alpha_AlphaMod.xml", serverSide));
-                    // What the old merge left a returning player: their own spawn rate beside their own colours.
-                    File.WriteAllText(alpha, Fields("<flagMime>True</flagMime><alphaAnimalSpawnMultiplier>5</alphaAnimalSpawnMultiplier><colors>mine</colors>"));
+                    string serverSide = Fields("<flagMime>True</flagMime><disableSetupWindow>False</disableSetupWindow><colors>server</colors>");
+                    byte[] keeping = Zip(("Mod_Alpha_AlphaMod.xml", "\uFEFF" + serverSide));
+                    // What the old merge left a returning player: their own spawn rate, the only gameplay difference, beside their own colours.
+                    File.WriteAllText(alpha, Fields("<flagMime>True</flagMime><disableSetupWindow>False</disableSetupWindow>"
+                                                    + "<alphaAnimalSpawnMultiplier>5</alphaAnimalSpawnMultiplier><colors>mine</colors>"));
                     int nudges = restarts + Prompts;
                     ReceiveQuietly(keeping);
                     string landed = Text(alpha);
@@ -1080,8 +1202,19 @@ namespace KMHPatch.Diagnostics
                     Verdict(results, "ARestartForChangedSettingsNamesTheFileInTheLog",
                         EnforcementProfileApplier.LastDrift.IndexOf("Mod_Alpha_AlphaMod.xml", StringComparison.Ordinal) >= 0, EnforcementProfileApplier.LastDrift);
 
+                    // A setup window switch the player turns on is gameplay: the merge puts it back, in a file still without a BOM.
                     object live = stateField.GetValue(null);
-                    live.GetType().GetProperty("RestartBootId").SetValue(live, "previous-process");
+                    NextBoot();
+                    string switched = landed.Replace("<disableSetupWindow>False", "<disableSetupWindow>True");
+                    File.WriteAllText(alpha, switched);
+                    ReceiveQuietly(keeping);
+                    landed = Text(alpha);
+                    Verdict(results, "ASetupWindowSwitchIsEnforcedAndTheFileKeepsItsEncoding",
+                        switched != landed && landed.IndexOf("<disableSetupWindow>False</disableSetupWindow>", StringComparison.Ordinal) >= 0
+                        && landed.IndexOf("<colors>mine</colors>", StringComparison.Ordinal) >= 0 && !ConfigMerge.HasBom(alpha),
+                        $"bom={ConfigMerge.HasBom(alpha)}: {landed}");
+
+                    NextBoot();
                     string relaid = System.Text.RegularExpressions.Regex.Replace(landed, @">\s+<", "><");
                     File.WriteAllText(alpha, relaid);
                     nudges = restarts + Prompts;
@@ -1093,12 +1226,25 @@ namespace KMHPatch.Diagnostics
                         relaid != landed && Text(alpha) == relaid && restarts + Prompts == nudges && failures == failed && EnforcementProfileApplier.IsApplied
                         && (string)live.GetType().GetProperty("ApplyGeneration").GetValue(live) == generation,
                         $"relaid={relaid != landed}, untouched={Text(alpha) == relaid}, nudges {nudges}->{restarts + Prompts}, failures {failed}->{failures}");
+                    EnforcementProfileApplier.ModForSettingsFileForTest = _ => anyMod;
+                    var listed = EnforcementProfileApplier.DescribeProfile(ConfigProfileUtility.Sha256Hex(keeping));
+                    EnforcementProfileApplier.ModForSettingsFileForTest = null;
+                    Verdict(results, "TheReviewLeavesOutAFileThatAlreadyHoldsTheServersValues", anyMod != null && listed.Count == 0,
+                        string.Join(", ", listed.ConvertAll(i => i.File + " " + i.Kind)));
 
-                    // Without the merge every file is the server's byte for byte, as before.
+                    // Without the merge a file is compared by value too, and only a differing value puts the server's bytes back.
                     EnforcementCache.Apply(false, false, false, false, false, null, "", new List<string>(), "");
-                    File.WriteAllText(alpha, serverSide.Replace("><", ">\r\n<"));
+                    string spaced = serverSide.Replace("><", ">\r\n<");
+                    File.WriteAllText(alpha, spaced);
+                    nudges = restarts + Prompts;
                     ReceiveQuietly(keeping);
-                    Verdict(results, "WithoutTheMergeAFileIsPutBackByteForByte", Text(alpha) == serverSide, Text(alpha));
+                    bool sameLeft = Text(alpha) == spaced && restarts + Prompts == nudges;
+                    File.WriteAllText(alpha, spaced.Replace("<flagMime>True", "<flagMime>False"));
+                    ReceiveQuietly(keeping);
+                    string sent = Path.Combine(profiles, ConfigProfileUtility.Sha256Hex(keeping), "Mod_Alpha_AlphaMod.xml");
+                    Verdict(results, "WithoutTheMergeAFileIsReplacedByteForByteOnlyWhenAValueDiffers",
+                        sameLeft && Hash(alpha) == Hash(sent) && restarts + Prompts == nudges + 1,
+                        $"same values left={sameLeft}, nudges {nudges}->{restarts + Prompts}: {Text(alpha)}");
                 }
                 finally { EnforcementCache.Apply(false, false, false, false, false, null, "", new List<string>(), ""); }
 
@@ -1107,18 +1253,34 @@ namespace KMHPatch.Diagnostics
                     && !ConfigManifest.IsManagedName("Mod_A|B.xml") && ConfigManifest.IsManagedName("Mod_Compost_CompostMod.xml");
                 Verdict(results, "DeviceNamesAreNeverManagedNames", devices, "a device name or a Windows-invalid name was accepted");
 
+                // Personal, tool and nested names are refused by the managed-name rule alone, at unpack and at apply.
+                var notManaged = new List<string> { "KeyPrefs.xml", "Prefs.xml", "Resolution.xml", "UILayout.xml", "Knowledge.xml", "LastPlayedVersion.txt",
+                    "ModsConfig.xml", "backup_ModsConfig.xml", "TrueTerrainColorsCache.xml", "KMH_ACTIVE_PROFILE.txt", "KMH_ENFORCE_APPLYING",
+                    "backup_Mod_A.xml", "Mod_A_KMHPatchMod.xml", "Mod_A_ModConfigSetter.xml", "SomeCache.json", "ModFeatures/Mod_A.xml", "RimHUD/Docked.xml" };
+                string admitted = string.Join(", ", notManaged.FindAll(n => ConfigManifest.IsManagedName(n) || ConfigProfileUtility.Unpackable(n)));
+                Verdict(results, "PersonalAndNestedNamesAreNeverManaged", admitted.Length == 0, "admitted: " + admitted);
+
                 // F10: a backup that cannot be trusted no longer locks the player in.
                 Fresh();
                 ReceiveQuietly(Zip(("Mod_Alpha_AlphaMod.xml", Settings(own, "server"))));
                 string originals = Path.Combine(root, "ConfigKMH_Originals");
+                var shownSound = EnforcementProfileApplier.BaselineHealthShown(out _, out _);
+                int shownLeftBefore = EnforcementProfileApplier.ServerLeftoversShown().Count;
                 File.WriteAllText(Path.Combine(originals, ConfigBaseline.ManifestName), "{ damaged");
                 bool damaged = EnforcementProfileApplier.BaselineHealth(out _, out _) == EnforcementProfileApplier.BaselineState.Damaged;
+                var shownDamaged = EnforcementProfileApplier.BaselineHealthShown(out _, out _);
                 bool released = EnforcementProfileApplier.ReleaseKeepingFiles(out string releaseWhy);
                 bool setAside = !Directory.Exists(originals) && Directory.GetDirectories(root, "ConfigKMH_Originals.damaged-*").Length == 1;
                 Verdict(results, "ADamagedBackupCanBeSetAsideAndTheLockReleased",
                     damaged && released && setAside && !EnforcementProfileApplier.IsApplied && !EnforcementProfileApplier.RecoveryRequired
                     && Text(alpha) == Settings(own, "server") && EnforcementProfileApplier.ServerLeftovers().Count == 1,
                     $"damaged={damaged}, released={released} ({releaseWhy}), set aside={setAside}, leftovers={EnforcementProfileApplier.ServerLeftovers().Count}");
+                // Shown every frame from a cache: it must follow a change at once, not after the periodic recheck.
+                int shownLeftAfter = EnforcementProfileApplier.ServerLeftoversShown().Count;
+                Verdict(results, "TheMenusCachedBackupAndLeftoverStateFollowsAChangeAtOnce",
+                    shownSound == EnforcementProfileApplier.BaselineState.Verified && shownDamaged == EnforcementProfileApplier.BaselineState.Damaged
+                    && shownLeftBefore == 0 && shownLeftAfter == 1,
+                    $"health shown {shownSound} -> {shownDamaged}, leftovers shown {shownLeftBefore} -> {shownLeftAfter}");
             }
             catch (Exception ex) { results.Add(("ProfileBoundariesHarness", false, ex.ToString())); }
             finally
@@ -1238,9 +1400,9 @@ namespace KMHPatch.Diagnostics
             }
             if (root == null)
             {
-                results.Add(("ShortNameAliasEntryNeverReachesTheFileItAliases", true, "no 8.3 names on these volumes - covered by the name rule"));
-                results.Add(("StaleShortNameAliasInStateIsNeverDeletedThrough", true, "no 8.3 names on these volumes - covered by the name rule"));
-                results.Add(("SkippedShortNameAliasIsNotReadAsDrift", true, "no 8.3 names on these volumes - covered by the name rule"));
+                results.Add(KmhSelfTestResult.Skipped("ShortNameAliasEntryNeverReachesTheFileItAliases", "no 8.3 names on these volumes - covered by the name rule"));
+                results.Add(KmhSelfTestResult.Skipped("StaleShortNameAliasInStateIsNeverDeletedThrough", "no 8.3 names on these volumes - covered by the name rule"));
+                results.Add(KmhSelfTestResult.Skipped("SkippedShortNameAliasIsNotReadAsDrift", "no 8.3 names on these volumes - covered by the name rule"));
                 return;
             }
 

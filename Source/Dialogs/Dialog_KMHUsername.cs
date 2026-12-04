@@ -101,6 +101,12 @@ namespace KMHPatch.Dialogs
             Close();
         }
 
+        protected override bool OnAccept()
+        {
+            if (CanSubmit()) { _submitted = true; KmhUsernameClient.Set(_text); }
+            return true;
+        }
+
         private void Prefill()
         {
             if (_prefilled || KmhUsernameClient.State != UsernameState.Ready) return;

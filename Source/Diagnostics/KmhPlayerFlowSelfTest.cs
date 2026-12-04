@@ -79,6 +79,27 @@ namespace KMHPatch.Diagnostics
                 return (ok, $"units={Dialog_KMHGuildHall.VaultUnits(g)} two='{two}' all='{all}'");
             });
 
+            Check("guild vault: the summary and its tooltip are built once per snapshot, and the tooltip is bounded", () =>
+            {
+                var items = new Dictionary<string, int>();
+                for (int i = 0; i < 40; i++) items["Item" + i] = 100 - i;
+                var g = new GuildSnapshot { GuildItems = items };
+                int labels = 0;
+                Func<string, string> labelFor = k => { labels++; return k; };
+                var view = new Dialog_KMHGuildHall.VaultView();
+                view.Refresh(g, labelFor);
+                int first = labels;
+                view.Refresh(g, labelFor);
+                bool once = first > 0 && labels == first;
+                view.Refresh(new GuildSnapshot { GuildItems = new Dictionary<string, int> { ["Steel"] = 5 } }, labelFor);
+                bool rebuilt = view.Units == 5 && view.Line.Contains("5× Steel");
+                var fresh = new Dialog_KMHGuildHall.VaultView();
+                fresh.Refresh(g, labelFor);
+                bool bounded = fresh.Tip.Contains(UI.KmhText.Get("KMH_GH_PlusMore", "(+{0} more)", 40 - Dialog_KMHGuildHall.VaultView.TipRows))
+                               && !fresh.Tip.Contains("Item39");
+                return (once && rebuilt && bounded, $"labels first={first} again={labels - first} rebuilt={rebuilt} bounded={bounded}");
+            });
+
             Check("guild vault: the withdraw button follows the server's rank rule - a rank capped at 0 cannot take goods", () =>
             {
                 var s = new GuildSettingsDto { MemberDailyWithdrawCap = 0, OfficerDailyWithdrawCap = 100, ModeratorDailyWithdrawCap = 0, AdminDailyWithdrawCap = 0 };
@@ -271,11 +292,452 @@ namespace KMHPatch.Diagnostics
                 return (ok, $"guild=[{g}] own=[{o}]");
             });
 
+            // A3: consent needs an approval Global's own answer names; an approval list that did not load is never "approved before".
+            Check("discord offer: Use counts as approved only when Global's answer names this server, and a failed list never as approved before", () =>
+            {
+                const string Srv = "0123456789abcdef0123456789abcdef";
+                GlobalHttp.Result Listed(params string[] ids)
+                {
+                    var rows = new Newtonsoft.Json.Linq.JArray();
+                    foreach (string id in ids) rows.Add(new Newtonsoft.Json.Linq.JObject { ["server_id"] = id });
+                    return new GlobalHttp.Result { Ok = true, Status = 200, Body = new Newtonsoft.Json.Linq.JObject { ["servers"] = rows } };
+                }
+                var down = new GlobalHttp.Result { Ok = false, Status = 0 };
+                var bare = new GlobalHttp.Result { Ok = true, Status = 200 };
+                var noJoin = new GlobalHttp.Result { Ok = false, Status = 409, ErrorCode = Features.Account.KmhDiscordLinkClient.CodeNoRecentJoin };
+                string none = Features.Account.KmhDiscordLinkClient.CodeNoAnswer;
+                (string listFailed, bool listFailedBefore) = Features.Account.KmhDiscordLinkClient.ApprovalOutcome(Srv, down, Listed(Srv));
+                (string known, bool knownBefore) = Features.Account.KmhDiscordLinkClient.ApprovalOutcome(Srv, Listed(Srv), Listed(Srv));
+                (string fresh, bool freshBefore) = Features.Account.KmhDiscordLinkClient.ApprovalOutcome(Srv, Listed("other"), Listed("other", Srv));
+                (string unnamed, bool unnamedBefore) = Features.Account.KmhDiscordLinkClient.ApprovalOutcome(Srv, Listed(Srv), bare);
+                (string elsewhere, _) = Features.Account.KmhDiscordLinkClient.ApprovalOutcome(Srv, down, Listed("other"));
+                (string refused, _) = Features.Account.KmhDiscordLinkClient.ApprovalOutcome(Srv, down, noJoin);
+                (string unreachable, _) = Features.Account.KmhDiscordLinkClient.ApprovalOutcome(Srv, down, down);
+                bool ok = listFailed == "" && !listFailedBefore && known == "" && knownBefore && fresh == "" && !freshBefore
+                       && unnamed == none && !unnamedBefore && elsewhere == none
+                       && refused == Features.Account.KmhDiscordLinkClient.CodeNoRecentJoin && unreachable == none;
+                return (ok, $"listFailed=('{listFailed}',before={listFailedBefore}) known=('{known}',{knownBefore}) fresh=('{fresh}',{freshBefore}) "
+                          + $"answerWithoutServer=('{unnamed}',{unnamedBefore}) answerNamesAnother='{elsewhere}' noRecentJoin='{refused}' unreachable='{unreachable}'");
+            });
+
+            // Owner decision 11-25: a server with Discord off never asks, so its page section offers nothing either.
+            Check("discord account page: a server with Discord off says so and offers no code; an older server and a Discord-on one keep theirs", () =>
+            {
+                bool off = Dialogs.Dialog_KMHAccount.ServerHasNoDiscord(joinTicketV2: true, discordLinks: false);
+                bool on = !Dialogs.Dialog_KMHAccount.ServerHasNoDiscord(joinTicketV2: true, discordLinks: true);
+                bool older = !Dialogs.Dialog_KMHAccount.ServerHasNoDiscord(joinTicketV2: false, discordLinks: false);
+                bool asked = KmhIlReader.CallsMadeBy("KMHPatch.Dialogs.Dialog_KMHAccount", "DrawDiscordOnThisServer").Contains("ServerHasNoDiscord");
+                bool sameToken = SubProtocol.KmhCapabilities.DiscordLinks == "discord_links";
+                return (off && on && older && asked && sameToken, $"offSaysSo={off} onKeeps={on} olderKeepsCode={older} pageAsks={asked} token={sameToken}");
+            });
+
+            // The mod can ship before Global: an older Global only links in the browser, which this client never finishes.
+            Check("discord account page: an older Global without in-game confirmation gets no Connect button; a v2 or not yet probed one does", () =>
+            {
+                var state = Features.Account.KmhGlobalCapabilities.State;
+                bool v2 = Features.Account.KmhGlobalCapabilities.DiscordLinkV2;
+                try
+                {
+                    bool Offered(Features.Account.KmhGlobalCapabilities.ProbeState s, bool has)
+                    {
+                        Features.Account.KmhGlobalCapabilities.SeedDiscordForTest(s, has);
+                        Features.Account.KmhDiscordLinkClient.Apply(new Newtonsoft.Json.Linq.JObject { ["linked"] = false, ["available"] = true });
+                        return Features.Account.KmhDiscordLinkClient.Available;
+                    }
+                    bool older = Offered(Features.Account.KmhGlobalCapabilities.ProbeState.Online, false);
+                    bool current = Offered(Features.Account.KmhGlobalCapabilities.ProbeState.Online, true);
+                    bool unprobed = Offered(Features.Account.KmhGlobalCapabilities.ProbeState.Unknown, false);
+                    return (!older && current && unprobed, $"olderGlobalOffered={older} v2Offered={current} notYetProbedOffered={unprobed}");
+                }
+                finally
+                {
+                    Features.Account.KmhGlobalCapabilities.SeedDiscordForTest(state, v2);
+                    Features.Account.KmhDiscordLinkClient.Reset();
+                }
+            });
+
+            // In game the offer arrived while the colony loaded and was lost (NullReferenceException, no window).
+            Check("discord offer: an offer that arrives while the game loads waits for the loaded game, and a loaded or new game shows it", () =>
+            {
+                bool http = GlobalHttp.SuppressForTest;
+                try
+                {
+                    GlobalHttp.SuppressForTest = true;
+                    Features.LinkedAccounts.LinkedAccountsHandler.ForgetOffer();
+                    Features.LinkedAccounts.LinkedAccountsHandler.UiReadyForTest = () => false;
+                    string threw = "";
+                    try { Features.LinkedAccounts.LinkedAccountsHandler.ShowOffer(); }
+                    catch (Exception ex) { threw = ex.GetType().Name; }
+                    bool waits = Features.LinkedAccounts.LinkedAccountsHandler.OfferWaitingForGameForTest == SubProtocol.KmhDispatcher.SessionGeneration;
+                    List<string> onLoad = KmhIlReader.CallsMadeBy("KMHPatch.Features.PlayerStats.GameComponent_KMHColonyReporter", "LoadedGame");
+                    List<string> onNew = KmhIlReader.CallsMadeBy("KMHPatch.Features.PlayerStats.GameComponent_KMHColonyReporter", "StartedNewGame");
+                    bool hooked = onLoad.Contains("ShowOfferAfterLoad") && onNew.Contains("ShowOfferAfterLoad");
+                    bool asksPlayingState = KmhIlReader.CallsMadeBy("KMHPatch.Features.LinkedAccounts.LinkedAccountsHandler", "ShowOffer").Contains("get_ProgramState");
+                    bool ok = threw == "" && waits && hooked && asksPlayingState;
+                    return (ok, $"threw='{threw}' waitsForGame={waits} loadedAndNewGameShowIt={hooked} readsProgramState={asksPlayingState}");
+                }
+                finally
+                {
+                    Features.LinkedAccounts.LinkedAccountsHandler.UiReadyForTest = null;
+                    Features.LinkedAccounts.LinkedAccountsHandler.ForgetOffer();
+                    GlobalHttp.SuppressForTest = http;
+                }
+            });
+
+            // The Account page said "no server can see your Discord" when the list had simply not loaded.
+            Check("discord account page: a server list Global did not answer says so and offers a retry, never 'no server can see your Discord'", () =>
+            {
+                bool http = GlobalHttp.SuppressForTest;
+                string root = Features.Account.KmhAccountStore.RootOverrideForTest;
+                Func<System.Net.Http.HttpRequestMessage, System.Net.Http.HttpResponseMessage> prior = GlobalHttp.RespondForTest;
+                int status = 503;
+                try
+                {
+                    GlobalHttp.SuppressForTest = true;
+                    Features.Account.KmhAccountStore.RootOverrideForTest = System.IO.Path.Combine(
+                        System.IO.Path.GetTempPath(), "kmh-dsc-list-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                    Features.Account.KmhAccountStore.ResetForTest();
+                    Features.Account.KmhAccountStore.Save(GlobalHttp.BaseUrl, "test-token", new string('f', 32), "me");
+                    GlobalHttp.RespondForTest = req => new System.Net.Http.HttpResponseMessage((System.Net.HttpStatusCode)status)
+                        { Content = new System.Net.Http.StringContent(status == 200 ? "{\"servers\":[]}" : "{}", System.Text.Encoding.UTF8, "application/json") };
+                    Features.Account.KmhDiscordLinkClient.Reset();
+                    string Shown()
+                    {
+                        Features.Account.KmhDiscordLinkClient.RefreshApprovals();
+                        for (int i = 0; i < 300 && Features.Account.KmhDiscordLinkClient.ApprovalsBusy; i++) System.Threading.Thread.Sleep(10);
+                        return Dialogs.Dialog_KMHAccount.ApprovalsLabel(Features.Account.KmhDiscordLinkClient.ViewOfApprovals(
+                            Features.Account.KmhDiscordLinkClient.ApprovalsLoaded, Features.Account.KmhDiscordLinkClient.ApprovalsFailed,
+                            Features.Account.KmhDiscordLinkClient.Approvals.Count));
+                    }
+                    string checking = Dialogs.Dialog_KMHAccount.ApprovalsLabel(Features.Account.KmhDiscordLinkClient.ViewOfApprovals(false, false, 0));
+                    string failed = Shown();
+                    status = 200;
+                    string none = Shown();
+                    bool ok = failed.Contains("did not answer") && !failed.Contains("No server can see")
+                           && checking.Contains("Checking") && !checking.Contains("No server can see")
+                           && none.Contains("No server can see") && !Features.Account.KmhDiscordLinkClient.ApprovalsFailed;
+                    return (ok, $"failed='{failed}' beforeAnswer='{checking}' answeredEmpty='{none}'");
+                }
+                finally
+                {
+                    GlobalHttp.RespondForTest = prior;
+                    GlobalHttp.SuppressForTest = http;
+                    Features.Account.KmhAccountStore.RootOverrideForTest = root;
+                    Features.Account.KmhAccountStore.ResetForTest();
+                    Features.Account.KmhDiscordLinkClient.Reset();
+                }
+            });
+
             Social(Check);
             ColonyStats(Check);
             Standings(Check);
             QuickAdd(Check);
+            Feedback(Check);
+            FourthSpeed(Check);
+            ChatKey(Check);
             return r;
+        }
+
+        private const string NeedsGame = KmhSelfTestResult.SkipPrefix + "needs a loaded game";
+
+        private static void FourthSpeed(Action<string, Func<(bool ok, string detail)>> Check)
+        {
+            const string Speed = "KMHPatch.Features.Speed.KmhFourthSpeed";
+            List<string> Calls(string type, string method) => KmhIlReader.CallsMadeBy(type, method);
+            Features.Speed.KmhFourthSpeed.Policy P(bool kmh, string caps, string disabled)
+            {
+                SubProtocol.KmhDispatcher.IsKmhServer = kmh;
+                UI.KmhDashboardState.ResetForNewConnection();
+                SubProtocol.KmhCapabilities.Apply(caps, present: true);
+                if (disabled != null) Features.KmhFeatures.SetDisabled(disabled);
+                return Features.Speed.KmhFourthSpeed.Now;
+            }
+
+            Check("fourth speed: the server decides - RimWorld's rule off Colony Nexus and on an older one, off where switched off, on otherwise", () =>
+            {
+                var caps = SubProtocol.KmhCapabilities.SaveForTest();
+                var dash = UI.KmhDashboardState.SaveForTest();
+                bool wasKmh = SubProtocol.KmhDispatcher.IsKmhServer;
+                try
+                {
+                    var stock   = P(false, "fourth_speed", "");
+                    var older   = P(true, "decimal_prices,federation", "");
+                    var unheard = P(true, "fourth_speed,decimal_prices", null);
+                    var on      = P(true, "fourth_speed,decimal_prices", "connected");
+                    var off     = P(true, "fourth_speed,decimal_prices", "connected,fourth_speed");
+                    bool ok = stock == Features.Speed.KmhFourthSpeed.Policy.NotKmh && older == Features.Speed.KmhFourthSpeed.Policy.Unsupported
+                              && unheard == Features.Speed.KmhFourthSpeed.Policy.Unsupported && on == Features.Speed.KmhFourthSpeed.Policy.On
+                              && off == Features.Speed.KmhFourthSpeed.Policy.Off;
+                    return (ok, $"stock={stock} older={older} before-the-list={unheard} on={on} off={off}");
+                }
+                finally
+                {
+                    SubProtocol.KmhCapabilities.RestoreForTest(caps);
+                    UI.KmhDashboardState.RestoreForTest(dash);
+                    SubProtocol.KmhDispatcher.IsKmhServer = wasKmh;
+                }
+            });
+
+            Check("fourth speed: a player gets it only where the server allows it, and development mode stays RimWorld Together's admin path", () =>
+            {
+                bool player = Features.Speed.KmhFourthSpeed.Usable(Features.Speed.KmhFourthSpeed.Policy.On, false)
+                           && !Features.Speed.KmhFourthSpeed.Usable(Features.Speed.KmhFourthSpeed.Policy.Off, false)
+                           && !Features.Speed.KmhFourthSpeed.Usable(Features.Speed.KmhFourthSpeed.Policy.Unsupported, false)
+                           && !Features.Speed.KmhFourthSpeed.Usable(Features.Speed.KmhFourthSpeed.Policy.NotKmh, true);
+                bool admin = Features.Speed.KmhFourthSpeed.Usable(Features.Speed.KmhFourthSpeed.Policy.Off, true);
+                bool shown = Features.Speed.KmhFourthSpeed.ShowsButton(Features.Speed.KmhFourthSpeed.Policy.On)
+                          && Features.Speed.KmhFourthSpeed.ShowsButton(Features.Speed.KmhFourthSpeed.Policy.Off)
+                          && !Features.Speed.KmhFourthSpeed.ShowsButton(Features.Speed.KmhFourthSpeed.Policy.Unsupported)
+                          && !Features.Speed.KmhFourthSpeed.ShowsButton(Features.Speed.KmhFourthSpeed.Policy.NotKmh);
+                return (player && admin && shown, $"player={player} admin={admin} button={shown}");
+            });
+
+            Check("fourth speed: its button sits right of RimWorld's four and the controls keep their right edge", () =>
+            {
+                var given = new UnityEngine.Rect(1000f, 500f, 150f, 24f);
+                UnityEngine.Rect grown = Features.Speed.KmhFourthSpeed.Widened(given, out UnityEngine.Rect b);
+                float w = RimWorld.TimeControls.TimeButSize.x;
+                bool ok = UnityEngine.Mathf.Approximately(b.xMax, given.x + 4f * w) && UnityEngine.Mathf.Approximately(b.x, grown.x + 4f * w)
+                          && UnityEngine.Mathf.Approximately(grown.width, given.width + w) && b.width == w && b.y == given.y;
+                return (ok, $"vanilla right edge {given.x + 4f * w}, button {b.x}-{b.xMax}, controls from {grown.x}");
+            });
+
+            Check("fourth speed: RimWorld's time controls carry the hook, and it reads the key, draws the button and sets the speed through RimWorld", () =>
+            {
+                var target = HarmonyLib.AccessTools.Method(typeof(RimWorld.TimeControls), nameof(RimWorld.TimeControls.DoTimeControlsGUI));
+                bool patched = Ours(HarmonyLib.Harmony.GetPatchInfo(target)?.Prefixes);
+                List<string> before = Calls(Speed, "BeforeTimeControls");
+                bool wired = before.Contains("HandleKey") && before.Contains("Widened") && before.Contains("DrawButton");
+                bool setter = Calls(Speed, "Select").Contains("set_CurTimeSpeed");
+                return (patched && wired && setter, $"patched={patched} key+layout+button={wired} through-the-setter={setter}");
+            });
+
+            Check("fourth speed: the 4 key gives a player fourth speed where allowed, is refused with a message where off, and stays RimWorld's own in development mode", () =>
+            {
+                Verse.TickManager tm = Verse.Current.Game?.tickManager;
+                if (tm == null || Verse.Find.WindowStack == null) return (false, NeedsGame);
+                UnityEngine.KeyCode key = Verse.KeyPrefs.KeyPrefsData.GetBoundKeyCode(RimWorld.KeyBindingDefOf.TimeSpeed_Ultrafast, Verse.KeyPrefs.BindingSlot.A);
+                if (key == UnityEngine.KeyCode.None) return (false, KmhSelfTestResult.SkipPrefix + "no key is bound to fourth speed in this profile");
+                UnityEngine.Event was = UnityEngine.Event.current;
+                Verse.TimeSpeed speedWas = tm.CurTimeSpeed, preWas = tm.prePauseTimeSpeed;
+                try
+                {
+                    UnityEngine.Event Press(UnityEngine.KeyCode k) { var e = new UnityEngine.Event { type = UnityEngine.EventType.KeyDown, keyCode = k }; UnityEngine.Event.current = e; return e; }
+                    bool Try(Features.Speed.KmhFourthSpeed.Policy p, bool dev, out UnityEngine.Event e, UnityEngine.KeyCode k)
+                    {
+                        tm.CurTimeSpeed = Verse.TimeSpeed.Normal;
+                        e = Press(k);
+                        return Features.Speed.KmhFourthSpeed.HandleKey(p, e, dev);
+                    }
+                    bool onUsed = Try(Features.Speed.KmhFourthSpeed.Policy.On, false, out UnityEngine.Event on, key);
+                    bool reached = onUsed && on.type == UnityEngine.EventType.Used && tm.CurTimeSpeed == Verse.TimeSpeed.Ultrafast;
+                    bool offUsed = Try(Features.Speed.KmhFourthSpeed.Policy.Off, false, out UnityEngine.Event off, key);
+                    bool refused = offUsed && off.type == UnityEngine.EventType.Used && tm.CurTimeSpeed == Verse.TimeSpeed.Normal
+                                   && LiveMessage("This server's owner has turned fourth speed off.");
+                    bool olderUsed = Try(Features.Speed.KmhFourthSpeed.Policy.Unsupported, false, out UnityEngine.Event older, key);
+                    bool olderRefused = olderUsed && tm.CurTimeSpeed == Verse.TimeSpeed.Normal
+                                        && LiveMessage("This server runs an older Colony Nexus that does not offer fourth speed.");
+                    bool devLeft = !Try(Features.Speed.KmhFourthSpeed.Policy.Off, true, out UnityEngine.Event dev, key)
+                                   && dev.type == UnityEngine.EventType.KeyDown && tm.CurTimeSpeed == Verse.TimeSpeed.Normal;
+                    UnityEngine.KeyCode other = key == UnityEngine.KeyCode.Alpha9 ? UnityEngine.KeyCode.Alpha8 : UnityEngine.KeyCode.Alpha9;
+                    bool otherLeft = !Try(Features.Speed.KmhFourthSpeed.Policy.On, false, out UnityEngine.Event o, other) && tm.CurTimeSpeed == Verse.TimeSpeed.Normal;
+                    bool ok = reached && refused && olderRefused && devLeft && otherLeft;
+                    return (ok, $"key {key}: allowed->{(reached ? "fourth" : "not fourth")}, off refused={refused}, older refused={olderRefused}, dev mode left to RimWorld={devLeft}, another key ignored={otherLeft}");
+                }
+                finally { UnityEngine.Event.current = was; tm.CurTimeSpeed = speedWas; tm.prePauseTimeSpeed = preWas; }
+            });
+
+            Check("fourth speed: a server that turns it off takes a running game back to third speed, the paused one too, and the hello is what tells it", () =>
+            {
+                bool wired = Calls("KMHPatch.SubProtocol.KmhHandshakeHandler", "OnHello").Contains("PolicyChanged")
+                          && Calls("KMHPatch.SubProtocol.KmhApiClient", "ServeOnce").Contains("PolicyChanged");
+                Verse.TickManager tm = Verse.Current.Game?.tickManager;
+                if (tm == null) return wired ? (false, NeedsGame) : (false, "a hello does not re-apply the policy");
+                Verse.TimeSpeed speedWas = tm.CurTimeSpeed, preWas = tm.prePauseTimeSpeed;
+                try
+                {
+                    void Set(Verse.TimeSpeed cur, Verse.TimeSpeed pre) { tm.CurTimeSpeed = cur; tm.prePauseTimeSpeed = pre; }
+                    Set(Verse.TimeSpeed.Ultrafast, Verse.TimeSpeed.Ultrafast);
+                    bool keptOn = !Features.Speed.KmhFourthSpeed.Enforce(tm, Features.Speed.KmhFourthSpeed.Policy.On, false) && tm.CurTimeSpeed == Verse.TimeSpeed.Ultrafast;
+                    bool keptDev = !Features.Speed.KmhFourthSpeed.Enforce(tm, Features.Speed.KmhFourthSpeed.Policy.Off, true) && tm.CurTimeSpeed == Verse.TimeSpeed.Ultrafast;
+                    bool dropped = Features.Speed.KmhFourthSpeed.Enforce(tm, Features.Speed.KmhFourthSpeed.Policy.Off, false)
+                                   && tm.CurTimeSpeed == Verse.TimeSpeed.Superfast && tm.prePauseTimeSpeed == Verse.TimeSpeed.Superfast;
+                    Set(Verse.TimeSpeed.Paused, Verse.TimeSpeed.Ultrafast);
+                    bool paused = Features.Speed.KmhFourthSpeed.Enforce(tm, Features.Speed.KmhFourthSpeed.Policy.Unsupported, false)
+                                  && tm.CurTimeSpeed == Verse.TimeSpeed.Paused && tm.prePauseTimeSpeed == Verse.TimeSpeed.Superfast;
+                    bool ok = wired && keptOn && keptDev && dropped && paused;
+                    return (ok, $"hello wired={wired}, allowed kept={keptOn}, dev kept={keptDev}, off dropped to third={dropped}, paused resumes third={paused}");
+                }
+                finally { tm.CurTimeSpeed = speedWas; tm.prePauseTimeSpeed = preWas; }
+            });
+
+            Check("game pace: a retry counted in game ticks never polls the server faster than at third speed, so fourth speed adds no traffic", () =>
+            {
+                const int T = 1800;
+                bool third = Features.Speed.KmhGamePace.Due(T, 5f, T);
+                bool fourth = !Features.Speed.KmhGamePace.Due(T, 2f, T) && !Features.Speed.KmhGamePace.Due(T, 0.2f, T);
+                bool ticks = !Features.Speed.KmhGamePace.Due(T - 1, 1000f, T);
+                bool quest = !Features.Quests.QuestAutoVerify.RetryDue(T, 4.9f) && Features.Quests.QuestAutoVerify.RetryDue(T, 5f)
+                             && Calls("KMHPatch.Features.Quests.QuestAutoVerify", "Scan").Contains("RetryDue");
+                bool site = !Features.Sites.GameComponent_KMHSiteWorkerSync.ShouldReport(true, true, 300, 200, 10f, 20f)
+                            && Features.Sites.GameComponent_KMHSiteWorkerSync.ShouldReport(true, true, 300, 200, 20f, 20f)
+                            && Calls("KMHPatch.Features.Sites.GameComponent_KMHSiteWorkerSync", "ReportPresence").Contains("ThirdSpeedSeconds");
+                bool ok = third && fourth && ticks && quest && site;
+                return (ok, $"third speed due={third}, fourth held={fourth}, ticks still count={ticks}, quest verify={quest}, site rejoin={site}");
+            });
+
+            Check("fourth speed and chat key: their per-frame paths allocate nothing", () =>
+            {
+                System.Reflection.MethodInfo m = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", Type.EmptyTypes);
+                if (m == null) return (false, KmhSelfTestResult.SkipPrefix + "this runtime cannot count allocations");
+                // A delegate, not Invoke: a boxed result would be the only allocation measured.
+                var Alloc = (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), m);
+                long probe = Alloc(); object[] sink = new object[64]; long calibrated = Alloc() - probe;
+                if (calibrated <= 0 || sink.Length == 0) return (false, KmhSelfTestResult.SkipPrefix + "this runtime does not count allocations");
+                var caps = SubProtocol.KmhCapabilities.SaveForTest();
+                var dash = UI.KmhDashboardState.SaveForTest();
+                bool wasKmh = SubProtocol.KmhDispatcher.IsKmhServer;
+                UnityEngine.Event was = UnityEngine.Event.current;
+                try
+                {
+                    P(true, "fourth_speed,decimal_prices", "connected");
+                    UnityEngine.Event.current = new UnityEngine.Event { type = UnityEngine.EventType.Repaint };
+                    Features.Speed.KmhFourthSpeed.RefreshTips();
+                    Features.Comms.KmhChatHotkey.OnLowPriorityShortcuts();
+                    const int N = 20000;
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    long before = Alloc();
+                    int on = 0;
+                    for (int i = 0; i < N; i++)
+                    {
+                        if (Features.Speed.KmhFourthSpeed.Now == Features.Speed.KmhFourthSpeed.Policy.On) on++;
+                        Features.Speed.KmhFourthSpeed.RefreshTips();
+                        Features.Comms.KmhChatHotkey.OnLowPriorityShortcuts();
+                    }
+                    long bytes = Alloc() - before;
+                    double ns = sw.Elapsed.TotalMilliseconds * 1e6 / N;
+                    return (bytes == 0 && on == N, $"{bytes} bytes over {N} passes, {ns:0} ns a pass (policy, tooltip cache, chat key)");
+                }
+                finally
+                {
+                    UnityEngine.Event.current = was;
+                    SubProtocol.KmhCapabilities.RestoreForTest(caps);
+                    UI.KmhDashboardState.RestoreForTest(dash);
+                    SubProtocol.KmhDispatcher.IsKmhServer = wasKmh;
+                }
+            });
+        }
+
+        private static bool Ours(IEnumerable<HarmonyLib.Patch> patches)
+        {
+            if (patches != null) foreach (HarmonyLib.Patch p in patches) if (p.owner == Constants.HarmonyId) return true;
+            return false;
+        }
+
+        private static bool LiveMessage(string text)
+        {
+            var live = HarmonyLib.AccessTools.Field(typeof(Verse.Messages), "liveMessages")?.GetValue(null) as System.Collections.IEnumerable;
+            if (live == null) return false;
+            foreach (object m in live)
+                if (HarmonyLib.Traverse.Create(m).Field("text").GetValue() as string == text) return true;
+            return false;
+        }
+
+        private static void ChatKey(Action<string, Func<(bool ok, string detail)>> Check)
+        {
+            Check("chat key: a rebindable Colony Nexus binding defaults to a key RimWorld and its expansions leave free, and warns on a clash", () =>
+            {
+                Verse.KeyBindingDef def = Features.Comms.KmhChatHotkey.Binding;
+                Verse.KeyBindingCategoryDef cat = Features.Comms.KmhChatHotkey.Category;
+                if (def == null || cat == null) return (false, "the KMH_OpenChat binding or its category did not load");
+                UnityEngine.KeyCode dflt = def.defaultKeyCodeA;
+                var clash = new List<string>();
+                foreach (Verse.KeyBindingDef d in Verse.DefDatabase<Verse.KeyBindingDef>.AllDefsListForReading)
+                    if (d != def && d.modContentPack != null && d.modContentPack.IsOfficialMod && (d.defaultKeyCodeA == dflt || d.defaultKeyCodeB == dflt))
+                        clash.Add(d.defName);
+                foreach (RimWorld.MainButtonDef b in Verse.DefDatabase<RimWorld.MainButtonDef>.AllDefsListForReading)
+                    if (b.modContentPack != null && b.modContentPack.IsOfficialMod && b.defaultHotKey == dflt) clash.Add(b.defName);
+                bool rebindable = def.category == cat && Verse.KeyPrefs.KeyPrefsData.keyPrefs.ContainsKey(def);
+                bool warns = cat.isGameUniversal;
+                foreach (string c in new[] { "Game", "MainTabs", "GameMapCamera", "SelectionMisc" })
+                    if (!cat.checkForConflicts.Exists(x => x.defName == c)) warns = false;
+                bool ok = dflt != UnityEngine.KeyCode.None && clash.Count == 0 && rebindable && warns;
+                return (ok, $"default {dflt}, official clashes [{string.Join(",", clash)}], rebindable={rebindable}, conflict warnings={warns}");
+            });
+
+            Check("chat key: it toggles like a main tab - an open hub closes, a pop-out gets the caret, else chat opens where it was left", () =>
+            {
+                var S = Features.Comms.KmhChatHotkey.Surface.Hub; var Pp = Features.Comms.KmhChatHotkey.Surface.Popout;
+                bool decide = Features.Comms.KmhChatHotkey.Decide(true, true, Pp, true) == Features.Comms.KmhChatHotkey.Step.CloseHub
+                           && Features.Comms.KmhChatHotkey.Decide(false, true, S, true) == Features.Comms.KmhChatHotkey.Step.FocusPopout
+                           && Features.Comms.KmhChatHotkey.Decide(false, false, Pp, true) == Features.Comms.KmhChatHotkey.Step.OpenPopout
+                           && Features.Comms.KmhChatHotkey.Decide(false, false, Pp, false) == Features.Comms.KmhChatHotkey.Step.OpenHub
+                           && Features.Comms.KmhChatHotkey.Decide(false, false, S, true) == Features.Comms.KmhChatHotkey.Step.OpenHub;
+                Verse.WindowStack ws = Verse.Find.WindowStack;
+                if (ws == null || ws.IsOpen<Features.Comms.Dialog_KMHComms>() || ws.IsOpen<Features.Comms.Dialog_KMHChatPopout>())
+                    return decide ? (false, KmhSelfTestResult.SkipPrefix + "needs a window stack with no chat window open") : (false, "decisions wrong");
+                var saved = Features.Comms.KmhChatHotkey.SaveForTest();
+                try
+                {
+                    Features.Comms.KmhChatHotkey.LastOpened = S;
+                    var first = Features.Comms.KmhChatHotkey.Activate();
+                    bool opened = ws.IsOpen<Features.Comms.Dialog_KMHComms>();
+                    var second = Features.Comms.KmhChatHotkey.Activate();
+                    bool closed = !ws.IsOpen<Features.Comms.Dialog_KMHComms>();
+                    bool ok = decide && first == Features.Comms.KmhChatHotkey.Step.OpenHub && opened && second == Features.Comms.KmhChatHotkey.Step.CloseHub && closed;
+                    return (ok, $"decisions={decide}, first press {first} (open={opened}), second press {second} (closed={closed})");
+                }
+                finally
+                {
+                    ws.WindowOfType<Features.Comms.Dialog_KMHComms>()?.Close(false);
+                    Features.Comms.KmhChatHotkey.RestoreForTest(saved);
+                }
+            });
+
+            Check("chat key: it resumes the conversation that was open - Global anywhere, this server's only here, a guild only while in it, never mail", () =>
+            {
+                string g = Features.Chat.ChatChannels.Guild("Ironclad"), dm = Features.Chat.ChatChannels.Dm("ann", "bob");
+                string Resume(string ch, string on, bool server, string now, string guild) => Features.Comms.KmhChatHotkey.Resume(ch, on, server, now, guild);
+                bool global = Resume(Features.Chat.ChatChannels.Global, "a", false, "", null) == Features.Chat.ChatChannels.Global;
+                bool here = Resume(dm, "a", true, "a", null) == dm && Resume(Features.Chat.ChatChannels.Server, "a", true, "a", null) == Features.Chat.ChatChannels.Server;
+                bool elsewhere = Resume(dm, "a", true, "b", null) == null && Resume(dm, "a", false, "", null) == null;
+                bool guild = Resume(g, "a", true, "a", g) == g && Resume(g, "a", true, "a", Features.Chat.ChatChannels.Guild("Other")) == null;
+                bool mail = Resume("\0mail", "a", true, "a", null) == null && Resume(null, "a", true, "a", null) == null;
+                return (global && here && elsewhere && guild && mail, $"global={global} this server={here} another server={elsewhere} guild={guild} mail/none={mail}");
+            });
+
+            Check("chat key: a key a text field already took never opens chat; only an untaken press does, after every window has seen it", () =>
+            {
+                Verse.WindowStack ws = Verse.Find.WindowStack;
+                UnityEngine.KeyCode key = Features.Comms.KmhChatHotkey.BoundKey();
+                var hook = HarmonyLib.AccessTools.Method(typeof(RimWorld.MainButtonsRoot), nameof(RimWorld.MainButtonsRoot.HandleLowPriorityShortcuts));
+                bool hooked = Ours(HarmonyLib.Harmony.GetPatchInfo(hook)?.Postfixes);
+                List<string> root = KmhIlReader.CallsMadeBy(HarmonyLib.AccessTools.Method(typeof(RimWorld.UIRoot_Play), nameof(RimWorld.UIRoot_Play.UIRootOnGUI)));
+                bool afterWindows = root.IndexOf("WindowStackOnGUI") >= 0 && root.IndexOf("WindowStackOnGUI") < root.IndexOf("HandleLowPriorityShortcuts");
+                if (ws == null || key == UnityEngine.KeyCode.None || ws.IsOpen<Features.Comms.Dialog_KMHComms>() || ws.IsOpen<Features.Comms.Dialog_KMHChatPopout>())
+                    return hooked && afterWindows ? (false, KmhSelfTestResult.SkipPrefix + "needs a bound key and no chat window open") : (false, $"hooked={hooked} after windows={afterWindows}");
+                UnityEngine.Event was = UnityEngine.Event.current;
+                var saved = Features.Comms.KmhChatHotkey.SaveForTest();
+                try
+                {
+                    Features.Comms.KmhChatHotkey.LastOpened = Features.Comms.KmhChatHotkey.Surface.Hub;
+                    UnityEngine.Event.current = new UnityEngine.Event { type = UnityEngine.EventType.Used, keyCode = key };
+                    Features.Comms.KmhChatHotkey.OnLowPriorityShortcuts();
+                    bool taken = !ws.IsOpen<Features.Comms.Dialog_KMHComms>();
+                    var press = new UnityEngine.Event { type = UnityEngine.EventType.KeyDown, keyCode = key };
+                    UnityEngine.Event.current = press;
+                    Features.Comms.KmhChatHotkey.OnLowPriorityShortcuts();
+                    bool opened = ws.IsOpen<Features.Comms.Dialog_KMHComms>() && press.type == UnityEngine.EventType.Used;
+                    bool ok = hooked && afterWindows && taken && opened;
+                    return (ok, $"key {key}: hooked={hooked} after windows={afterWindows}, a taken key ignored={taken}, a free press opens={opened}");
+                }
+                finally
+                {
+                    UnityEngine.Event.current = was;
+                    ws.WindowOfType<Features.Comms.Dialog_KMHComms>()?.Close(false);
+                    Features.Comms.KmhChatHotkey.RestoreForTest(saved);
+                }
+            });
         }
 
         private static void QuickAdd(Action<string, Func<(bool ok, string detail)>> Check)
@@ -368,12 +830,21 @@ namespace KMHPatch.Diagnostics
             // A first launch must not stack What's New, the welcome pages and the link prompt every time.
             Check("first run: the welcome once, What's New only after an update, and a turned-off welcome does not hide it", () =>
             {
-                var fresh   = Patches.Patch_MainMenuDrawer_WhatsNew.Wanted(true, false, true, "", "1.3.1");
-                var again   = Patches.Patch_MainMenuDrawer_WhatsNew.Wanted(true, true, true, "1.3.1", "1.3.1");
-                var updated = Patches.Patch_MainMenuDrawer_WhatsNew.Wanted(true, true, true, "1.3.0", "1.3.1");
-                var noWelc  = Patches.Patch_MainMenuDrawer_WhatsNew.Wanted(false, false, true, "1.3.0", "1.3.1");
+                var fresh   = Patches.Patch_MainMenuDrawer_KmhSurface.Wanted(true, false, true, "", "1.3.1");
+                var again   = Patches.Patch_MainMenuDrawer_KmhSurface.Wanted(true, true, true, "1.3.1", "1.3.1");
+                var updated = Patches.Patch_MainMenuDrawer_KmhSurface.Wanted(true, true, true, "1.3.0", "1.3.1");
+                var noWelc  = Patches.Patch_MainMenuDrawer_KmhSurface.Wanted(false, false, true, "1.3.0", "1.3.1");
                 bool ok = fresh == (true, false) && again == (false, false) && updated == (false, true) && noWelc == (false, true);
                 return (ok, $"fresh={fresh} again={again} updated={updated} welcomeOff={noWelc}");
+            });
+
+            // A card that throws once must not take the config recovery panel, and its "menu reached" mark, with it.
+            Check("main menu: the config recovery panel is drawn before the card and still drawn after the card faults", () =>
+            {
+                List<string> draw = KmhIlReader.CallsMadeBy("KMHPatch.UI.KmhMainMenuSurface", "Draw");
+                bool first = draw.IndexOf("DrawRecoveryOnly") >= 0 && draw.IndexOf("DrawRecoveryOnly") < draw.IndexOf("DrawCard");
+                bool afterFault = KmhIlReader.CallsMadeBy("KMHPatch.Patches.Patch_MainMenuDrawer_KmhSurface", "Postfix").Contains("DrawRecoveryOnly");
+                return (first && afterFault, $"drawnFirst={first} drawnAfterFault={afterFault}");
             });
 
             Check("friends: Quick Add reads a typed value back before it is sent", () =>
@@ -467,6 +938,15 @@ namespace KMHPatch.Diagnostics
                           && blocked == "AddFriend-YouBlocked,Message-YouBlocked,UnblockEverywhere+,CopyId+"
                           && self == "Profile+,Self-" && relayed == "NotAPlayer-,BlockHere+";
                 return (ok, $"{friend} | {asked} | {blocked} | {self} | {relayed}");
+            });
+
+            // Owner decision C-D2: with blocking off the server keeps the lists and still allows an unblock.
+            Check("player menu: with blocking off a kept block can be removed, and a new one waits", () =>
+            {
+                string kept = Plan(new UI.KmhPlayerMenu.Facts { LocalName = "disc", OnServer = true, BlockedHere = true });
+                string fresh = Plan(new UI.KmhPlayerMenu.Facts { LocalName = "disc", OnServer = true });
+                bool ok = kept == "NotAPlayer-,UnblockHere+" && fresh == "NotAPlayer-,BlockHere-BlockingOff";
+                return (ok, $"{kept} | {fresh}");
             });
 
             Check("global chat: the sender's Global id survives the bridge, a relayed line carries none, and the menu acts on that account", () =>
@@ -652,6 +1132,18 @@ namespace KMHPatch.Diagnostics
                 return (ok, $"kept={tally.CombatCount} first='{(mine.Count > 0 ? mine[0] : "")}' shipped={shipped} received={received}");
             });
 
+            Check("colonist profile: a profile sent with null lists arrives with empty ones, so no tab throws", () =>
+            {
+                var d = JsonConvert.DeserializeObject<Features.PlayerStats.Dto.ColonistProfile>(
+                    "{\"traits\":null,\"skills\":null,\"incapable\":null,\"capacities\":[null,{\"name\":\"Sight\",\"pct\":90}],\"conditions\":null,\"recent_combat\":null}");
+                bool nullsArrive = d.Skills == null && d.Capacities.Count == 2;
+                Features.PlayerStats.PlayerStatsHandler.Normalized(d);
+                bool ok = nullsArrive && d.Traits != null && d.Skills != null && d.Incapable != null && d.Conditions != null
+                          && d.RecentCombat != null && d.Capacities.Count == 1 && d.Capacities[0].Name == "Sight"
+                          && Calls("KMHPatch.Features.PlayerStats.PlayerStatsHandler", "OnColonistProfile").Contains("Normalized");
+                return (ok, $"nullsArrive={nullsArrive} skills={(d.Skills == null ? "null" : d.Skills.Count.ToString())} capacities={d.Capacities?.Count}");
+            });
+
             Check("traffic: a window asks for a colony report only while this connection has none", () =>
             {
                 bool fresh = Features.PlayerStats.GameComponent_KMHColonyReporter.UiMaySend(-1, 3);
@@ -674,6 +1166,176 @@ namespace KMHPatch.Diagnostics
                                && Calls("KMHPatch.Features.Enforcement.GameComponent_KMHEnforcementPoll", "GameComponentUpdate").Contains("get_LastSnapshotStamp");
                 bool ok = first && soon && after && pushed && noTick && stamped;
                 return (ok, $"first={first} soon={soon} after={after} pushedCounts={pushed} offGameTicks={noTick} snapshotStamped={stamped}");
+            });
+        }
+
+        private static void Feedback(Action<string, Func<(bool ok, string detail)>> Check)
+        {
+            List<string> Calls(string type, string method) => KmhIlReader.CallsMadeBy(type, method);
+
+            Check("leave notice: a refused admission is explained at the main menu, a declined one is not", () =>
+            {
+                Action<string> had = Features.Enforcement.EnforcementAdmission.FailureForTest;
+                try
+                {
+                    Features.Enforcement.EnforcementAdmission.FailureForTest = _ => { };
+                    Features.Enforcement.EnforcementAdmission.Fail("RimWorld must restart to load this server's settings.");
+                    string restart = Notifications.KmhNotifications.LastLeaveNotice ?? "";
+                    Features.Enforcement.EnforcementAdmission.Fail("Mod order refused: <b>x</b>");
+                    string generic = Notifications.KmhNotifications.LastLeaveNotice ?? "";
+                    Notifications.KmhNotifications.AfterLeaving("sentinel");
+                    Features.Enforcement.EnforcementAdmission.Fail("Player declined config enforcement.", declined: true);
+                    bool declinedQuiet = Notifications.KmhNotifications.LastLeaveNotice == "sentinel";
+                    bool shown = Calls("KMHPatch.UI.KmhMainMenuSurface", "Draw").Contains("ShowLeaveNotice");
+                    // A game still needing config recovery is told that instead, whatever the reason.
+                    bool recovery = Features.Enforcement.EnforcementProfileApplier.RecoveryRequired;
+                    bool ok = restart.Contains("restart") && restart.Contains("join again") && declinedQuiet && shown
+                              && (recovery ? generic.Contains("Restore my original configs")
+                                           : generic.Contains("Mod order refused") && !generic.Contains("<b>") && generic.Contains("Report"));
+                    return (ok, $"restart='{restart}' generic='{generic}' declinedQuiet={declinedQuiet} shownOnMenu={shown}");
+                }
+                finally { Features.Enforcement.EnforcementAdmission.FailureForTest = had; }
+            });
+
+            Check("version refusal: names both releases and who updates, never 'the server's log'", () =>
+            {
+                string newer = SubProtocol.KmhHandshakeHandler.MismatchText(SubProtocol.KmhProtocol.CurrentVersion + 1, "9.9.9");
+                string older = SubProtocol.KmhHandshakeHandler.MismatchText(SubProtocol.KmhProtocol.CurrentVersion - 1, "1.0.0");
+                string same = SubProtocol.KmhHandshakeHandler.MismatchText(SubProtocol.KmhProtocol.CurrentVersion, "");
+                bool ok = newer.Contains("9.9.9") && newer.Contains(SubProtocol.KmhProtocol.DisplayVersion) && newer.Contains("Workshop")
+                          && older.Contains("1.0.0") && older.Contains("server owner")
+                          && !same.Contains("log") && same.Contains("Report");
+                return (ok, $"newer='{newer}' older='{older}' same='{same}'");
+            });
+
+            Check("browser: the mod list copies in load order with Workshop links, offline servers hidden from All are counted, and double-click joins only where Join would", () =>
+            {
+                var profile = new Features.Global.ModProfileDto
+                {
+                    ServerId = "s",
+                    Order = new List<string> { "core.a", "mod.b" },
+                    Entries = new List<Features.Global.ModEntryDto>
+                    {
+                        new Features.Global.ModEntryDto { Name = "Mod B", PackageId = "mod.b", Kind = Features.Global.ModKindNames.Workshop, Id = "2009463077", Role = Features.Global.ModRoleNames.Optional },
+                        new Features.Global.ModEntryDto { Name = "Core A", PackageId = "core.a", Kind = Features.Global.ModKindNames.Expansion },
+                    },
+                };
+                string text = Features.Global.Dialog_KMHServerBrowser.ModListText("Test Server", profile);
+                bool ordered = text.IndexOf("Core A", StringComparison.Ordinal) >= 0 && text.IndexOf("Core A", StringComparison.Ordinal) < text.IndexOf("Mod B", StringComparison.Ordinal);
+                bool linked = text.Contains("https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077") && text.Contains("(optional)") && text.Contains("(DLC)")
+                              && text.Contains("[mod.b]") && text.Contains("Test Server");
+                bool hidden = Features.Global.Dialog_KMHServerBrowser.HidesOffline(Features.Global.BrowserTab.All, "Offline", "", false)
+                              && !Features.Global.Dialog_KMHServerBrowser.HidesOffline(Features.Global.BrowserTab.All, "Offline", "x", false)
+                              && !Features.Global.Dialog_KMHServerBrowser.HidesOffline(Features.Global.BrowserTab.All, "Offline", "", true)
+                              && !Features.Global.Dialog_KMHServerBrowser.HidesOffline(Features.Global.BrowserTab.Official, "Offline", "", false);
+                bool counted = Features.Global.Dialog_KMHServerBrowser.OfflineNote(0) == null && (Features.Global.Dialog_KMHServerBrowser.OfflineNote(3) ?? "").Contains("3");
+                bool doubleClick = Features.Global.Dialog_KMHServerBrowser.JoinsOnDoubleClick(Features.Global.CompatState.Ready, false)
+                                   && !Features.Global.Dialog_KMHServerBrowser.JoinsOnDoubleClick(Features.Global.CompatState.GameVersionMismatch, false)
+                                   && !Features.Global.Dialog_KMHServerBrowser.JoinsOnDoubleClick(Features.Global.CompatState.Ready, true);
+                const string B = "KMHPatch.Features.Global.Dialog_KMHServerBrowser";
+                bool wired = Calls(B, "Visible").Contains("HidesOffline") && Calls(B, "Visible").Contains("OfflineNote")
+                             && Calls(B, "DrawCard").Contains("JoinsOnDoubleClick") && Calls(B, "DrawDetails").Contains("ModListText");
+                // The second restart an enforcing server makes after the first join is announced before Prepare starts.
+                bool restartNote = Features.Global.Dialog_KMHPrepareJoin.WarnsOfEnforcementRestart(new Features.Global.ModProfileDto { EnforceSettings = true })
+                                   && !Features.Global.Dialog_KMHPrepareJoin.WarnsOfEnforcementRestart(new Features.Global.ModProfileDto())
+                                   && !Features.Global.Dialog_KMHPrepareJoin.WarnsOfEnforcementRestart(null)
+                                   && Calls("KMHPatch.Features.Global.Dialog_KMHPrepareJoin", "DrawReview").Contains("WarnsOfEnforcementRestart");
+                return (ordered && linked && hidden && counted && doubleClick && wired && restartNote,
+                        $"ordered={ordered} linked={linked} hidden={hidden} counted={counted} doubleClick={doubleClick} wired={wired} restartNote={restartNote} text='{text.Replace("\n", " / ")}'");
+            });
+
+            Check("tab: Auctions, Want Board and Mail have their own tiles that follow the server's switches, and the Guild Hall tile counts invites", () =>
+            {
+                var saved = UI.KmhDashboardState.SaveForTest();
+                try
+                {
+                    Features.KmhFeatures.SetDisabled("auctions,mail");
+                    var tiles = Tabs.MainTabWindow_KMH.FeatureTiles();
+                    Tabs.MainTabWindow_KMH.Tile Find(string label) => tiles.Find(t => t.Label == label);
+                    var auctions = Find("Auctions"); var want = Find("Want Board"); var mail = Find("Mail");
+                    bool present = auctions != null && want != null && mail != null && auctions.Open != null && want.Open != null && mail.Open != null;
+                    bool follows = present && auctions.Off && mail.Off && !want.Off;
+                    bool invites = Tabs.MainTabWindow_KMH.GuildHallLabel(2).Contains("2")
+                                   && !System.Text.RegularExpressions.Regex.IsMatch(Tabs.MainTabWindow_KMH.GuildHallLabel(0), @"\d");
+                    return (present && follows && invites, $"present={present} follows switches={follows} invites={invites} tiles={string.Join(",", tiles.ConvertAll(t => t.Label))}");
+                }
+                finally { UI.KmhDashboardState.RestoreForTest(saved); }
+            });
+
+            Check("reports: a report first seen with a reply on it is announced; a first run and a quiet first sighting are not", () =>
+            {
+                bool firstReply = Features.Reports.KmhMyReports.ShouldAnnounce(false, true, null, "new||1", 1);
+                bool quietSighting = !Features.Reports.KmhMyReports.ShouldAnnounce(false, true, null, "new||0", 0);
+                bool quietFirstRun = !Features.Reports.KmhMyReports.ShouldAnnounce(true, true, null, "new||1", 1);
+                bool changed = Features.Reports.KmhMyReports.ShouldAnnounce(false, true, "new||0", "seen||0", 0)
+                               && !Features.Reports.KmhMyReports.ShouldAnnounce(false, true, "seen||0", "seen||0", 0);
+                bool wired = Calls("KMHPatch.Features.Reports.KmhMyReports", "Apply").Contains("ShouldAnnounce")
+                             && Calls("KMHPatch.Features.Reports.Dialog_KMHReport", "DrawFooter").Contains("Open");
+                return (firstReply && quietSighting && quietFirstRun && changed && wired,
+                        $"firstReply={firstReply} quietSighting={quietSighting} quietFirstRun={quietFirstRun} changed={changed} wired={wired}");
+            });
+
+            Check("treasury: a pending deposit that reached the save and left the server's list is announced as final; an unsaved one is not", () =>
+            {
+                var ledger = new Features.Treasury.GameComponent_KMHDepositLedger(null);
+                ledger.RecordDeposit("saved");
+                ledger.BeginSave();
+                ledger.RecordDeposit("unsaved");
+                var both = new List<Features.Treasury.Dto.PendingDeposit>
+                {
+                    new Features.Treasury.Dto.PendingDeposit { TxnId = "saved" }, new Features.Treasury.Dto.PendingDeposit { TxnId = "unsaved" },
+                };
+                int seen = ledger.NoteFinalized(both);
+                int again = ledger.NoteFinalized(both);
+                int gone = ledger.NoteFinalized(new List<Features.Treasury.Dto.PendingDeposit>());
+                int after = ledger.NoteFinalized(null);
+                var selfHeal = typeof(Features.Treasury.GameComponent_KMHDepositLedger).GetMethod("SelfHeal",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public, null,
+                    new[] { typeof(string), typeof(List<Features.Treasury.Dto.PendingDeposit>), typeof(DateTime) }, null);
+                bool wired = selfHeal != null && KmhIlReader.CallsMadeBy(selfHeal).Contains("NoteFinalized");
+                return (seen == 0 && again == 0 && gone == 1 && after == 0 && wired, $"first sight {seen}, unchanged {again}, both gone {gone} (one saved), then {after}, wired={wired}");
+            });
+
+            Check("sites: no Build button where the server refuses builds, and a site whose output is not allowed says so instead of 'no workers'", () =>
+            {
+                bool before = Features.Sites.Dialog_KMHSites.OffersBuild(null);
+                bool off = !Features.Sites.Dialog_KMHSites.OffersBuild(new Features.Sites.Dto.SiteSnapshot { AllowCustomSites = false });
+                bool on = Features.Sites.Dialog_KMHSites.OffersBuild(new Features.Sites.Dto.SiteSnapshot { AllowCustomSites = true });
+                bool blocked = Features.Sites.Dialog_KMHSites.OutputBlocked(new Features.Sites.Dto.SiteEntry { IsProducing = false, PausedReason = "output_blocked" });
+                bool idle = !Features.Sites.Dialog_KMHSites.OutputBlocked(new Features.Sites.Dto.SiteEntry { IsProducing = false, PausedReason = "no_workers" });
+                bool wired = Calls("KMHPatch.Features.Sites.Dialog_KMHSites", "DrawContents").Contains("OffersBuild");
+                return (before && off && on && blocked && idle && wired, $"beforeSnapshot={before} off={off} on={on} blocked={blocked} idle={idle} wired={wired}");
+            });
+
+            Check("keys: the Colony Nexus tab has its own rebindable key, shipped unbound so it takes no key RimWorld or RimWorld Together uses", () =>
+            {
+                RimWorld.MainButtonDef tab = Verse.DefDatabase<RimWorld.MainButtonDef>.GetNamedSilentFail("KMH");
+                Verse.KeyBindingDef key = tab?.hotKey;
+                bool ok = key != null && key.defName == "KMH_OpenColonyNexusTab" && key.defaultKeyCodeA == UnityEngine.KeyCode.None
+                          && key.defaultKeyCodeB == UnityEngine.KeyCode.None && key.category?.defName == "MainTabs";
+                return (ok, $"tab={(tab == null ? "missing" : "found")} key={key?.defName ?? "none"} A={key?.defaultKeyCodeA} B={key?.defaultKeyCodeB} category={key?.category?.defName}");
+            });
+
+            Check("video: Play here needs the server's video relay too, not only its playback setting", () =>
+            {
+                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+                var enabled = typeof(Features.Chat.ChatYouTube).GetField("_enabled", flags);
+                var offered = typeof(Features.Chat.ChatVideoServer).GetField("_offered", flags);
+                object wasEnabled = enabled.GetValue(null), wasOffered = offered.GetValue(null);
+                try
+                {
+                    enabled.SetValue(null, true);
+                    offered.SetValue(null, false);
+                    bool refused = !Features.Chat.ChatPanel.CanPlayHere("https://youtu.be/abc123defgh");
+                    offered.SetValue(null, true);
+                    bool allowed = !SubProtocol.KmhDispatcher.IsKmhServer || Features.Chat.ChatPanel.CanPlayHere("https://youtu.be/abc123defgh");
+                    // The download follows the API link's host, which PublicApiHost or the player's override may set.
+                    bool host = Features.Chat.ChatVideoServer.VideoHost("api.example.org", "203.0.113.9") == "api.example.org"
+                                && Features.Chat.ChatVideoServer.VideoHost("", "203.0.113.9") == "203.0.113.9"
+                                && Calls("KMHPatch.Features.Chat.ChatVideoServer", "OnResolved").Contains("get_ConnectedHost");
+                    return (refused && allowed && host, $"no relay refused={refused}, relay offered allowed={allowed} (on a server={SubProtocol.KmhDispatcher.IsKmhServer}), api host followed={host}");
+                }
+                finally { enabled.SetValue(null, wasEnabled); offered.SetValue(null, wasOffered); }
             });
         }
     }

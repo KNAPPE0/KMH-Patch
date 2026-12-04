@@ -9,9 +9,10 @@ enabled everywhere.
 
 ## RWT version
 
-Colony Nexus v1.3.1 runs on RimWorld 1.7 with RWT **26.10.20.1** and on RimWorld
-1.6 with RWT **26.10.15.1**. A server runs one of them, and the server browser
-names each server's RimWorld version before you join.
+Colony Nexus v1.4.0 runs on RimWorld 1.7 with RWT **26.11.21.1** (what the Steam
+Workshop gives players now), **26.11.2.1** or **26.10.20.1**, and on RimWorld 1.6
+with RWT **26.10.15.1**. Your RWT must be the same release as the server's, and the
+server browser names each server's RimWorld version before you join.
 
 The mod ships all three client builds and auto-detects which RWT generation
 you're on, so there is nothing to configure. Below 26.5.24.1 RWT moved a core
@@ -21,24 +22,21 @@ normally.
 
 **On RWT 26.6.23.1 and newer, RWT chat is not a reliable KMH carrier — the KMH
 API transport (now on by default) is the recommended/required path there.** Make
-sure the server runs KMH v1.3.1 with its API transport enabled (also the
-default).
+sure the server runs Colony Nexus v1.3.1 or newer with its API transport enabled
+(also the default).
 
-Update **KMH: Colony Nexus** and the **Colony Nexus Server Addon** together — v1.3.1 speaks
-protocol v3 and a v1.3.0 or v1.2.x peer on either side is refused with both
-version numbers named, rather than left waiting.
-
-Server owners: v1.3.1 **regenerates every tunable config from its own
-defaults** on first boot rather than migrating your values. Your previous files
-are copied into `KMH-Data-Backups` first, and the boot refuses to migrate at all
-if that copy cannot be made and verified.
+v1.4.0 speaks protocol v3, like every v1.3.1 release, so it plays on v1.3.1.x
+servers and v1.3.1.x players can join v1.4.0 servers; a server newer than your copy
+asks you by letter to update. A v1.3.0 or v1.2.x peer on either side is refused
+with both version numbers named, rather than left waiting. Server owners will find
+the server side's upgrade notes in the Server Addon's `SETUP.txt`.
 
 ## What you get
 
 Everything lives in one **Colony Nexus** tab with a live dashboard of your silver,
 quests, listings, guild, and Discord link:
 
-- **Marketplace** - sell from a caravan (item, quantity, price, public or
+- **Marketplace** - sell from your treasury (item, quantity, price, public or
   guild-only), browse with search and category filters, and buy with treasury
   silver. Your goods sit in escrow until they sell or you cancel.
 - **Auctions & want board** - post timed auctions (bid, buyout, anti-snipe) or
@@ -93,9 +91,13 @@ quests, listings, guild, and Discord link:
 - **Offline notifications** - outcomes that land while you're away (auction won
   or sold, want filled, quest approved) arrive as letters the next time you log
   in.
-- **Discord link** - tie your account to Discord with one command; on servers
-  running the bridge you can trade from Discord too, and KMH chat can be mirrored
-  to a Discord channel with messages tagged by where they came from.
+- **Discord link** - link Discord once, under Account & links: Discord's own
+  sign-in in your browser, confirmed there and again in game. Each server with a
+  Discord bot asks when you join whether it may use the link (Use, or Not on this
+  server), and the Account page lists the servers that can see your Discord, each
+  with Revoke. On those servers you can trade from Discord too, and KMH chat can
+  be mirrored to a Discord channel with messages tagged by where they came from.
+  A server that cannot use the link yet still offers a one-time `/kmh link` code.
 - **Config sync** - on servers that enforce mod configs, your settings sync to
   the server profile with your originals backed up, a panel showing what's
   locked, and one-click restore.
@@ -114,12 +116,40 @@ quests, listings, guild, and Discord link:
 Icons are optional - drop `.png` files in `Textures/KMHPatch/UI/` and
 the buttons pick them up; without them everything still works as text.
 
+## Controls
+
+- **Fourth speed** - on a server that allows it, a fourth button sits beside
+  RimWorld's time controls and key 4 selects it, for every player. A server on an
+  older Colony Nexus does not offer it.
+- **Chat** - key 6 opens Colony Nexus chat where you left it and closes it
+  again; in a text field it simply types a 6.
+- **Colony Nexus tab** - unbound, so give it any free key you like.
+
+Change any of them in RimWorld's keyboard settings: the chat key is under
+Colony Nexus, the tab key among the main tabs, and key 4 is RimWorld's own
+fourth speed key.
+
 ## Install & update
 
 This folder is a RimWorld mod. Copy it into RimWorld's `Mods/` folder, enable
 **KMH: Colony Nexus** in the mod list **below** RimWorld Together, and restart. The
 Colony Nexus tab appears on its own when you join a KMH server. To update, replace the folder
 (or update from the Steam Workshop) and restart — nothing of yours to wipe.
+
+Running a server? On Windows, download `Colony-Nexus-Server-Setup.exe` from the
+Server Addon's release page, open it, give the server a name and start it. On Linux,
+extract the `-selfcontained` zip into an empty folder and run `bash setup.sh`. The
+Server Addon's `SETUP.txt` has the details.
+
+## Privacy and security
+
+Colony Nexus has no advertising, analytics or location tracking. Linking a Steam or
+Discord account is optional, and Discord status, chat images and log sharing can each
+be turned off in Mod settings. [PRIVACY.md](PRIVACY.md) lists what is shared, with whom
+and for how long. [SECURITY.md](SECURITY.md) says how to report a security problem
+privately.
+
+This mod is not official and is not endorsed by Ludeon.
 
 ## Extending
 
@@ -129,4 +159,12 @@ example in `Templates/ClientExtension/`.
 
 ## License
 
+Colony Nexus is source-available, not open source. You may run the official
+release and read the source for personal, non-commercial study; modifying,
+forking or redistributing it needs written permission. Extensions that use the
+public SDK are allowed under any licence (LICENSE section 7). Official container
+images may be copied, unmodified, into a registry or cache you run privately to
+host servers for yourself, your household or your own organisation (section 8).
 See [LICENSE](LICENSE).
+
+Developed by KNAPPE0 & Esa — World Splice Studios.

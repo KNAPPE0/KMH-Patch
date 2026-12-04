@@ -115,9 +115,15 @@ namespace KMHPatch.Features.Reports
                           + $"while sending: {then.Hop}; offline but linked: {offline.Hop}");
             });
 
-            Check("Report: a developers-only report is never handed to a server that would show it to its staff", () =>
+            Check("Report: a developers-only report is never handed to a server that would show it to its staff, nor relayed by another server", () =>
             {
-                ReportOutboxEntry e = Entry(server: false, developers: true);
+                ReportOutboxEntry e = KmhReportClient.EntryFor(Submit(Guid.NewGuid().ToString("N"), ReportKinds.Bug),
+                    View(ReportModes.Global, ReportModes.RoutingVersion, linked: false), toServer: false, toDevelopers: true, T0);
+                ReportOutboxEntry elsewhere = Entry(server: false, developers: true);
+                elsewhere.ServerId = "srv-other"; elsewhere.ServerName = "Other Colony";
+                ReportOutboxEntry offServer = Entry(server: false, developers: true);
+                ReportPlan otherRelay = ReportDeliveryRules.Plan(elsewhere, View(ReportModes.Global, ReportModes.RoutingVersion, linked: false), T0, true);
+                ReportPlan offRelay = ReportDeliveryRules.Plan(offServer, View(ReportModes.Global, ReportModes.RoutingVersion, linked: false), T0, true);
                 ReportPlan older = ReportDeliveryRules.Plan(e, View(ReportModes.Global, 0, linked: true), T0, true);
                 ReportPlan olderUnlinked = ReportDeliveryRules.Plan(e, View(ReportModes.Global, 0, linked: false), T0, true);
                 ReportPlan relay = ReportDeliveryRules.Plan(e, View(ReportModes.Global, ReportModes.RoutingVersion, linked: false), T0, true);
@@ -125,8 +131,10 @@ namespace KMHPatch.Features.Reports
                 ReportSubmit copy = KmhReportClient.ServerCopy(Submit(e.ReportId, ReportKinds.Bug), relay, ReportModes.RoutingVersion);
                 bool ok = older.Hop == ReportHop.Global && olderUnlinked.Hop == ReportHop.None
                           && relay.Hop == ReportHop.Server && !relay.CarryServer && relay.CarryDevelopers
-                          && copy.Destinations.SequenceEqual(new[] { ReportDestinations.Developers }) && local.Hop == ReportHop.None;
-                return (ok, $"older server, linked: {older.Hop}; older, unlinked: {olderUnlinked.Hop}; forwarding server: {relay.Hop}; local-only server: {local.Hop}");
+                          && copy.Destinations.SequenceEqual(new[] { ReportDestinations.Developers }) && local.Hop == ReportHop.None
+                          && otherRelay.Hop == ReportHop.None && offRelay.Hop == ReportHop.None;
+                return (ok, $"older server, linked: {older.Hop}; older, unlinked: {olderUnlinked.Hop}; forwarding server: {relay.Hop}; local-only server: {local.Hop}; "
+                          + $"written on another server: {otherRelay.Hop}; written off-server: {offRelay.Hop}");
             });
 
             Check("Report: the destination line follows the server's word and the account link", () =>
@@ -141,11 +149,15 @@ namespace KMHPatch.Features.Reports
                 string d = KmhReportClient.HowText(olderFwd, true, false);
                 string via = UI.KmhText.Get("KMH_Report_HowViaServer", "via {0}", "Test Colony");
                 string direct = UI.KmhText.Get("KMH_Report_HowDirect", "directly with your linked Colony Nexus account");
-                string later = UI.KmhText.Get("KMH_Report_HowLater", "saved and sent automatically as soon as possible");
+                string later = UI.KmhText.Get("KMH_Report_HowLaterServer", "saved, and sent once {0} can pass it on or you link your Colony Nexus account", "Test Colony");
+                ReportRouteView offServer = View(ReportModes.Off, ReportModes.RoutingVersion, linked: false);
+                offServer.Connected = false;
+                string e = KmhReportClient.HowText(offServer, false, true);
+                string laterGlobal = UI.KmhText.Get("KMH_Report_HowLater", "saved, and sent once you link your Colony Nexus account");
                 string older = UI.KmhText.Get("KMH_Report_OldServerForwards", "{0} passes every report on to the Colony Nexus developers too.", "Test Colony");
                 bool ok = a.Split(new[] { via }, StringSplitOptions.None).Length == 3 && !a.Contains(direct) && b.Contains(direct)
-                          && c.Contains(later) && !c.Contains(via) && !nothing.ServerTakesReports && d.Contains(older);
-                return (ok, $"forwarding: \"{a}\" | local + linked: \"{b}\" | nobody: \"{c}\"");
+                          && c.Contains(later) && !c.Contains(via) && !nothing.ServerTakesReports && d.Contains(older) && e.Contains(laterGlobal);
+                return (ok, $"forwarding: \"{a}\" | local + linked: \"{b}\" | nobody: \"{c}\" | off-server: \"{e}\"");
             });
 
             Check("Report: delivery states go pending, sending, sent - and only a refusal no retry can change is final", () =>
@@ -345,6 +357,22 @@ namespace KMHPatch.Features.Reports
                 finally { try { Directory.Delete(dir, true); } catch { } }
             });
 
+            Check("Report: a path through a folder name with a space leaves no part of it in the signature", () =>
+            {
+                string s = KmhGameLogWatch.Signature(@"IOException at C:\Users\John Smith\AppData\LocalLow\Ludeon Studios\Player.log was missing");
+                bool ok = s.IndexOf("Smith", StringComparison.Ordinal) < 0 && s.IndexOf("Ludeon", StringComparison.Ordinal) < 0
+                          && s.EndsWith("was missing", StringComparison.Ordinal);
+                return (ok, s);
+            });
+
+            // A developers' copy goes straight to Global, so the title and body are scrubbed like the diagnostics.
+            Check("Report: the title and body are scrubbed before a report is queued", () =>
+            {
+                // The typed-text scrub: paths and secrets go, a word that happens to be the account name stays.
+                bool wired = Diagnostics.KmhIlReader.CallsMadeBy("KMHPatch.Features.Reports.KmhReportClient", "Send").FindAll(c => c == "ApplyTyped").Count >= 2;
+                return (wired, wired ? "" : "Send queues the title and body unredacted, or through the logged-text scrub");
+            });
+
             Check("Report: the user's folder and stored credentials are scrubbed from every string", () =>
             {
                 const string token = "kmh_pt_ABCDEFGHIJKLMNOPQRSTUV";
@@ -360,6 +388,26 @@ namespace KMHPatch.Features.Reports
                 bool ok = all.IndexOf("alice", StringComparison.OrdinalIgnoreCase) < 0 && !all.Contains(token)
                           && all.Contains("[redacted]") && all.Contains("short stays");
                 return (ok, all.Length > 220 ? all.Substring(0, 220) + "…" : all);
+            });
+
+            Check("Report: a longer folder sharing the user's prefix is left whole; the short path and bare user name are scrubbed", () =>
+            {
+                var redact = new KmhReportDiagnostics.Redactor(@"C:\Users\Al", null, @"C:\Users\AL~1", "Albertus");
+                string other = redact.Apply(@"C:\Users\Alice\x and C:\Users\Al\y");
+                string shortForm = redact.Apply(@"tool ran in C:\Users\AL~1\Temp");
+                string bare = redact.Apply("signed in as Albertus; Albertusson is someone else");
+                bool ok = other == @"C:\Users\Alice\x and ~\y" && shortForm == @"tool ran in ~\Temp"
+                       && bare == "signed in as [user]; Albertusson is someone else";
+                return (ok, $"{other} | {shortForm} | {bare}");
+            });
+
+            Check("Report: what the player typed keeps a word that happens to be the account name, but never the profile path", () =>
+            {
+                var redact = new KmhReportDiagnostics.Redactor(@"C:\Users\Owner", null, null, "Owner");
+                string typed = redact.ApplyTyped(@"the server owner kicked me; my save is in C:\Users\Owner\AppData");
+                string logged = redact.Apply("signed in as Owner");
+                bool ok = typed == @"the server owner kicked me; my save is in ~\AppData" && logged == "signed in as [user]";
+                return (ok, $"{typed} | {logged}");
             });
 
             Check("Report: diagnostics are cut to what the server keeps, newest log lines kept", () =>

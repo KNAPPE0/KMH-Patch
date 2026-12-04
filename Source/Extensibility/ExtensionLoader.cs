@@ -89,45 +89,34 @@ namespace KMHPatch.Extensibility
             }
         }
 
-        private static void TryInstantiate(Type type, Assembly asm)
+        // Everything the extension runs is inside the try: a throwing getter must not stop discovery of the rest.
+        internal static void TryInstantiate(Type type, Assembly asm)
         {
-            IKmhClientExtension instance;
-            try { instance = (IKmhClientExtension)Activator.CreateInstance(type); }
+            string name = type.FullName, version = "0.0.0";
+            try
+            {
+                var instance = (IKmhClientExtension)Activator.CreateInstance(type);
+                if (!string.IsNullOrWhiteSpace(instance.Name)) name = instance.Name;
+                if (!string.IsNullOrWhiteSpace(instance.Version)) version = instance.Version;
+
+                var host = new KmhClientHost(name);
+                instance.Register(host);
+                host.CommitRegistrations();
+
+                _loaded.Add(new LoadedExtension { Name = name, Instance = instance });
+                KmhLog.Info($"Extensions: loaded '{name}' v{version} (from {asm.GetName().Name})");
+            }
             catch (Exception ex)
             {
-                KmhLog.Warn($"Extensions: could not instantiate '{type.FullName}' from '{asm.GetName().Name}': {ex.Message}");
-                return;
+                // A warning: the extension failed, not Colony Nexus, and the error-report offer is for the latter.
+                KmhLog.Warn($"Extensions: '{name}' v{version} from '{asm.GetName().Name}' failed to load - disabled: {ex}");
             }
-
-            string name    = string.IsNullOrWhiteSpace(instance.Name)    ? type.FullName : instance.Name;
-            string version = string.IsNullOrWhiteSpace(instance.Version) ? "0.0.0"       : instance.Version;
-
-            KmhClientHost host = new KmhClientHost(name);
-            try { instance.Register(host); }
-            catch (Exception ex)
-            {
-                KmhLog.Error($"Extensions: '{name}' v{version} Register() threw - disabling", ex);
-                return;
-            }
-
-            _loaded.Add(new LoadedExtension
-            {
-                Name        = name,
-                Version     = version,
-                SourceAsm   = asm.GetName().Name,
-                Instance    = instance,
-                Host        = host,
-            });
-            KmhLog.Info($"Extensions: loaded '{name}' v{version} (from {asm.GetName().Name})");
         }
     }
 
     internal sealed class LoadedExtension
     {
-        public string                  Name      { get; set; }
-        public string                  Version   { get; set; }
-        public string                  SourceAsm { get; set; }
-        public IKmhClientExtension     Instance  { get; set; }
-        public KmhClientHost           Host      { get; set; }
+        public string              Name     { get; set; }
+        public IKmhClientExtension Instance { get; set; }
     }
 }

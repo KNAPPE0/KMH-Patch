@@ -5,29 +5,22 @@ namespace KMHPatch.Features.Roadworks
 {
     public static class RoadworksCache
     {
-        public static RoadworksSnapshot Snapshot       { get; private set; }
-        public static DateTime          LastUpdatedUtc { get; private set; } = DateTime.MinValue;
+        private static readonly KmhSnapshotCache<RoadworksSnapshot> _c = new KmhSnapshotCache<RoadworksSnapshot>("Roadworks", s => s.Revision);
 
-        public static bool HasSnapshot => Snapshot != null;
+        public static RoadworksSnapshot Snapshot       => _c.Snapshot;
+        public static DateTime          LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool              HasSnapshot    => _c.HasSnapshot;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
-        public static event Action Updated;
-
+        // Handlers run off-main-thread; unmarshalled, this waits for a world tick that never comes on a paused map.
         internal static void Apply(RoadworksSnapshot snapshot)
         {
-            if (snapshot == null) return;
-            // Transports reorder; Clear() on disconnect is what lets a new server's lower revision still apply.
-            if (Snapshot != null && snapshot.Revision < Snapshot.Revision) return;
-            Snapshot       = snapshot;
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Roadworks");
-            // Handlers run off-main-thread; unmarshalled, this waits for a world tick that never comes on a paused map.
-            Diagnostics.KmhMainThread.Post(() => WorldComponent_KMHRoads.TryReconcile(0f));
+            if (_c.Apply(snapshot)) Diagnostics.KmhMainThread.Post(() => WorldComponent_KMHRoads.TryReconcile(0f));
         }
 
         internal static void Clear()
         {
-            Snapshot       = null;
-            LastUpdatedUtc = DateTime.MinValue;
+            _c.Clear();
             Diagnostics.KmhMainThread.Post(WorldComponent_KMHRoads.ForgetApplied);
         }
     }

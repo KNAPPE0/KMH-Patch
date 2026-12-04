@@ -62,6 +62,9 @@ namespace KMHPatch.Features.Leaderboards
         internal static void Apply(LeaderboardsSnapshot snapshot)
         {
             Snapshot = snapshot ?? new LeaderboardsSnapshot();
+            // Normalised once, so the views trust every board and row instead of guarding each one per frame.
+            Snapshot.Boards = Snapshot.Boards?.FindAll(b => b != null) ?? new List<LeaderboardBoard>();
+            foreach (LeaderboardBoard b in Snapshot.Boards) b.Rows = b.Rows?.FindAll(r => r != null) ?? new List<LeaderboardRow>();
             LastUpdatedUtc = DateTime.UtcNow;
             KmhCacheEvents.Raise(Updated, "Leaderboards");
         }
@@ -75,7 +78,7 @@ namespace KMHPatch.Features.Leaderboards
         public static LeaderboardBoard Board(string key)
         {
             if (Snapshot?.Boards == null) return null;
-            foreach (LeaderboardBoard b in Snapshot.Boards) if (b != null && b.Key == key) return b;
+            foreach (LeaderboardBoard b in Snapshot.Boards) if (b.Key == key) return b;
             return null;
         }
 

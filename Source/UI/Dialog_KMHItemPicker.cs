@@ -56,6 +56,21 @@ namespace KMHPatch.UI
             return true;
         }
 
+        // Per stack, not by count: a split, or a take plus a deposit, keeps the count.
+        internal static bool SamePayloads(IList<KmhThingPayload> a, IList<KmhThingPayload> b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a == null || b == null || a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+            {
+                KmhThingPayload x = a[i], y = b[i];
+                if (ReferenceEquals(x, y)) continue;
+                if (x == null || y == null || x.StackCount != y.StackCount
+                    || !string.Equals(x.Fingerprint, y.Fingerprint, StringComparison.Ordinal)) return false;
+            }
+            return true;
+        }
+
         private struct Row
         {
             public string Key;
@@ -151,7 +166,7 @@ namespace KMHPatch.UI
                 if (_refreshPayloads != null)
                 {
                     var p = _refreshPayloads();
-                    if (p != null && !ReferenceEquals(p, _payloads) && (p.Count != (_payloads?.Count ?? -1))) { _payloads = p; _visible = null; }
+                    if (p != null && !SamePayloads(p, _payloads)) { _payloads = p; _visible = null; }
                     else if (p != null) _payloads = p;
                 }
             }

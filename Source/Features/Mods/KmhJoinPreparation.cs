@@ -26,7 +26,7 @@ namespace KMHPatch.Features.Mods
         internal static readonly TimeSpan DownloadNudge = TimeSpan.FromSeconds(20);
         internal static readonly TimeSpan StallAfter = TimeSpan.FromSeconds(120);
         internal const int MaxStalls = 3;
-        internal const int MaxRestarts = 3;
+        internal const int MaxRestarts = 4;
         private static readonly TimeSpan FindServerFor = TimeSpan.FromSeconds(45);
         private static readonly TimeSpan ConnectFor = TimeSpan.FromSeconds(90);
         internal static readonly TimeSpan JoinCountdown = TimeSpan.FromSeconds(5);
@@ -70,7 +70,7 @@ namespace KMHPatch.Features.Mods
         {
             // Two writers of one ModsConfig.xml: Config Enforcement has to be restored first.
             if (Features.Enforcement.EnforcementProfileApplier.IsApplied || Features.Enforcement.EnforcementProfileApplier.RecoveryRequired)
-                return KmhText.Get("KMH_Prep_EnforcementApplied", "Another server's Config Enforcement is still applied to this game. Restore your settings from Colony Nexus > Advanced tools first.");
+                return KmhText.Get("KMH_Prep_EnforcementApplied", "Another server's Config Enforcement is still applied to this game. Put your own settings back first with \"Restore my original configs\" on the main menu, or under Options > Mod settings > KMH: Colony Nexus.");
             if (Current.ProgramState != ProgramState.Entry)
                 return KmhText.Get("KMH_Prep_MainMenuOnly", "Preparing a server changes your mod list, so it only runs from the main menu.");
             return null;
@@ -127,7 +127,6 @@ namespace KMHPatch.Features.Mods
             if (_job.Stage == KmhPrepareStage.Connecting) _job.Stage = KmhPrepareStage.Running;
             if (Features.Rwt.RwtInstaller.Stage == Features.Rwt.RwtInstallStage.Failed) Features.Rwt.RwtInstaller.ResetFailure();
             ModProfileClient.Invalidate();
-            KmhSubscribePlan.Invalidate();
             _startedUtc = DateTime.UtcNow;
             KmhPrepareJobStore.Save(_job, DateTime.UtcNow);
             _next = DateTime.MinValue;
@@ -168,8 +167,15 @@ namespace KMHPatch.Features.Mods
         public static bool RestoreModList(out string why, out Features.Enforcement.ModsConfigJournal.RestoreOutcome outcome)
         {
             bool ok = Features.Enforcement.ModsConfigJournal.RestoreOriginal(Features.Enforcement.EnforcementProfileApplier.ModsJournalRoot, out why, out outcome);
+            bool rwtOk = true;
+            string rwtWhy = "";
+            if (ok)
+            {
+                rwtOk = Features.Rwt.RwtCopies.RestoreOriginal(out bool _, out rwtWhy, out string listId);
+                if (listId != null) PointRwtAt(listId);
+            }
             // Half done is said as half done: the list is back even when the RWT copy is not.
-            if (ok && !Features.Rwt.RwtCopies.RestoreOriginal(out bool _, out string rwtWhy))
+            if (ok && !rwtOk)
             {
                 ok = false;
                 why = KmhText.Get("KMH_Restore_ListOnly", "Your mod list was put back, but the RimWorld Together copy could not be: {0}", rwtWhy);
@@ -256,14 +262,14 @@ namespace KMHPatch.Features.Mods
 
         internal static string ChangedSinceApproval(ServerCardDto card, bool enforced, ModProfileDto profile)
         {
-            string again = KmhText.Get("KMH_Prep_ChangedSinceApproval", "This server changed what it asks for since you accepted ({0}). Nothing more was changed on this computer. Cancel, then open Prepare and join again to see the new plan.");
-            if (_job == null || !_job.Approved) return string.Format(again, KmhText.Get("KMH_Prep_Changed_Old", "this preparation was started by an older Colony Nexus"));
+            string Again(string what) => KmhText.Get("KMH_Prep_ChangedSinceApproval", "This server changed what it asks for since you accepted ({0}). Nothing more was changed on this computer. Cancel, then open Prepare and join again to see the new plan.", what);
+            if (_job == null || !_job.Approved) return Again(KmhText.Get("KMH_Prep_Changed_Old", "this preparation was started by an older Colony Nexus"));
             if (!Features.Rwt.RwtVersionText.Same(card.RwtVersion ?? "", _job.RwtVersion ?? ""))
-                return string.Format(again, KmhText.Get("KMH_Prep_Changed_Rwt", "RimWorld Together {0} instead of {1}", Inert(card.RwtVersion ?? "?"), Inert(_job.RwtVersion ?? "?")));
+                return Again(KmhText.Get("KMH_Prep_Changed_Rwt", "RimWorld Together {0} instead of {1}", Inert(card.RwtVersion ?? "?"), Inert(_job.RwtVersion ?? "?")));
             if (!string.Equals(card.ModPolicy ?? "", _job.ApprovedPolicy ?? "", StringComparison.Ordinal))
-                return string.Format(again, KmhText.Get("KMH_Prep_Changed_Policy", "its mod rules"));
+                return Again(KmhText.Get("KMH_Prep_Changed_Policy", "its mod rules"));
             if (enforced && !string.Equals(ProfileDigest(profile), _job.ApprovedProfile ?? "", StringComparison.Ordinal))
-                return string.Format(again, KmhText.Get("KMH_Prep_Changed_List", "its mod list"));
+                return Again(KmhText.Get("KMH_Prep_Changed_List", "its mod list"));
             return null;
         }
 
@@ -422,7 +428,7 @@ namespace KMHPatch.Features.Mods
             string want = card.RwtVersion ?? "";
             if (KmhRwtVersions.Supports(want))
             {
-                Set(Rwt, PrepLineState.Done, string.Format(KmhText.Get("KMH_Prep_RwtMatches", "{0} - matches the server."), Show(KmhRwtVersions.Mine)));
+                Set(Rwt, PrepLineState.Done, KmhText.Get("KMH_Prep_RwtMatches", "{0} - matches the server.", Show(KmhRwtVersions.Mine)));
                 return true;
             }
             if (Features.Rwt.RwtVersionText.Same(_job.ExpectedRwt, want))
@@ -457,16 +463,21 @@ namespace KMHPatch.Features.Mods
             if (!_rwtStarted)
             {
                 Features.Rwt.RwtSwitchKind kind = Features.Rwt.RwtCopies.DecideOnDisk(want, out string previous);
+                // Replacing the copy RimWorld is running only works from a start that loaded another one.
+                if (kind != Features.Rwt.RwtSwitchKind.RestartOnly && kind != Features.Rwt.RwtSwitchKind.UseWorkshop
+                    && Features.Rwt.RwtCopies.LocalCopyLoaded)
+                    return ThroughWorkshop(want, now, out needsRestart);
                 if (kind != Features.Rwt.RwtSwitchKind.Download)
                 {
                     string done = null, why = "";
+                    bool bySteamId = false;
                     switch (kind)
                     {
                         case Features.Rwt.RwtSwitchKind.RestartOnly:
                             done = KmhText.Get("KMH_Prep_RwtStaged", "{0} is installed and loads after the restart.", want);
                             break;
                         case Features.Rwt.RwtSwitchKind.UseWorkshop:
-                            if (Features.Rwt.RwtCopies.UseWorkshop(out why))
+                            if (Features.Rwt.RwtCopies.UseWorkshop(out why, out bySteamId))
                                 done = KmhText.Get("KMH_Prep_RwtWorkshop", "Your Steam Workshop copy ({0}) loads after the restart - nothing to download.", want);
                             break;
                         case Features.Rwt.RwtSwitchKind.UsePrevious:
@@ -478,6 +489,7 @@ namespace KMHPatch.Features.Mods
                     { Fail(KmhText.Get("KMH_Prep_RwtSwitchFailed", "Colony Nexus could not switch RimWorld Together to {0}: {1}", want, Inert(why))); return false; }
                     Features.Rwt.RwtInstaller.NoteStaged(want);
                     _job.ExpectedRwt = want;
+                    _job.RwtBySteamId = bySteamId;
                     _rwtStagedThisBoot = true;
                     KmhPrepareJobStore.Save(_job, now);
                     KmhLog.Info($"Join preparation for {_job.ServerName}: RimWorld Together {want} staged ({kind}).");
@@ -517,9 +529,30 @@ namespace KMHPatch.Features.Mods
             return false;
         }
 
+        private static bool ThroughWorkshop(string want, DateTime now, out bool needsRestart)
+        {
+            needsRestart = false;
+            string workshop = Features.Rwt.RwtCopies.WorkshopVersion();
+            if (workshop.Length == 0)
+            {
+                Fail(KmhText.Get("KMH_Prep_RwtLocked", "RimWorld Together {0} runs from {1}, which cannot be replaced while RimWorld is open. Subscribe to RimWorld Together on the Steam Workshop and Retry, or replace that folder with RimWorld closed.",
+                    Show(KmhRwtVersions.Mine), Features.Rwt.RwtCopies.LocalCopy));
+                return false;
+            }
+            _job.ExpectedRwt = workshop;
+            _job.RwtBySteamId = true;
+            _rwtStagedThisBoot = true;
+            KmhPrepareJobStore.Save(_job, now);
+            KmhLog.Info($"Join preparation for {_job.ServerName}: RimWorld Together {want} has to replace the copy running now, so the Workshop copy ({workshop}) loads first.");
+            needsRestart = true;
+            Set(Rwt, PrepLineState.Done, KmhText.Get("KMH_Prep_RwtViaWorkshop", "Switching to your Workshop copy first; {0} is set up after the restart.", want));
+            return true;
+        }
+
         private static bool StagedRwt(string expected, string want, DateTime now)
         {
             _job.ExpectedRwt = expected;
+            _job.RwtBySteamId = false;
             _rwtStagedThisBoot = true;
             KmhPrepareJobStore.Save(_job, now);
             Set(Rwt, PrepLineState.Done, KmhText.Get("KMH_Prep_RwtStaged", "{0} is installed and loads after the restart.", want));
@@ -595,7 +628,7 @@ namespace KMHPatch.Features.Mods
                         break;
                     case WorkshopStep.Done:
                         installed++;
-                        if (!ModComparison.IsInstalled(e, known)) unknownToRimWorld.Add(e.Name);
+                        if (!ModComparison.IsInstalled(e, known, c != null && c.ByFolder)) unknownToRimWorld.Add(e.Name);
                         break;
                     default:
                         Fail(KmhText.Get("KMH_Prep_NoSteam", "Steam is not running or not signed in, so the server's Workshop mods cannot be subscribed. Start Steam, then Retry."));
@@ -629,7 +662,6 @@ namespace KMHPatch.Features.Mods
                     catch (Exception ex) { KmhLog.Warn($"Join preparation: RimWorld's mod rescan failed: {ex.Message}"); }
                     KmhLocalMods.Rescanned();
                     ModProfileClient.Invalidate();
-                    KmhSubscribePlan.Invalidate();
                     Set(Workshop, PrepLineState.Working, KmhText.Get("KMH_Prep_Rescanning", "Downloaded. Asking RimWorld to find the new mods…"));
                     return false;
                 }
@@ -666,14 +698,18 @@ namespace KMHPatch.Features.Mods
         internal static List<ModShadow> Unasked(List<ModShadow> shadows, ICollection<string> approved)
             => shadows.FindAll(s => approved == null || !approved.Contains(s.Copy.WorkshopId));
 
+        // Only the copy the prompt names, so Approve never covers copies the player has not seen.
+        internal static List<ModShadow> Asking(List<ModShadow> unasked)
+            => unasked == null || unasked.Count == 0 ? new List<ModShadow>() : unasked.GetRange(0, 1);
+
         // Returns false when it failed or waits for the player.
         private static bool StepUnsubscribe(List<ModShadow> shadows, DateTime now)
         {
             List<ModShadow> unasked = Unasked(shadows, _job.UnsubscribeApproved);
             if (unasked.Count > 0)
             {
-                AwaitingUnsubscribe = unasked;
-                ModShadow first = unasked[0];
+                AwaitingUnsubscribe = Asking(unasked);
+                ModShadow first = AwaitingUnsubscribe[0];
                 Set(Workshop, PrepLineState.Waiting, KmhText.Get("KMH_Prep_ShadowFound", "{0} (Workshop {1}) has the same mod id as {2}, which this server uses, and RimWorld can load it instead. Unsubscribe it to carry on.",
                     Inert(first.Copy.Name), first.Copy.WorkshopId, Inert(first.Server.Name)));
                 Headline = KmhText.Get("KMH_Prep_Headline_Shadow", "Waiting for you: an older copy of a server mod is subscribed.");
@@ -770,7 +806,7 @@ namespace KMHPatch.Features.Mods
 
             // After restart a fresh local RWT copy takes the plain id and Workshop's becomes "_steam"; a list
             // still naming "_steam" would load the old version again.
-            List<string> repointed = RepointRwt(order, !string.IsNullOrEmpty(_job.ExpectedRwt));
+            List<string> repointed = RepointRwt(order, RwtListId(_job.ExpectedRwt, _job.RwtBySteamId));
             bool repoint = !Features.Enforcement.ModSyncApply.SameSequence(repointed, order);
             order = repointed;
             if (!changes && !repoint)
@@ -807,13 +843,30 @@ namespace KMHPatch.Features.Mods
 
         internal static bool RwtStagedButNotLoaded(bool stagedThisBoot, bool justRestarted) => justRestarted && !stagedThisBoot;
 
-        internal static List<string> RepointRwt(List<string> order, bool localCopyInstalled)
+        internal static string RwtListId(string expectedRwt, bool bySteamId)
+            => string.IsNullOrEmpty(expectedRwt) ? null : bySteamId ? KmhModPlan.RwtId + KmhModPlan.SteamDuplicateSuffix : KmhModPlan.RwtId;
+
+        internal static List<string> RepointRwt(List<string> order, string rwtId)
         {
             List<string> outList = new List<string>(order.Count);
             foreach (string id in order)
-                outList.Add(localCopyInstalled && string.Equals(KmhModPlan.Bare(id), KmhModPlan.RwtId, StringComparison.OrdinalIgnoreCase)
-                    ? KmhModPlan.RwtId : id);
+                outList.Add(!string.IsNullOrEmpty(rwtId) && string.Equals(KmhModPlan.Bare(id), KmhModPlan.RwtId, StringComparison.OrdinalIgnoreCase)
+                    ? rwtId : id);
             return outList;
+        }
+
+        private static void PointRwtAt(string rwtId)
+        {
+            try
+            {
+                string path = Features.Enforcement.ModSyncApply.ConfigPath;
+                if (!System.IO.File.Exists(path) || !Features.Enforcement.ModSyncApply.ActiveModsOf(System.IO.File.ReadAllText(path), out List<string> active, out string error) || error != null) return;
+                List<string> order = RepointRwt(active, rwtId);
+                if (Features.Enforcement.ModSyncApply.SameSequence(order, active)) return;
+                Features.Enforcement.ModSyncApply.Result r = Features.Enforcement.ModSyncApply.Apply(order);
+                if (!r.Applied) KmhLog.Warn($"Join preparation: the restored list could not be pointed at {rwtId}: {r.Failure}");
+            }
+            catch (Exception ex) { KmhLog.Warn($"Join preparation: the restored list could not be pointed at {rwtId}: {ex.Message}"); }
         }
 
         internal static List<string> VerifyLoaded(IList<string> expectedOrder, IList<string> running, string expectedRwt, string runningRwt)
@@ -848,7 +901,7 @@ namespace KMHPatch.Features.Mods
             _sawConnecting = false;
             KmhLog.Info($"Join preparation for {_job.ServerName}: connecting to {host}:{port}.");
             if (!RwtCompat.ConnectTo(host, port, card.ServerId))
-            { Fail(KmhText.Get("KMH_Browser_Join_Failed", "RimWorld Together would not start the connection.")); return; }
+            { Fail(KmhText.Get("KMH_Browser_Join_Failed", "RimWorld Together would not start the connection: it is probably still connected to, or leaving, another server. Wait a moment, then press Join again.")); return; }
             Set(Connect, PrepLineState.Working, KmhText.Get("KMH_Prep_Connecting", "Connecting to {0}…", card.JoinEndpoint));
             Headline = KmhText.Get("KMH_Prep_Headline_Connecting", "Joining. RimWorld Together takes it from here.");
         }
@@ -873,7 +926,7 @@ namespace KMHPatch.Features.Mods
             {
                 _job.Stage = KmhPrepareStage.Running;
                 KmhPrepareJobStore.Save(_job, now);
-                Fail(KmhText.Get("KMH_Prep_ConnectFailed", "RimWorld Together could not join (its own message says why - a taken player name, a wrong server password, or a server that stopped answering). Retry when it is sorted."));
+                Fail(KmhText.Get("KMH_Prep_ConnectFailed", "RimWorld Together could not join (its own message says why - a mod list the server refuses, a taken player name, a wrong server password, or a server that stopped answering). Retry when it is sorted."));
             }
         }
 

@@ -47,9 +47,6 @@ namespace KMHPatch.Features.Discord
         public bool WithAllies;
         public DateTime SinceUtc;   // the catalog keys its variant off this, so the words hold still
         public bool Urgent;         // set only on the sample that switched into Critical
-
-        public bool SameAs(PresenceChoice o)
-            => o != null && o.Kind == Kind && o.Label == Label && o.Sub == Sub && o.WithAllies == WithAllies;
     }
 
     internal static class PresenceKinds

@@ -95,15 +95,16 @@ namespace KMHPatch.Features.Roadworks
         private void Reconcile()
         {
             // No snapshot yet is not "no roads": reading it so would tear up every KMH road on a slow connect.
-            if (!KmhRoadNetwork.HasSnapshot) return;
-            if (KmhRoadNetwork.Revision == _appliedRevision && !DriftedFromClaims()) return;
+            if (!RoadworksCache.HasSnapshot) return;
+            // Read once, so the revision recorded below is the one these segments came from.
+            RoadworksSnapshot snap = RoadworksCache.Snapshot;
+            long revision = snap?.Revision ?? 0;
+            if (revision == _appliedRevision && !DriftedFromClaims()) return;
 
             var want = new Dictionary<string, RoadSegmentDto>();
-            foreach (RoadSegmentDto s in KmhRoadNetwork.Segments)
-            {
-                string k = KmhRoadNetwork.KeyOf(s);
-                if (k != null) want[k] = s;
-            }
+            if (snap?.Segments != null)
+                foreach (RoadSegmentDto s in snap.Segments)
+                    if (s != null) want[RoadKeys.For(s.LayerA, s.TileA, s.LayerB, s.TileB)] = s;
 
             // What the server wants, plus everything we claim, so a dropped segment still gets cleaned up.
             var keys = new HashSet<string>(want.Keys);
@@ -162,19 +163,17 @@ namespace KMHPatch.Features.Roadworks
             }
 
             // A pass that released claims has not converged yet; re-check next tick rather than trusting the revision.
-            if (abandoned == 0) _appliedRevision = KmhRoadNetwork.Revision;
+            if (abandoned == 0) _appliedRevision = revision;
 
             int redrawn = dirtyLayers.Count > 0 ? MarkRoadsDirty(dirtyLayers) : 0;
 
             if (added + removed + deferred + abandoned > 0)
                 KmhLog.Debug($"Roadworks: {added} road(s) written ({stuck} confirmed on the tile), {removed} cleared, " +
                              $"{deferred} left to another source, {abandoned} claim(s) released, " +
-                             $"{redrawn} map layer(s) redrawn (revision {KmhRoadNetwork.Revision}).");
+                             $"{redrawn} map layer(s) redrawn (revision {revision}).");
         }
 
         // SetDirty matches the draw layer's own PlanetLayer instance; when none matches, every roads layer is swept.
-        private static bool _warnedNoLayer;
-
         private static int MarkRoadsDirty(HashSet<PlanetLayer> layers)
         {
             int marked = 0, roadLayers = 0;
@@ -193,19 +192,13 @@ namespace KMHPatch.Features.Roadworks
                     foreach (WorldDrawLayerBase dl in Find.World.renderer.AllDrawLayers)
                         if (dl is WorldDrawLayer_Roads roads) { roads.SetDirty(); marked++; }
                 }
-                if (roadLayers == 0 && !_warnedNoLayer)
-                {
-                    _warnedNoLayer = true;
-                    KmhLog.Warn("Roadworks: this world has no roads draw layer, so KMH roads cannot be shown.");
-                }
+                if (roadLayers == 0) KmhLog.WarnOnce("roads layer", "Roadworks: this world has no roads draw layer, so KMH roads cannot be shown.");
             }
             catch (System.Exception ex) { KmhLog.Warn($"Roadworks: could not refresh the road map layer: {ex.Message}"); }
             return marked;
         }
 
         // A segment can name tiles this planet lacks (built on another world), and only the client knows adjacency.
-        private static readonly HashSet<string> _warned = new HashSet<string>();
-
         private bool TryResolvePair(string key, RoadSegmentDto seg, KmhRoadReconcile.Applied rec,
                                     out PlanetTile a, out PlanetTile b)
         {
@@ -231,7 +224,7 @@ namespace KMHPatch.Features.Roadworks
 
         private static bool WarnOnce(string key, string why)
         {
-            if (_warned.Add(key)) KmhLog.Warn($"Roadworks: road segment {key} {why} - skipped.");
+            KmhLog.WarnOnce("road " + key, $"Roadworks: road segment {key} {why} - skipped.");
             return false;
         }
 

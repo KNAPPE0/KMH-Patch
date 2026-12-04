@@ -27,13 +27,32 @@ namespace KMHPatch.Features.Catalog
         internal const string GuardKind = "site-metadata";
 
         // Nothing sent yet. Once something is on the wire the answer decides, not another send.
-        internal static bool NeedsPush => string.IsNullOrEmpty(_sentFingerprint);
+        internal static bool NeedsPush => !_heldByServer && string.IsNullOrEmpty(_sentFingerprint);
         internal static bool Confirmed => _serverConfirmed;
         internal static bool Refused   => _serverRefused;
+
+        // From the hello; null when the server does not say, and then this client pushes as before.
+        private static string _serverHolds;
+        private static bool _heldByServer;
+        internal static bool HeldByServer => _heldByServer;
+
+        internal static void ServerHoldsAtJoin(string fingerprint) => _serverHolds = fingerprint;
+
+        internal static bool SkipBecauseServerHolds()
+        {
+            if (!ServerAlreadyHolds(_serverHolds)) return false;
+            _heldByServer = true;
+            KmhLog.Debug($"SiteMeta: the server already holds catalog {_serverHolds} - not sending this client's.");
+            return true;
+        }
+
+        // The server keeps its first catalog until an admin resets it, so another push is only ignored or refused.
+        internal static bool ServerAlreadyHolds(string serverHolds) => !string.IsNullOrEmpty(serverHolds);
 
         internal static void ResetForServerSwitch()
         {
             _sentFingerprint = ""; _serverConfirmed = false; _serverRefused = false; _retries = 0;
+            _serverHolds = null; _heldByServer = false;
         }
 
         // Building a real push needs DefDatabase, which the offline suite has no game for.
@@ -45,6 +64,15 @@ namespace KMHPatch.Features.Catalog
         // Called for every catalog snapshot, so a push that never landed is repaired in-session, not at reconnect.
         internal static void OnServerCatalog(string serverFingerprint)
         {
+            if (_heldByServer)
+            {
+                // Reset by an admin since the hello, so the catalog this client skipped is needed after all.
+                if (!string.IsNullOrEmpty(serverFingerprint)) return;
+                _heldByServer = false; _serverHolds = "";
+                CatalogPushGuard.Forget(GuardKind);
+                SchedulePush("the server's catalog was reset");
+                return;
+            }
             if (string.IsNullOrEmpty(_sentFingerprint)) return;
 
             if (string.Equals(serverFingerprint, _sentFingerprint, StringComparison.Ordinal))
@@ -60,22 +88,30 @@ namespace KMHPatch.Features.Catalog
                 // The server saying it holds nothing IS the evidence that the throttle must not speak for this one.
                 CatalogPushGuard.Forget(GuardKind);
                 KmhLog.Debug($"SiteMeta: the server reports no catalog - the push did not land, retry {_retries}.");
-                // Network thread, and the rebuild reads DefDatabase; nothing here may throw back into the handler.
-                try
-                {
-                    KmhMainThread.Post(() =>
-                    {
-                        try { PushOnce(); }
-                        catch (Exception ex) { KmhLog.Warn($"SiteMeta: retry threw: {ex.Message}"); }
-                    });
-                }
-                catch (Exception ex) { KmhLog.Warn($"SiteMeta: could not schedule a retry: {ex.Message}"); }
+                SchedulePush("retry");
                 return;
             }
 
             // A different established catalog is a deliberate refusal; re-sending would only be refused again.
             _serverConfirmed = false; _serverRefused = true;
             KmhLog.Debug($"SiteMeta: the server uses catalog {serverFingerprint}, not this client's {_sentFingerprint}.");
+        }
+
+        internal static Action<string> ScheduledForTest;
+
+        // Network thread, and the rebuild reads DefDatabase; nothing here may throw back into the handler.
+        private static void SchedulePush(string why)
+        {
+            if (ScheduledForTest != null) { ScheduledForTest(why); return; }
+            try
+            {
+                KmhMainThread.Post(() =>
+                {
+                    try { PushOnce(); }
+                    catch (Exception ex) { KmhLog.Warn($"SiteMeta: {why} push threw: {ex.Message}"); }
+                });
+            }
+            catch (Exception ex) { KmhLog.Warn($"SiteMeta: could not schedule a push ({why}): {ex.Message}"); }
         }
 
         public static bool PushOnce()
@@ -87,6 +123,7 @@ namespace KMHPatch.Features.Catalog
                 KmhLog.Debug("SiteMeta: server does not advertise site metadata - skipping push.");
                 return true;   // not a failure: an older server classifies the old way and works fine
             }
+            if (SkipBecauseServerHolds()) return true;
 
             // Measured at ~137KB over the RWT chat channel, so a reconnect within the window must not stream it again.
             string endpoint = CatalogPushGuard.CurrentEndpoint();
@@ -143,10 +180,7 @@ namespace KMHPatch.Features.Catalog
             names.Sort(StringComparer.Ordinal);
 
             // Not a security hash: it identifies a catalog, and two clients agreeing is what the server treats as evidence.
-            ulong h = 14695981039346656037UL;
-            foreach (string n in names)
-                foreach (char ch in n) { h ^= ch; h *= 1099511628211UL; }
-            return names.Count.ToString() + "-" + h.ToString("x16");
+            return names.Count.ToString() + "-" + Frontier.KmhPlacementFinder.Fnv1a(string.Concat(names));
         }
 
         // Built once: answering "what points at this def" per item would walk the whole DefDatabase, which is quadratic.
@@ -230,7 +264,7 @@ namespace KMHPatch.Features.Catalog
             try
             {
                 Reverse rev = BuildReverse();
-                Dictionary<string, int> pickable = ItemDefBrowser.AllPickableItems();
+                Dictionary<string, int> pickable = KmhItemPickerService.AllPickableItems();
                 foreach (string defName in pickable.Keys)
                 {
                     if (string.IsNullOrEmpty(defName)) continue;

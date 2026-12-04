@@ -312,24 +312,10 @@ namespace KMHPatch.Features.Chat
         }
 
         internal static void ClearRect(Color32[] canvas, int cw, int ch, Part part)
-        {
-            var clear = new Color32(0, 0, 0, 0);
-            for (int row = part.Y; row < part.Y + part.Height && row < ch; row++)
-                for (int col = part.X; col < part.X + part.Width && col < cw; col++)
-                    if (row >= 0 && col >= 0) canvas[row * cw + col] = clear;
-        }
+            => KmhGif.ClearRect(canvas, cw, ch, part.X, part.Y, part.Width, part.Height);
 
         // One scratch buffer for the whole animation, or a 25-frame sticker allocates and drops 400KB a frame.
         private static Texture2D ToTexture(Color32[] canvas, int w, int h, Color32[] scratch)
-        {
-            for (int y = 0; y < h; y++)
-                Array.Copy(canvas, y * w, scratch, (h - 1 - y) * w, w);
-
-            var t = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            t.SetPixels32(scratch);
-            // Uploaded once and never read back, so the CPU copy of every frame is let go.
-            t.Apply(false, true);
-            return t;
-        }
+            => KmhGif.Upload(KmhGif.Flip(canvas, w, h, scratch), w, h);
     }
 }

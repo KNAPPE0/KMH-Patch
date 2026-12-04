@@ -45,7 +45,7 @@ namespace KMHPatch.UI
             m = m.Trim();
             // Refused whole, not stripped: mangling markup would leave the owner's mistake on screen looking deliberate.
             if (m.IndexOf('<') >= 0 || m.IndexOf('>') >= 0) return DefaultDiscordMarker;
-            m = m.Length > 4 ? m.Substring(0, 4) : m;
+            m = KmhDisplayText.Cap(m, 4);
             // An invisible or official-looking marker would pass a relayed line off as a player's, or as Colony Nexus's.
             if (KmhBrandWords.StripMarks(m) != m) return DefaultDiscordMarker;
             foreach (char ch in m)
@@ -66,6 +66,7 @@ namespace KMHPatch.UI
         {
             ServerAccent = accent ?? ""; ServerServer = server ?? ""; ServerGuild = guild ?? "";
             ServerDm = dm ?? ""; ServerDiscord = discord ?? "";
+            ServerVersion++;
         }
 
         // A missing colour is never a compatibility failure; the built-in palette simply stands.
@@ -75,7 +76,15 @@ namespace KMHPatch.UI
             ServerNameNormal  = nameNormal  ?? ""; ServerTextNormal  = textNormal  ?? "";
             ServerNameDiscord = nameDiscord ?? ""; ServerTextDiscord = textDiscord ?? "";
             DiscordMarker     = ClampMarker(discordMarker);
+            ServerVersion++;
         }
+
+        private static int ServerVersion;
+
+        // Everything a drawn chat name or line takes its colours from: the server's theme and the player's own picks.
+        internal static (int, bool, string, string, string, string, string) ChatKey
+            => (ServerVersion, Settings?.ThemeUseServer ?? true, Settings?.ThemeNameNormal, Settings?.ThemeTextNormal,
+                Settings?.ThemeNameDiscord, Settings?.ThemeTextDiscord, Settings?.ThemeDiscord);
 
         // Server switch: the next server's own defaults must not inherit the previous one's.
         public static void ClearServerTheme()

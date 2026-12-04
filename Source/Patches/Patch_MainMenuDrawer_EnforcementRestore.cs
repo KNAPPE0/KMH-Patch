@@ -24,12 +24,12 @@ namespace KMHPatch.Patches
                 // A failed apply can set RecoveryRequired without IsApplied, and that must still warn and offer the button.
                 if (!applied && !recovery)
                 {
-                    if (EnforcementProfileApplier.ServerLeftovers().Count > 0) DrawLeftovers(screenW, screenH, card, pane);
+                    if (EnforcementProfileApplier.ServerLeftoversShown().Count > 0) DrawLeftovers(screenW, screenH, card, pane);
                     else if (EnforcementProfileApplier.RestoreAwaitsRestart) DrawAwaitingRestart(screenW, screenH, card, pane);
                     return;
                 }
 
-                var health = EnforcementProfileApplier.BaselineHealth(out string why, out int backedUp);
+                var health = EnforcementProfileApplier.BaselineHealthShown(out string why, out int backedUp);
                 // The reason names a config file and Widgets.Label parses rich text, so a tag in a filename would eat the line.
                 why = (why ?? "").Replace("<", "[").Replace(">", "]");
                 bool canRestore = health == EnforcementProfileApplier.BaselineState.Verified;
@@ -87,15 +87,26 @@ namespace KMHPatch.Patches
                         () =>
                         {
                             if (EnforcementProfileApplier.Restore()) { try { GenCommandLine.Restart(); } catch { } }
-                            // A silent failure would read as "nothing happened".
-                            else Find.WindowStack.Add(new Dialog_MessageBox(
-                                "Your personal configs could not be restored. Nothing was changed.\n\n" +
-                                "The Colony Nexus log has the reason. Your backup is in ConfigKMH_Originals next to Config."));
+                            else ShowRestoreFailed();
                         }));
                 }
             }
-            catch { }
+            catch (System.Exception ex)
+            {
+                // Kept trying (it is the way out of a stuck profile), but the first fault is said, not swallowed.
+                if (_panelFaultLogged) return;
+                _panelFaultLogged = true;
+                Diagnostics.KmhLog.Warn($"Config recovery panel failed to draw: {ex}");
+            }
         }
+
+        private static bool _panelFaultLogged;
+
+        // Every restore button says so when it fails: a silent failure reads as "nothing happened".
+        internal static void ShowRestoreFailed()
+            => Find.WindowStack.Add(new Dialog_MessageBox(
+                "Your personal configs could not be restored. Nothing was changed.\n\n" +
+                "The Colony Nexus log has the reason. Your backup is in ConfigKMH_Originals next to Config."));
 
         // Once per boot at the menu: a damaged copy of the player's mod list, then a server's settings still applied.
         private static void BootPrompts(bool applied, bool recovery)
@@ -118,9 +129,7 @@ namespace KMHPatch.Patches
                 () =>
                 {
                     if (EnforcementProfileApplier.Restore("MenuPromptAfterLeaving")) { try { GenCommandLine.Restart(); } catch { } }
-                    else Find.WindowStack.Add(new Dialog_MessageBox(
-                        "Your personal configs could not be restored. Nothing was changed.\n\n" +
-                        "The Colony Nexus log has the reason. Your backup is in ConfigKMH_Originals next to Config."));
+                    else ShowRestoreFailed();
                 },
                 UI.KmhText.Get("KMH_Enf_StillApplied_Keep", "Keep the server's for now"), null));
         }
@@ -141,7 +150,7 @@ namespace KMHPatch.Patches
 
         private static void DrawLeftovers(float screenW, float screenH, Rect card, Rect pane)
         {
-            var files = EnforcementProfileApplier.ServerLeftovers();
+            var files = EnforcementProfileApplier.ServerLeftoversShown();
             Rect panel = UI.KmhMainMenuSurface.Claim(new Vector2(420f, 112f), screenW, screenH, card, pane);
             Widgets.DrawWindowBackground(panel);
             Rect inner = panel.ContractedBy(8f);

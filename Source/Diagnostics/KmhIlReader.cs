@@ -16,6 +16,38 @@ namespace KMHPatch.Diagnostics
             return names;
         }
 
+        // One overload exactly, where the name alone is ambiguous.
+        public static List<string> CallsMadeBy(MethodBase method)
+        {
+            var names = new List<string>();
+            foreach (MethodBase m in From(method)) names.Add(m.Name);
+            return names;
+        }
+
+        // Every method of a type and of its closures, for "nothing in this window reads X" checks.
+        public static List<MethodBase> MethodsCalledByType(string typeName)
+        {
+            var found = new List<MethodBase>();
+            Type t = typeof(KmhIlReader).Assembly.GetType(typeName);
+            if (t == null) return found;
+            var types = new List<Type> { t };
+            for (int i = 0; i < types.Count && i < 64; i++) types.AddRange(types[i].GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic));
+            foreach (Type x in types)
+                foreach (MethodInfo m in x.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static
+                                                      | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+                    found.AddRange(From(m));
+            return found;
+        }
+
+        // A static constructor has no name to look up, so what it registers is read through this.
+        public static List<string> CallsMadeByInitializer(string typeName)
+        {
+            var names = new List<string>();
+            ConstructorInfo c = typeof(KmhIlReader).Assembly.GetType(typeName)?.TypeInitializer;
+            if (c != null) foreach (MethodBase m in From(c)) names.Add(m.Name);
+            return names;
+        }
+
         // The same walk, resolved to the methods themselves, for when two overloads share a name.
         public static List<MethodBase> MethodsCalledBy(string typeName, string methodName)
         {

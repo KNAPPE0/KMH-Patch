@@ -112,7 +112,7 @@ namespace KMHPatch.Features.Sites
                 return;
             }
 
-            List<SiteCatalogEntry> rows = Filtered(cat);
+            List<SiteCatalogEntry> rows = Rows(cat);
             // Measured for two lines; a fixed 34px spilled the second line into the next row.
             float rowH = DialogLayout.TextRowsH(2, 8f);
             float viewH = Mathf.Max(inner.height, rows.Count * rowH + 8f);
@@ -161,6 +161,20 @@ namespace KMHPatch.Features.Sites
                     "<color=#A9AFB9>No matching outputs. Sites only produce curated resources - not weapons, apparel, tech, or rare items.</color>");
             Widgets.EndScrollView();
         }
+
+        // A category test per entry allocates, so the rows are rebuilt when an input changes, not on every GUI event.
+        // A new catalog is a new object, so the reference stands for its content.
+        private List<SiteCatalogEntry> _rows;
+        private (SiteCatalogSnapshot Cat, string Filter, int Tier, string Category, bool Blocked) _rowsFor;
+
+        internal List<SiteCatalogEntry> Rows(SiteCatalogSnapshot cat)
+        {
+            var key = (cat, _filter ?? "", _tierFilter, _category ?? "", _showBlocked);
+            if (_rows == null || !key.Equals(_rowsFor)) { _rows = Filtered(cat); _rowsFor = key; }
+            return _rows;
+        }
+
+        internal void FilterForTest(string text, string category) { _filter = text; _category = category; }
 
         private List<SiteCatalogEntry> Filtered(SiteCatalogSnapshot cat)
         {

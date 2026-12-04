@@ -23,16 +23,20 @@ namespace KMHPatch.Features.Discord
         private static string _lastSecret = "";
         private static DateTime _lastAcceptUtc = DateTime.MinValue;
         private static DateTime _connectingUntil = DateTime.MinValue;
-        private static bool _confirmOpen;
+        // The dialog itself, not a flag its buttons clear: closed any other way, a flag would block every later invite.
+        private static Window _confirm;
 
         public static string Secret(ServerCardDto card)
             => card == null || string.IsNullOrEmpty(card.ServerId) ? "" : Prefix + card.ServerId;
 
-        internal static bool TryReadServerId(string secret, out string serverId)
+        internal static bool TryReadServerId(string secret, out string serverId) => TryReadServerId(secret, Prefix, out serverId);
+
+        // Discord's secret and Steam's connect string differ only in their prefix.
+        internal static bool TryReadServerId(string text, string prefix, out string serverId)
         {
             serverId = "";
-            if (string.IsNullOrEmpty(secret) || !secret.StartsWith(Prefix, StringComparison.Ordinal)) return false;
-            string id = secret.Substring(Prefix.Length).Trim();
+            if (string.IsNullOrEmpty(text) || !text.StartsWith(prefix, StringComparison.Ordinal)) return false;
+            string id = text.Substring(prefix.Length).Trim();
             if (!IsIssuedServerId(id)) return false;
             serverId = id;
             return true;
@@ -41,7 +45,7 @@ namespace KMHPatch.Features.Discord
         // The shape the directory issues, so a crafted secret cannot become a lookup key for anything else.
         internal static bool IsIssuedServerId(string id)
         {
-            if (id.Length != 32) return false;
+            if (id == null || id.Length != 32) return false;
             foreach (char c in id)
                 if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
             return true;
@@ -90,7 +94,7 @@ namespace KMHPatch.Features.Discord
                     KmhLog.Debug("Discord: the player joined a server while KMH was checking this invite - not interrupting it.");
                     return;
                 }
-                if (_confirmOpen) return;
+                if (ConfirmOpen) return;
                 if (ConnectInFlight(DateTime.UtcNow)) { KmhLog.Debug("Discord: a join is already connecting - ignored."); return; }
 
                 if (attempt == 0)
@@ -157,12 +161,12 @@ namespace KMHPatch.Features.Discord
 
             text += ModNotice(card);
 
-            _confirmOpen = true;
-            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                text,
-                () => { _confirmOpen = false; Connect(card); },
-                () => { _confirmOpen = false; }));
+            _confirm = Dialog_MessageBox.CreateConfirmation(text, () => Connect(card), () => { });
+            Find.WindowStack.Add(_confirm);
         }
+
+        internal static bool ConfirmOpen => _confirm != null && Find.WindowStack.IsOpen(_confirm);
+        internal static Window ConfirmForTest { set => _confirm = value; }
 
         // Gate-blocked cases never reach here; this tells an invitee what the server will change before they connect.
         internal static string ModNotice(ServerCardDto card)
@@ -193,6 +197,7 @@ namespace KMHPatch.Features.Discord
                         "That server publishes no address to connect to."));
                     return;
                 }
+                if (Features.Global.Dialog_KMHServerBrowser.RwtAccountMissing()) return;
 
                 // Claimed before connecting, so a second invite arriving mid-connect cannot start another one.
                 _connectingUntil = DateTime.UtcNow.Add(ConnectGuard);
@@ -217,7 +222,7 @@ namespace KMHPatch.Features.Discord
 
         internal static void ResetForTest()
         {
-            _lastSecret = ""; _lastAcceptUtc = DateTime.MinValue; _confirmOpen = false;
+            _lastSecret = ""; _lastAcceptUtc = DateTime.MinValue; _confirm = null;
             _connectingUntil = DateTime.MinValue;
         }
 

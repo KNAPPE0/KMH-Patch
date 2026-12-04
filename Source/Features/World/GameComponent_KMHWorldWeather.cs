@@ -14,9 +14,9 @@ namespace KMHPatch.Features.World
         private const int OpenEndedTicks       = 3_600_000; // far beyond any server event; KMH decides the real end
         private const int MaxApplyAttempts     = 3;         // a def RimWorld refuses to keep must not be retried forever
 
-        private enum State { Pending, Applied, EndedNaturally }
+        internal enum State { Pending, Applied, EndedNaturally }
 
-        private class Managed : IExposable
+        internal class Managed : IExposable
         {
             public int    MapId;
             public long   EventId;
@@ -114,56 +114,66 @@ namespace KMHPatch.Features.World
             Managed m = Track(map.uniqueID, e.Id, def.defName);
             m.EndsUtcTicks = e.EndsUtcTicks;   // keep fresh so an extended (or shortened) event is honoured
 
-            bool isActive   = map.gameConditionManager.ConditionIsActive(def);
-            bool applicable = IsApplicableNow(def, map);
-            int  now        = Find.TickManager.TicksGame;
+            switch (Decide(m, map.gameConditionManager.ConditionIsActive(def), IsApplicableNow(def, map), IsNightGated(def),
+                           Find.TickManager.TicksGame))
+            {
+                case Act.End:
+                    EndOurs(map, def);
+                    Diagnostics.KmhLog.Debug($"World weather: {def.defName} ended (no longer applicable)");
+                    break;
+                case Act.EndedNaturally:
+                    Diagnostics.KmhLog.Debug(m.Attempts >= MaxApplyAttempts
+                        ? $"World weather: {def.defName} naturally ended {m.Attempts}x - not retrying this window"
+                        : $"World weather: {def.defName} naturally ended");
+                    break;
+                case Act.Rearmed:
+                    Diagnostics.KmhLog.Debug($"World weather: {def.defName} re-armed (waiting for a valid window)");
+                    break;
+                case Act.Apply:
+                    map.gameConditionManager.RegisterCondition(GameConditionMaker.MakeCondition(def, OpenEndedTicks));
+                    Diagnostics.KmhLog.Debug($"World weather: {def.defName} applied (ends {RemainingReal(m.EndsUtcTicks)})");
+                    break;
+            }
+        }
 
+        internal enum Act { None, End, EndedNaturally, Rearmed, Apply }
+
+        // The state machine alone, so a run of nights can be checked without a map.
+        internal static Act Decide(Managed m, bool isActive, bool applicable, bool nightGated, int now)
+        {
             if (m.St == State.Applied)
             {
                 if (!applicable)   // Aurora at daybreak: end ours once, then wait for the next valid night
                 {
-                    if (isActive) EndOurs(map, def);
+                    // Each night is a new Aurora with a fresh attempt budget, or the event stopped after three nights.
                     m.St = State.Pending;
-                    Diagnostics.KmhLog.Debug($"World weather: {def.defName} ended (no longer applicable)");
+                    m.Attempts = 0;
+                    return isActive ? Act.End : Act.Rearmed;
                 }
-                else if (!isActive)   // RimWorld or another mod ended it while it was still valid
-                {
-                    m.St = State.EndedNaturally;
-                    m.CooldownUntilTick = now + ReapplyCooldownTicks;
-                    Diagnostics.KmhLog.Debug(m.Attempts >= MaxApplyAttempts
-                        ? $"World weather: {def.defName} naturally ended {m.Attempts}x - not retrying this window"
-                        : $"World weather: {def.defName} naturally ended");
-                }
-                return;
+                if (isActive) return Act.None;
+                // RimWorld or another mod ended it while it was still valid.
+                m.St = State.EndedNaturally;
+                m.CooldownUntilTick = now + ReapplyCooldownTicks;
+                return Act.EndedNaturally;
             }
 
-            if (isActive) return;   // a condition we did not apply is running - never claim or end someone else's
+            if (isActive) return Act.None;   // a condition we did not apply is running - never claim or end someone else's
 
             if (!applicable)
             {
-                if (m.St != State.Pending)
-                {
-                    // Re-arm: each night is a legitimate new Aurora, so it gets a fresh attempt budget.
-                    m.St = State.Pending;
-                    m.Attempts = 0;
-                    Diagnostics.KmhLog.Debug($"World weather: {def.defName} re-armed (waiting for a valid window)");
-                }
-                return;
+                if (m.St == State.Pending) return Act.None;
+                m.St = State.Pending;
+                m.Attempts = 0;
+                return Act.Rearmed;
             }
 
-            if (m.St == State.EndedNaturally)
-            {
-                // Night-gated: stays ended for the rest of THIS night; only daylight re-arms it.
-                if (IsNightGated(def)) return;
-                if (now < m.CooldownUntilTick) return;
-            }
+            // Night-gated: stays ended for the rest of THIS night; only daylight re-arms it.
+            if (m.St == State.EndedNaturally && (nightGated || now < m.CooldownUntilTick)) return Act.None;
+            if (m.Attempts >= MaxApplyAttempts) return Act.None;
 
-            if (m.Attempts >= MaxApplyAttempts) return;
-
-            map.gameConditionManager.RegisterCondition(GameConditionMaker.MakeCondition(def, OpenEndedTicks));
             m.St = State.Applied;
             m.Attempts++;
-            Diagnostics.KmhLog.Debug($"World weather: {def.defName} applied (ends {RemainingReal(m.EndsUtcTicks)})");
+            return Act.Apply;
         }
 
         // Ends only what we applied; with no snapshot the last known end applies, so a dropped link never cancels early.

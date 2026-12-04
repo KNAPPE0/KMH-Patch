@@ -30,5 +30,13 @@ namespace KMHPatch.Features.Chat.Dto
 
         // The name is a self-chosen display string, not a player; old servers omit the flag and correctly read false.
         public bool UnverifiedSender => FromDiscord && !SenderVerified;
+
+        // Every field, the client-set ones included, with another body: a hand-listed copy dropped RelayedBy.
+        internal ChatMessage WithBody(string body)
+        {
+            var c = (ChatMessage)MemberwiseClone();
+            c.Body = body;
+            return c;
+        }
     }
 }

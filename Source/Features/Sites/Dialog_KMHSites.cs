@@ -27,20 +27,32 @@ namespace KMHPatch.Features.Sites
 
         protected override Features.Discord.KmhActivity PresenceActivity => Features.Discord.KmhActivity.Sites;
 
+        // Before the first snapshot nothing says sites are off, so the button stays.
+        internal static bool OffersBuild(SiteSnapshot snap) => snap == null || snap.AllowCustomSites;
+
+        internal static bool OutputBlocked(SiteEntry s) => s != null && !s.IsProducing && (s.BlockedOutput || s.PausedReason == "output_blocked");
+
         protected override void DrawContents(Rect rect)
         {
             float y = DialogLayout.DrawTitle(rect, "Sites");
 
+            SiteSnapshot snap = SiteCache.Snapshot;
             float tbW = Mathf.Max(IconButton.WidthFor("Refresh", false), IconButton.WidthFor("Build site here", true));
-            if (IconButton.Draw(new Rect(rect.width - tbW, y, tbW - 4f, 28f), KMHTextures.Post, "Build site here"))
+            // A server with custom sites off refuses every build, so the button would only lead to a refusal.
+            if (OffersBuild(snap) && IconButton.Draw(new Rect(rect.width - tbW, y, tbW - 4f, 28f), KMHTextures.Post, "Build site here"))
                 Find.WindowStack.Add(new Dialog_KMHBuildSite());
             if (Widgets.ButtonText(new Rect(rect.width - tbW * 2f, y, tbW - 4f, 28f), "Refresh"))
                 SiteHandler.RequestSnapshot();
             y += 34f;
             DialogLayout.DrawSectionDivider(rect, ref y);
 
-            SiteSnapshot snap = SiteCache.Snapshot;
-            if (snap == null) { DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 24f), "Loading sites…"); return; }
+            if (snap == null)
+            {
+                DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 24f), WaitedTooLong
+                    ? KmhText.Get("KMH_Sites_NoAnswer", "The server has not sent its sites yet. Press Refresh; if nothing comes, reconnect.")
+                    : "Loading sites…");
+                return;
+            }
             if (!snap.AllowCustomSites)
             {
                 DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f), "<color=#f0c04f>Custom sites are disabled on this server.</color>");
@@ -60,7 +72,9 @@ namespace KMHPatch.Features.Sites
 
             if (snap.Sites.Count == 0)
             {
-                DialogLayout.LabelTrunc(new Rect(0f, y + 24f, rect.width, 24f), "No sites visible to you yet. Build one with the button above.");
+                DialogLayout.LabelTrunc(new Rect(0f, y + 24f, rect.width, 24f), snap.AllowCustomSites
+                    ? "No sites visible to you yet. Build one with the button above."
+                    : KmhText.Get("KMH_Sites_NoneDisabled", "No sites visible to you, and this server does not let players build new ones."));
                 return;
             }
 
@@ -125,10 +139,12 @@ namespace KMHPatch.Features.Sites
                 DialogLayout.LabelTrunc(new Rect(inner.x, inner.y + DialogLayout.TextRowH * 4f, textW, DialogLayout.TextRowH), heritage);
 
             // Paused sites never show a bogus cycle time.
+            bool blocked = OutputBlocked(s);
             string pausedHint = s.IsProducing ? null
+                : blocked ? KmhText.Get("KMH_Sites_PausedBlockedHint", "This server's rules no longer allow what this site produces. Its owner can pick another output.")
                 : KmhText.Get("KMH_Sites_PausedHint", "Send a caravan to tile {0} and assign a colonist.", s.Tile);
             string prodLine = !s.IsProducing
-                ? $"<color=#f0c04f>Paused, no workers</color> <color=#A9AFB9>· {s.BaseAmountPerCycle}/cycle · {s.Workers?.Count ?? 0}/{s.MaxWorkers} workers</color>"
+                ? $"<color=#f0c04f>{(blocked ? KmhText.Get("KMH_Sites_PausedBlocked", "Paused, output not allowed") : "Paused, no workers")}</color> <color=#A9AFB9>· {s.BaseAmountPerCycle}/cycle · {s.Workers?.Count ?? 0}/{s.MaxWorkers} workers</color>"
                 : $"<color=#c4cad6>{s.BaseAmountPerCycle}/cycle × {s.ProductionMultiplier:0.00}{OutputCapTag(s)} · ~{s.EffectiveCycleMinutes:0} min/cycle · {s.Workers?.Count ?? 0}/{s.MaxWorkers} workers</color>";
             Rect prodRect = new Rect(inner.x, inner.y + DialogLayout.TextRowH, textW, DialogLayout.TextRowH);
             DialogLayout.LabelTrunc(prodRect, prodLine);
@@ -360,15 +376,17 @@ namespace KMHPatch.Features.Sites
 
             bool guildSite = SiteOwnershipClient.KindOf(s) == SiteEntry.OwnerGuildKind;
             var opts = new List<FloatMenuOption>();
+            // The server stores only the share paid to the site's own account: a player owner's, never another worker's.
+            bool ownShareStorable = !guildSite && string.Equals(s?.OwnerUsername, mine, System.StringComparison.OrdinalIgnoreCase);
             if (isWorker && canDirectSite)
             {
-                AddDestOptions(opts, tile, "My share", SiteStore_ScopeMine, hasStorage, false);
+                AddDestOptions(opts, tile, "My share", SiteStore_ScopeMine, hasStorage, false, ownShareStorable);
                 AddDestOptions(opts, tile, "Site output", SiteStore_ScopeSite, hasStorage, guildSite);
             }
             else
             {
                 bool site = !isWorker;
-                AddDestOptions(opts, tile, null, site ? SiteStore_ScopeSite : SiteStore_ScopeMine, hasStorage, site && guildSite);
+                AddDestOptions(opts, tile, null, site ? SiteStore_ScopeSite : SiteStore_ScopeMine, hasStorage, site && guildSite, site || ownShareStorable);
             }
             Find.WindowStack.Add(new FloatMenu(opts));
         }
@@ -377,7 +395,7 @@ namespace KMHPatch.Features.Sites
         private const string SiteStore_ScopeSite = "site";
 
         // Guild output may only go somewhere the guild owns (server-enforced); other choices only get refused.
-        internal static List<(string Label, string Dest)> DestChoices(bool guildOutput, bool hasStorage)
+        internal static List<(string Label, string Dest)> DestChoices(bool guildOutput, bool hasStorage, bool storable = true)
         {
             var outp = new List<(string, string)>();
             if (guildOutput) outp.Add(("Guild vault", SiteEntry.DestTreasury));
@@ -387,15 +405,17 @@ namespace KMHPatch.Features.Sites
                 outp.Add(("Colony (delivered in-game)", SiteEntry.DestCaravan));
                 outp.Add(("Marketplace (auto-list)", SiteEntry.DestMarketplace));
             }
-            outp.Add((hasStorage ? "Site storage (collect it there later)" : "Site storage - build a storage building first",
-                      SiteEntry.DestStorage));
+            if (storable)
+                outp.Add((hasStorage ? "Site storage (collect it there later)" : "Site storage - build a storage building first",
+                          SiteEntry.DestStorage));
             return outp;
         }
 
-        private static void AddDestOptions(List<FloatMenuOption> opts, int tile, string prefix, string scope, bool hasStorage, bool guildOutput)
+        private static void AddDestOptions(List<FloatMenuOption> opts, int tile, string prefix, string scope, bool hasStorage, bool guildOutput,
+                                           bool storable = true)
         {
             string p = string.IsNullOrEmpty(prefix) ? "" : prefix + " → ";
-            foreach ((string label, string dest) in DestChoices(guildOutput, hasStorage))
+            foreach ((string label, string dest) in DestChoices(guildOutput, hasStorage, storable))
             {
                 string d = dest;
                 bool open = d != SiteEntry.DestStorage || hasStorage;
@@ -528,9 +548,11 @@ namespace KMHPatch.Features.Sites
             => a == SiteEntry.AccessPublic ? "<color=#4cc38a>[public]</color>"
              : a == SiteEntry.AccessPrivate ? "<color=#A9AFB9>[private]</color>"
              : "<color=#f0c04f>[guild]</color>";
-        private static string DestLabel(string d)
+        // Every destination DestChoices offers has its word here, or a choice reads back as another.
+        internal static string DestLabel(string d)
             => d == SiteEntry.DestMarketplace ? "→ marketplace"
              : d == SiteEntry.DestCaravan ? "→ colony"
+             : d == SiteEntry.DestStorage ? "→ site storage"
              : "→ treasury";
     }
 }

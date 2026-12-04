@@ -15,6 +15,21 @@ namespace KMHPatch.UI
 
         private const float Pad = 4f;
 
+        // Title, a measured scroll body and Close, as one page; true when Close was pressed.
+        public static bool Page(Rect rect, string title, ref Vector2 scroll, Action<KmhStack> body)
+        {
+            float y = DialogLayout.DrawTitle(rect, title);
+            DialogLayout.DrawSectionDivider(rect, ref y);
+            Rect box = new Rect(0f, y, rect.width, DialogLayout.BodyHeight(rect, y));
+            float viewW = Mathf.Max(1f, box.width - DialogLayout.ScrollbarReserveWidth);
+            KmhStack measure = new KmhStack(viewW, true);
+            body(measure);
+            Widgets.BeginScrollView(box, ref scroll, new Rect(0f, 0f, viewW, Mathf.Max(measure.Y + 8f, box.height)));
+            body(new KmhStack(viewW, false));
+            Widgets.EndScrollView();
+            return DialogLayout.DrawCloseButton(rect);
+        }
+
         public void Gap(float h) => Y += h;
 
         // Pitched by the font actually drawing it; a hardcoded height overlaps the next row as UI scale grows.

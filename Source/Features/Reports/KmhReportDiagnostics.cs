@@ -447,20 +447,30 @@ namespace KMHPatch.Features.Reports
         internal sealed class Redactor
         {
             private readonly List<KeyValuePair<string, string>> _rules = new List<KeyValuePair<string, string>>();
+            // Path and name rules match whole segments only, or "C:\Users\Al" eats the front of "C:\Users\Alice".
+            private readonly HashSet<string> _bounded = new HashSet<string>(StringComparer.Ordinal);
 
-            public Redactor(string profilePath, IEnumerable<string> secrets)
+            public Redactor(string profilePath, IEnumerable<string> secrets, string shortProfilePath = null, string userName = null)
             {
                 if (secrets != null)
                     foreach (string s in secrets)
                         if (!string.IsNullOrEmpty(s) && s.Length >= 12) _rules.Add(new KeyValuePair<string, string>(s, "[redacted]"));
-                string p = (profilePath ?? "").TrimEnd('\\', '/');
-                if (p.Length >= 4)
+                // The 8.3 form (C:\Users\ALICE~1) names the same folder and turns up in old tools' paths.
+                foreach (string raw in new[] { profilePath, shortProfilePath })
                 {
-                    _rules.Add(new KeyValuePair<string, string>(p.Replace("\\", "\\\\"), "~"));
-                    _rules.Add(new KeyValuePair<string, string>(p, "~"));
-                    _rules.Add(new KeyValuePair<string, string>(p.Replace('\\', '/'), "~"));
+                    string p = (raw ?? "").TrimEnd('\\', '/');
+                    if (p.Length < 4) continue;
+                    Bounded(p.Replace("\\", "\\\\"), "~");
+                    Bounded(p, "~");
+                    Bounded(p.Replace('\\', '/'), "~");
                 }
+                // Last, so the profile rules above take the whole path first; a short name would catch ordinary words.
+                if (!string.IsNullOrEmpty(userName) && userName.Length >= 4) { Bounded(userName, "[user]"); _bareName = userName; }
             }
+
+            private readonly string _bareName;
+
+            private void Bounded(string find, string with) { _rules.Add(new KeyValuePair<string, string>(find, with)); _bounded.Add(find); }
 
             internal static Redactor ForThisMachine()
             {
@@ -472,19 +482,43 @@ namespace KMHPatch.Features.Reports
                     secrets.Add(Features.Account.KmhAccountStore.StoredTokenFor(dir));
                 }
                 catch { }
-                string profile = "";
+                string profile = "", user = "";
                 try { profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); } catch { }
-                return new Redactor(profile, secrets);
+                try { user = Environment.UserName; } catch { }
+                return new Redactor(profile, secrets, ShortPath(profile), user);
             }
 
-            public string Apply(string s)
+            [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+            private static extern uint GetShortPathName(string longPath, StringBuilder shortPath, uint size);
+
+            // Windows only; elsewhere, or when 8.3 names are off, there is no second spelling to hide.
+            private static string ShortPath(string path)
+            {
+                if (string.IsNullOrEmpty(path) || Environment.OSVersion.Platform != PlatformID.Win32NT) return null;
+                try
+                {
+                    var sb = new StringBuilder(512);
+                    uint n = GetShortPathName(path, sb, (uint)sb.Capacity);
+                    string s = n > 0 && n < sb.Capacity ? sb.ToString() : null;
+                    return string.Equals(s, path, StringComparison.OrdinalIgnoreCase) ? null : s;
+                }
+                catch { return null; }
+            }
+
+            public string Apply(string s) => Apply(s, typed: false);
+
+            // What the player typed and reviewed: paths and secrets still go, but an account named "Owner" or "User" is a word.
+            public string ApplyTyped(string s) => Apply(s, typed: true);
+
+            private string Apply(string s, bool typed)
             {
                 if (string.IsNullOrEmpty(s)) return s;
-                foreach (KeyValuePair<string, string> rule in _rules) s = ReplaceIgnoreCase(s, rule.Key, rule.Value);
+                foreach (KeyValuePair<string, string> rule in _rules)
+                    if (!typed || !ReferenceEquals(rule.Key, _bareName)) s = ReplaceIgnoreCase(s, rule.Key, rule.Value, _bounded.Contains(rule.Key));
                 return s;
             }
 
-            private static string ReplaceIgnoreCase(string s, string find, string with)
+            private static string ReplaceIgnoreCase(string s, string find, string with, bool wholeSegment)
             {
                 int at = s.IndexOf(find, StringComparison.OrdinalIgnoreCase);
                 if (at < 0) return s;
@@ -492,12 +526,21 @@ namespace KMHPatch.Features.Reports
                 int from = 0;
                 while (at >= 0)
                 {
-                    sb.Append(s, from, at - from).Append(with);
-                    from = at + find.Length;
-                    at = s.IndexOf(find, from, StringComparison.OrdinalIgnoreCase);
+                    int end = at + find.Length;
+                    if (!wholeSegment || (Edge(s, at - 1) && Edge(s, end)))
+                    {
+                        sb.Append(s, from, at - from).Append(with);
+                        from = end;
+                    }
+                    at = s.IndexOf(find, at + 1, StringComparison.OrdinalIgnoreCase);
+                    if (at >= 0 && at < from) at = s.IndexOf(find, from, StringComparison.OrdinalIgnoreCase);
                 }
                 return sb.Append(s, from, s.Length - from).ToString();
             }
+
+            // A segment ends at the text's edge or at anything that cannot continue a name or folder.
+            // "~" continues one too: it is part of an 8.3 name (ALICE~1), so "C:\Users\Al" must not match inside "C:\Users\AL~1".
+            private static bool Edge(string s, int i) => i < 0 || i >= s.Length || !(char.IsLetterOrDigit(s[i]) || s[i] == '_' || s[i] == '-' || s[i] == '~' || s[i] == '.' && i + 1 < s.Length && char.IsLetterOrDigit(s[i + 1]));
         }
 
         private static string RuntimeName()

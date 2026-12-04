@@ -14,6 +14,19 @@ using KMHPatch.Features.World;
 namespace KMHPatch.Extensibility
 {
     // Stateless by design: the cache singletons hold the data, so an adapter never owns a second copy.
+    internal static class SdkRecords
+    {
+        // A fresh list per read, so an extension can keep or change it without touching the cache.
+        internal static List<TOut> Map<TIn, TOut>(IEnumerable<TIn> source, Func<TIn, TOut> map)
+        {
+            var result = new List<TOut>();
+            if (source != null) foreach (TIn item in source) result.Add(map(item));
+            return result;
+        }
+
+        internal static Dictionary<string, int> Counts(Dictionary<string, int> source)
+            => source != null ? new Dictionary<string, int>(source, StringComparer.OrdinalIgnoreCase) : new Dictionary<string, int>();
+    }
 
     internal sealed class TreasuryCacheAdapter : ITreasuryCache
     {
@@ -23,40 +36,27 @@ namespace KMHPatch.Extensibility
         public TreasurySnapshotRecord Snapshot => Convert(TreasuryCache.Snapshot);
 
         private static TreasurySnapshotRecord Convert(Features.Treasury.Dto.TreasurySnapshot s)
-        {
-            if (s == null) return null;
-            Dictionary<string, int> items = s.Items != null
-                ? new Dictionary<string, int>(s.Items, StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, int>();
-            List<TreasuryTransactionRecord> tx = new List<TreasuryTransactionRecord>();
-            if (s.RecentTransactions != null)
-            {
-                foreach (Features.Treasury.Dto.TreasuryTransaction t in s.RecentTransactions)
-                {
-                    tx.Add(new TreasuryTransactionRecord
-                    {
-                        UtcTicks    = t.UtcTicks,
-                        Username    = t.Username ?? "",
-                        Kind        = t.Kind     ?? "",
-                        Amount      = t.Amount,
-                        ItemDefName = t.ItemDefName ?? "",
-                        Note        = t.Note ?? "",
-                    });
-                }
-            }
-            return new TreasurySnapshotRecord
+            => s == null ? null : new TreasurySnapshotRecord
             {
                 OwnerKey          = s.OwnerKey         ?? "",
                 IsGuildOwned      = s.IsGuildOwned,
                 SilverBalance     = s.SilverBalance,
                 LifetimeSilverIn  = s.LifetimeSilverIn,
                 LifetimeSilverOut = s.LifetimeSilverOut,
-                Items             = items,
-                RecentTransactions= tx,
+                Items             = SdkRecords.Counts(s.Items),
                 CanDeposit        = s.CanDeposit,
                 CanWithdraw       = s.CanWithdraw,
+                // Last: the contract check reads each initializer up to its first closing brace.
+                RecentTransactions= SdkRecords.Map(s.RecentTransactions, t => new TreasuryTransactionRecord
+                {
+                    UtcTicks    = t.UtcTicks,
+                    Username    = t.Username ?? "",
+                    Kind        = t.Kind     ?? "",
+                    Amount      = t.Amount,
+                    ItemDefName = t.ItemDefName ?? "",
+                    Note        = t.Note ?? "",
+                }),
             };
-        }
     }
 
     internal sealed class MarketplaceCacheAdapter : IMarketplaceCache
@@ -66,48 +66,31 @@ namespace KMHPatch.Extensibility
         public bool RequestRefresh()                         => MarketplaceHandler.RequestSnapshot();
         public bool TryBuy(long listingId, int qty)          => MarketplaceHandler.TryBuy(listingId, qty);
         public bool TryCancel(long listingId)                => MarketplaceHandler.TryCancel(listingId);
-        // The int overload has always meant whole silver, so an extension still passing 100 must keep listing at 100 silver.
-        internal static int WireMilliFromSilverApi(int unitPriceSilver) => KmhSilver.ToMilli(unitPriceSilver);
-
         internal static decimal PublicSilverFromWireMilli(long unitPriceMilli) => unitPriceMilli / 1000m;
 
+        // The int overload has always meant whole silver; a price the wire cannot carry is refused, never clamped.
         public bool TryPost(string defName, int qty, int unitPriceSilver, string visibility = "public", int expiresHours = 0)
-            => MarketplaceHandler.TryPost(defName, qty, WireMilliFromSilverApi(unitPriceSilver), visibility, expiresHours);
+            => TryPost(defName, qty, (decimal)unitPriceSilver, visibility, expiresHours);
 
         public bool TryPost(string defName, int qty, decimal unitPriceSilver, string visibility = "public", int expiresHours = 0)
             => KmhSilver.TryToMilli(unitPriceSilver, out int milli)
                && MarketplaceHandler.TryPost(defName, qty, milli, visibility, expiresHours);
 
         public IReadOnlyList<MarketplaceListingRecord> Listings
-        {
-            get
+            => SdkRecords.Map(MarketplaceCache.Snapshot?.Listings, l => new MarketplaceListingRecord
             {
-                List<MarketplaceListingRecord> result = new List<MarketplaceListingRecord>();
-                Features.Marketplace.Dto.MarketplaceSnapshot s = MarketplaceCache.Snapshot;
-                if (s?.Listings != null)
-                {
-                    foreach (Features.Marketplace.Dto.MarketplaceListing l in s.Listings)
-                    {
-                        result.Add(new MarketplaceListingRecord
-                        {
-                            Id                = l.Id,
-                            SellerUsername    = l.SellerUsername    ?? "",
-                            SellerTreasuryKey = l.SellerTreasuryKey ?? "",
-                            ItemDefName       = l.ItemDefName       ?? "",
-                            RemainingQty      = l.RemainingQty,
-                            OriginalQty       = l.OriginalQty,
-                            UnitPriceSilver   = l.UnitPriceSilver,
-                            UnitPrice         = PublicSilverFromWireMilli(l.EffectiveMilli),
-                            ListedUtcTicks    = l.ListedUtcTicks,
-                            ExpiresUtcTicks   = l.ExpiresUtcTicks,
-                            // Not on the patch-side DTO because the server filters before push.
-                            Visibility        = "public",
-                        });
-                    }
-                }
-                return result;
-            }
-        }
+                Id                = l.Id,
+                SellerUsername    = l.SellerUsername    ?? "",
+                SellerTreasuryKey = l.SellerTreasuryKey ?? "",
+                ItemDefName       = l.ItemDefName       ?? "",
+                RemainingQty      = l.RemainingQty,
+                OriginalQty       = l.OriginalQty,
+                UnitPriceSilver   = l.UnitPriceSilver,
+                UnitPrice         = PublicSilverFromWireMilli(l.EffectiveMilli),
+                ListedUtcTicks    = l.ListedUtcTicks,
+                ExpiresUtcTicks   = l.ExpiresUtcTicks,
+                Visibility        = string.IsNullOrEmpty(l.Visibility) ? "public" : l.Visibility,
+            });
     }
 
     internal sealed class QuestCacheAdapter : IQuestCache
@@ -129,37 +112,23 @@ namespace KMHPatch.Extensibility
             => QuestHandler.TryPostBounty(title, description, bountySilver, visibility, expiresHours);
 
         public IReadOnlyList<QuestRecord> Quests
-        {
-            get
+            => SdkRecords.Map(QuestCache.Snapshot?.Quests, q => new QuestRecord
             {
-                List<QuestRecord> result = new List<QuestRecord>();
-                Features.Quests.Dto.QuestSnapshot s = QuestCache.Snapshot;
-                if (s?.Quests != null)
-                {
-                    foreach (Features.Quests.Dto.QuestEntry q in s.Quests)
-                    {
-                        result.Add(new QuestRecord
-                        {
-                            Id                = q.Id,
-                            Kind              = q.Kind              ?? "",
-                            State             = q.State             ?? "",
-                            Visibility        = q.Visibility        ?? "public",
-                            PosterUsername    = q.PosterUsername    ?? "",
-                            PosterTreasuryKey = q.PosterTreasuryKey ?? "",
-                            ClaimedByUsername = q.ClaimedByUsername ?? "",
-                            Title             = q.Title             ?? "",
-                            Description       = q.Description       ?? "",
-                            BountySilver      = q.BountySilver,
-                            TargetItemDefName = q.TargetItemDefName ?? "",
-                            TargetItemQty     = q.TargetItemQty,
-                            PostedUtcTicks    = q.PostedUtcTicks,
-                            ExpiresUtcTicks   = q.ExpiresUtcTicks,
-                        });
-                    }
-                }
-                return result;
-            }
-        }
+                Id                = q.Id,
+                Kind              = q.Kind              ?? "",
+                State             = q.State             ?? "",
+                Visibility        = q.Visibility        ?? "public",
+                PosterUsername    = q.PosterUsername    ?? "",
+                PosterTreasuryKey = q.PosterTreasuryKey ?? "",
+                ClaimedByUsername = q.ClaimedByUsername ?? "",
+                Title             = q.Title             ?? "",
+                Description       = q.Description       ?? "",
+                BountySilver      = q.BountySilver,
+                TargetItemDefName = q.TargetItemDefName ?? "",
+                TargetItemQty     = q.TargetItemQty,
+                PostedUtcTicks    = q.PostedUtcTicks,
+                ExpiresUtcTicks   = q.ExpiresUtcTicks,
+            });
     }
 
     internal sealed class GuildCacheAdapter : IGuildCache
@@ -174,29 +143,21 @@ namespace KMHPatch.Extensibility
             get
             {
                 Features.Guilds.Dto.GuildSnapshot g = GuildCache.Guild;
-                if (g == null) return null;
-                List<GuildMemberRecord> members = new List<GuildMemberRecord>();
-                if (g.Members != null)
-                {
-                    foreach (Features.Guilds.Dto.GuildMemberDto m in g.Members)
-                    {
-                        members.Add(new GuildMemberRecord
-                        {
-                            Username          = m.Username ?? "",
-                            Rank              = m.Rank     ?? "",
-                            JoinedUtcTicks    = m.JoinedUtcTicks,
-                            SilverContributed = m.SilverContributed,
-                            QuestsCompleted   = m.QuestsCompleted,
-                        });
-                    }
-                }
-                return new GuildSnapshotRecord
+                return g == null ? null : new GuildSnapshotRecord
                 {
                     Name           = g.Name ?? "",
                     Motd           = g.Motd ?? "",
                     // Not on the patch-side DTO, so it comes from the leaderboard cache or not at all.
                     TreasurySilver = LookupGuildTreasurySilver(g.Name),
-                    Members        = members,
+                    // Last, for the same reason as RecentTransactions.
+                    Members        = SdkRecords.Map(g.Members, m => new GuildMemberRecord
+                    {
+                        Username          = m.Username ?? "",
+                        Rank              = m.Rank     ?? "",
+                        JoinedUtcTicks    = m.JoinedUtcTicks,
+                        SilverContributed = m.SilverContributed,
+                        QuestsCompleted   = m.QuestsCompleted,
+                    }),
                 };
             }
         }
@@ -222,26 +183,12 @@ namespace KMHPatch.Extensibility
         public bool RequestRefresh()     => GuildHandler.RequestLeaderboard();
 
         public IReadOnlyList<GuildSummaryRecord> Guilds
-        {
-            get
+            => SdkRecords.Map(GuildLeaderboardCache.Snapshot?.Guilds, g => new GuildSummaryRecord
             {
-                List<GuildSummaryRecord> result = new List<GuildSummaryRecord>();
-                Features.Guilds.Dto.GuildLeaderboardSnapshot s = GuildLeaderboardCache.Snapshot;
-                if (s?.Guilds != null)
-                {
-                    foreach (Features.Guilds.Dto.GuildLeaderboardEntry g in s.Guilds)
-                    {
-                        result.Add(new GuildSummaryRecord
-                        {
-                            Name           = g.Name ?? "",
-                            MemberCount    = g.MemberCount,
-                            TreasurySilver = g.TreasurySilver,
-                        });
-                    }
-                }
-                return result;
-            }
-        }
+                Name           = g.Name ?? "",
+                MemberCount    = g.MemberCount,
+                TreasurySilver = g.TreasurySilver,
+            });
     }
 
     internal sealed class PlayerStatsCacheAdapter : IPlayerStatsCache
@@ -251,36 +198,22 @@ namespace KMHPatch.Extensibility
         public bool RequestRefresh()     => PlayerStatsHandler.RequestSnapshot();
 
         public IReadOnlyList<PlayerStatRecord> Entries
-        {
-            get
+            => SdkRecords.Map(PlayerStatsCache.Entries, e => new PlayerStatRecord
             {
-                List<PlayerStatRecord> result = new List<PlayerStatRecord>();
-                List<Features.PlayerStats.Dto.PlayerLeaderboardEntry> src = PlayerStatsCache.Entries;
-                if (src != null)
-                {
-                    foreach (Features.PlayerStats.Dto.PlayerLeaderboardEntry e in src)
-                    {
-                        result.Add(new PlayerStatRecord
-                        {
-                            Username          = e.Username ?? "",
-                            FirstSeenUtcTicks = e.FirstSeenUtcTicks,
-                            SilverDonated     = e.SilverDonated,
-                            SalesEarned       = e.SalesEarned,
-                            MarketplaceSales  = e.MarketplaceSales,
-                            QuestsCompleted   = e.QuestsCompleted,
-                            QuestsPosted      = e.QuestsPosted,
-                            SitesBuilt        = e.SitesBuilt,
-                            SitesOwned        = e.SitesOwned,
-                            OutpostsHeld      = e.OutpostsHeld,
-                            FrontierCaptures  = e.FrontierCaptures,
-                            WorkerXp          = e.WorkerXp,
-                            EconomyScore      = e.EconomyScore,
-                        });
-                    }
-                }
-                return result;
-            }
-        }
+                Username          = e.Username ?? "",
+                FirstSeenUtcTicks = e.FirstSeenUtcTicks,
+                SilverDonated     = e.SilverDonated,
+                SalesEarned       = e.SalesEarned,
+                MarketplaceSales  = e.MarketplaceSales,
+                QuestsCompleted   = e.QuestsCompleted,
+                QuestsPosted      = e.QuestsPosted,
+                SitesBuilt        = e.SitesBuilt,
+                SitesOwned        = e.SitesOwned,
+                OutpostsHeld      = e.OutpostsHeld,
+                FrontierCaptures  = e.FrontierCaptures,
+                WorkerXp          = e.WorkerXp,
+                EconomyScore      = e.EconomyScore,
+            });
     }
 
     internal sealed class LinkedAccountsCacheAdapter : ILinkedAccountsCache
@@ -313,39 +246,25 @@ namespace KMHPatch.Extensibility
         public bool TryCancel(long auctionId)           => AuctionHandler.TryCancel(auctionId);
 
         public IReadOnlyList<AuctionRecord> Auctions
-        {
-            get
+            => SdkRecords.Map(AuctionCache.Snapshot?.Auctions, a => new AuctionRecord
             {
-                List<AuctionRecord> result = new List<AuctionRecord>();
-                Features.Auctions.Dto.AuctionSnapshot s = AuctionCache.Snapshot;
-                if (s?.Auctions != null)
-                {
-                    foreach (Features.Auctions.Dto.AuctionDto a in s.Auctions)
-                    {
-                        result.Add(new AuctionRecord
-                        {
-                            Id                = a.Id,
-                            SellerUsername    = a.SellerUsername    ?? "",
-                            SellerTreasuryKey = a.SellerTreasuryKey ?? "",
-                            ItemDefName       = a.ItemDefName       ?? "",
-                            StuffDefName      = a.StuffDefName      ?? "",
-                            QualityIndex      = a.QualityIndex,
-                            Qty               = a.Qty,
-                            StartingBid       = a.StartingBid,
-                            MinIncrement      = a.MinIncrement,
-                            BuyoutSilver      = a.BuyoutSilver,
-                            CurrentBid        = a.CurrentBid,
-                            HighBidder        = a.HighBidder        ?? "",
-                            BidCount          = a.BidCount,
-                            ListedUtcTicks    = a.ListedUtcTicks,
-                            EndsUtcTicks      = a.EndsUtcTicks,
-                            Visibility        = a.Visibility        ?? "public",
-                        });
-                    }
-                }
-                return result;
-            }
-        }
+                Id                = a.Id,
+                SellerUsername    = a.SellerUsername    ?? "",
+                SellerTreasuryKey = a.SellerTreasuryKey ?? "",
+                ItemDefName       = a.ItemDefName       ?? "",
+                StuffDefName      = a.StuffDefName      ?? "",
+                QualityIndex      = a.QualityIndex,
+                Qty               = a.Qty,
+                StartingBid       = a.StartingBid,
+                MinIncrement      = a.MinIncrement,
+                BuyoutSilver      = a.BuyoutSilver,
+                CurrentBid        = a.CurrentBid,
+                HighBidder        = a.HighBidder        ?? "",
+                BidCount          = a.BidCount,
+                ListedUtcTicks    = a.ListedUtcTicks,
+                EndsUtcTicks      = a.EndsUtcTicks,
+                Visibility        = a.Visibility        ?? "public",
+            });
     }
 
     internal sealed class WorldCacheAdapter : IWorldCache
@@ -356,64 +275,34 @@ namespace KMHPatch.Extensibility
         public bool TryDeliver(long questId, string targetDefName, int qty) => WorldHandler.TryDeliver(questId, targetDefName, qty);
 
         public IReadOnlyList<WorldEventRecord> Events
-        {
-            get
+            => SdkRecords.Map(WorldCache.Snapshot?.Events, e => new WorldEventRecord
             {
-                List<WorldEventRecord> result = new List<WorldEventRecord>();
-                Features.World.Dto.WorldSnapshot s = WorldCache.Snapshot;
-                if (s?.Events != null)
-                {
-                    foreach (Features.World.Dto.WorldEventDto e in s.Events)
-                    {
-                        result.Add(new WorldEventRecord
-                        {
-                            Id              = e.Id,
-                            Type            = e.Type        ?? "",
-                            Title           = e.Title       ?? "",
-                            Description     = e.Description ?? "",
-                            Magnitude       = e.Magnitude,
-                            Target          = e.Target      ?? "",
-                            StartedUtcTicks = e.StartedUtcTicks,
-                            EndsUtcTicks    = e.EndsUtcTicks,
-                        });
-                    }
-                }
-                return result;
-            }
-        }
+                Id              = e.Id,
+                Type            = e.Type        ?? "",
+                Title           = e.Title       ?? "",
+                Description     = e.Description ?? "",
+                Magnitude       = e.Magnitude,
+                Target          = e.Target      ?? "",
+                StartedUtcTicks = e.StartedUtcTicks,
+                EndsUtcTicks    = e.EndsUtcTicks,
+            });
 
         public IReadOnlyList<ServerQuestRecord> ServerQuests
-        {
-            get
+            => SdkRecords.Map(WorldCache.Snapshot?.ServerQuests, q => new ServerQuestRecord
             {
-                List<ServerQuestRecord> result = new List<ServerQuestRecord>();
-                Features.World.Dto.WorldSnapshot s = WorldCache.Snapshot;
-                if (s?.ServerQuests != null)
-                {
-                    foreach (Features.World.Dto.ServerQuestDto q in s.ServerQuests)
-                    {
-                        result.Add(new ServerQuestRecord
-                        {
-                            Id            = q.Id,
-                            Kind          = q.Kind          ?? "",
-                            Objective     = q.Objective     ?? "",
-                            Title         = q.Title         ?? "",
-                            Description   = q.Description   ?? "",
-                            TargetDefName = q.TargetDefName ?? "",
-                            GoalQty       = q.GoalQty,
-                            ProgressQty   = q.ProgressQty,
-                            RewardPool    = q.RewardPool,
-                            State         = q.State         ?? "",
-                            Winner        = q.Winner        ?? "",
-                            EndsUtcTicks  = q.EndsUtcTicks,
-                            Contributors  = q.Contributors != null
-                                ? new Dictionary<string, int>(q.Contributors, StringComparer.OrdinalIgnoreCase)
-                                : new Dictionary<string, int>(),
-                        });
-                    }
-                }
-                return result;
-            }
-        }
+                Id            = q.Id,
+                Kind          = q.Kind          ?? "",
+                Objective     = q.Objective     ?? "",
+                Title         = q.Title         ?? "",
+                Description   = q.Description   ?? "",
+                TargetDefName = q.TargetDefName ?? "",
+                GoalQty       = q.GoalQty,
+                ProgressQty   = q.ProgressQty,
+                RewardPool    = q.RewardPool,
+                State         = q.State         ?? "",
+                Winner        = q.Winner        ?? "",
+                EndsUtcTicks  = q.EndsUtcTicks,
+                Contributors  = SdkRecords.Counts(q.Contributors),
+            });
     }
 }

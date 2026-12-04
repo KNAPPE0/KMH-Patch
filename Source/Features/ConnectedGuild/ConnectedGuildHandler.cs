@@ -25,10 +25,7 @@ namespace KMHPatch.Features.ConnectedGuild
             if (amount <= 0) { KmhNotifications.Negative("That amount is not allowed."); return false; }
 
             // The server dedups on the op id, so a re-send or double click cannot start two federated operations.
-            bool sent = KmhDispatcher.Send(kind, new { amount }, opId);
-            if (sent) KmhNotifications.Neutral("Asking the server…");
-            else KmhNotifications.NotConnected();
-            return sent;
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(kind, new { amount }, opId), "Asking the server…");
         }
 
         private static void OnSnapshot(KmhEnvelope env)

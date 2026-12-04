@@ -35,6 +35,13 @@ namespace KMHPatch.Diagnostics
 
         private static void Checks(Action<string, Func<(bool, string)>> Check, string scratch)
         {
+            // Read from IL: a real cancel needs a download; the player is told "cancelled" and the live copy must stay.
+            Check("RWT package: a cancel after the download stops before unpacking and before the live copy is swapped", () =>
+            {
+                int stops = KmhIlReader.CallsMadeBy("KMHPatch.Features.Rwt.RwtInstaller", "RunAsync").FindAll(n => n == "ThrowIfCancellationRequested").Count;
+                return (stops >= 2, $"{stops} cancellation point(s) after the download");
+            });
+
             Check("RWT package: only GitHub's release hosts over https are download addresses", () =>
             {
                 string[] good = { "https://github.com/RimWorld-Together/Rimworld-Together/releases/download/1/x.zip",

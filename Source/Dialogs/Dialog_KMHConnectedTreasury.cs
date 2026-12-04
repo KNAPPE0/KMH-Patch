@@ -37,6 +37,9 @@ namespace KMHPatch.Dialogs
             Find.WindowStack.Add(new Dialog_KMHConnectedTreasury());
         }
 
+        // Two amount fields leave Enter no single action, so it does nothing rather than close.
+        protected override bool OnAccept() => true;
+
         public override void PreOpen()
         {
             base.PreOpen();
@@ -141,7 +144,7 @@ namespace KMHPatch.Dialogs
             }
 
             long max = ConnectedTreasuryCache.Snapshot?.MaxAmount ?? 0;
-            long localSilver = Features.Treasury.TreasuryCache.Snapshot?.SilverBalance ?? 0;
+            long localSilver = Features.Treasury.TreasuryCache.Personal?.SilverBalance ?? 0;
 
             Rect row = l.GetRect(28f);
             Rect left = row.LeftPart(0.48f), right = row.RightPart(0.48f);

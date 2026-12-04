@@ -41,8 +41,6 @@ namespace KMHPatch.Features.Catalog
             if (!string.IsNullOrEmpty(kind)) _byKind.Remove(kind);
         }
 
-        internal static void ForgetAll() => _byKind.Clear();
-
         // Reported as host:port, or empty when RWT has not settled on one yet.
         internal static string CurrentEndpoint()
         {

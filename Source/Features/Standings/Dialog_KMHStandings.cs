@@ -75,19 +75,23 @@ namespace KMHPatch.Features.Standings
         private static float DrawerWidth(float contentW) => ProfileDrawer.Width(contentW);
         private static bool DrawerFits(float contentW) => ProfileDrawer.Fits(contentW);
 
-        private void ShowProfile(string username, string colonist = null)
+        // A colonist is focused by id when the server sent one, so two colonists sharing a nickname are told apart.
+        private void ShowProfile(string username, string colonist = null, string colonistId = null)
         {
             if (string.IsNullOrEmpty(username)) return;
             _shownColonist = colonist;
+            _shownColonistId = colonistId;
             if (DrawerFits(_contentW))
             {
-                if (_drawer == null) _drawer = new PlayerProfilePanel(username, colonist);
-                else _drawer.Focus(username, colonist);
+                // One profile at a time: a popup docked while the window was narrow would otherwise stay open beside it.
+                if (_popup != null && Find.WindowStack.IsOpen(_popup)) _popup.Close(doCloseSound: false);
+                if (_drawer == null) _drawer = new PlayerProfilePanel(username, colonist, colonistId);
+                else _drawer.Focus(username, colonist, colonistId);
                 return;
             }
             // Retargeted in place; KeepDockedProfileOnTop lifts it back over the board the row click raised.
-            if (_popup != null && Find.WindowStack.IsOpen(_popup)) { _popup.Show(username, colonist); _raiseProfile = true; return; }
-            _popup = new Dialog_KMHPlayerProfile(username, colonist, beside: true);
+            if (_popup != null && Find.WindowStack.IsOpen(_popup)) { _popup.Show(username, colonist, colonistId); _raiseProfile = true; return; }
+            _popup = new Dialog_KMHPlayerProfile(username, colonist, beside: true, colonistId: colonistId);
             Find.WindowStack.Add(_popup);
         }
 
@@ -95,8 +99,10 @@ namespace KMHPatch.Features.Standings
 
         private bool IsShown(string username) { string s = Shown; return s != null && KmhSession.Same(s, username); }
 
-        private bool IsShown(string owner, string colonist) => IsShown(owner) && !string.IsNullOrEmpty(colonist) && colonist == _shownColonist;
-        private string _shownColonist;
+        private bool IsShown(ColonistEntry e)
+            => e != null && IsShown(e.Owner) && (!string.IsNullOrEmpty(_shownColonistId) ? e.Id == _shownColonistId
+                                                  : !string.IsNullOrEmpty(e.Name) && e.Name == _shownColonist);
+        private string _shownColonist, _shownColonistId;
 
         public override void OnCancelKeyPressed()
         {
@@ -162,12 +168,19 @@ namespace KMHPatch.Features.Standings
             if (_refresh <= 0f) { _refresh = RefreshSeconds; RequestSection(_section); }
         }
 
+        // The server's season only: before either answer arrives the line names none rather than guessing "Season 1".
+        internal static string Subtitle()
+        {
+            int? season = SeasonArchiveCache.Snapshot?.CurrentSeason ?? Leaderboards.LeaderboardCache.Snapshot?.Season;
+            return season.HasValue
+                ? KmhText.Get("KMH_St_Subtitle", "Season {0} · totals are cumulative on this server; each season's leaders are kept in the Season Archive.", season.Value)
+                : KmhText.Get("KMH_St_SubtitleNoSeason", "Totals are cumulative on this server; each season's leaders are kept in the Season Archive.");
+        }
+
         protected override void DrawContents(Rect rect)
         {
             float y = DialogLayout.DrawTitle(rect, KmhText.Get("KMH_St_Title", "Server Standings"));
-            DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, DialogLayout.TextRowH),
-                "<color=#A9AFB9>" + KmhText.Get("KMH_St_Subtitle", "Season {0} · totals are cumulative on this server; each season's leaders are kept in the Season Archive.",
-                                                SeasonArchiveCache.Snapshot?.CurrentSeason ?? 1) + "</color>");
+            DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, DialogLayout.TextRowH), "<color=#A9AFB9>" + Subtitle() + "</color>");
             y += DialogLayout.TextRowH;
             DialogLayout.DrawSectionDivider(rect, ref y);
 
@@ -182,9 +195,9 @@ namespace KMHPatch.Features.Standings
             // Shrunk below the drawer's room: the profile moves to its docked window rather than crushing the board.
             if (_drawer != null && !DrawerFits(content.width))
             {
-                string user = _drawer.Username, colonist = _shownColonist;
+                string user = _drawer.Username, colonist = _shownColonist, colonistId = _shownColonistId;
                 _drawer.Closed(); _drawer = null;
-                ShowProfile(user, colonist);
+                ShowProfile(user, colonist, colonistId);
             }
             if (_drawer != null)
             {
@@ -584,10 +597,11 @@ namespace KMHPatch.Features.Standings
             };
             Rect list = TableBelowTabs(c, labels, cols, 1, hasInfo: true);
 
-            string key = $"{tab}:{ReputationCache.Version}:{PlayerStatsCache.LastUpdatedUtc.Ticks}";
+            // The guild is part of the view it filters to, so joining another guild rebuilds "My Guild".
+            string key = $"{tab}:{ReputationCache.Version}:{PlayerStatsCache.LastUpdatedUtc.Ticks}:{(tab == 2 ? GuildCache.Guild?.Name : "")}";
             if (_rView == null || _rKey != key)
             {
-                _rView = ReputationCache.Leaderboard();
+                _rView = StandingsData.Reputation();
                 if (tab == 1) _rView.Reverse();
                 else if (tab == 2) _rView = OnlyGuild(_rView, GuildCache.Guild.Name);
                 // "Lowest" ranks only those below zero; the others rank only those above it.
@@ -684,7 +698,7 @@ namespace KMHPatch.Features.Standings
             string me = KmhSession.Me;
             StandingsTable.Draw(list, rows, cols, ref _scroll,
                 e => KmhSession.Same(e.Owner, me),
-                e => OpenColonistInfo(e, me), _cRanks, e => IsShown(e.Owner, e.Name),
+                e => OpenColonistInfo(e, me), _cRanks, IsShown,
                 tab == 8 ? KmhText.Get("KMH_Standings_NoFallen", "No colonist has fallen on this server yet. Colonists the server sees die are remembered here.") : null);
         }
 
@@ -708,7 +722,7 @@ namespace KMHPatch.Features.Standings
                 Pawn p = FindLocalColonist(e.Id, e.Name);
                 if (p != null) { Find.WindowStack.Add(new Dialog_InfoCard(p)); return; }
             }
-            ShowProfile(e.Owner, e.Name);
+            ShowProfile(e.Owner, e.Name, e.Id);
         }
 
         // By ThingID when sent, so colonists sharing a nickname open the right card; by name for old servers.
@@ -718,15 +732,12 @@ namespace KMHPatch.Features.Standings
             if (!byId && string.IsNullOrEmpty(shortName)) return null;
             bool Is(Pawn p) => byId ? string.Equals(p.ThingID, thingId, StringComparison.Ordinal)
                                     : string.Equals(p.Name?.ToStringShort, shortName, StringComparison.OrdinalIgnoreCase);
+            // Every living pawn of the colony wherever it is: maps, caravans, travelling ships and pods, held site workers
+            // (world pawns), slaves included - the board ranks them all, so their cards must open.
             try
             {
-                foreach (Map map in Find.Maps)
-                    foreach (Pawn p in map.mapPawns.FreeColonistsSpawned)
-                        if (Is(p)) return p;
-                foreach (RimWorld.Planet.Caravan car in Find.WorldObjects.Caravans)
-                    if (car.IsPlayerControlled)
-                        foreach (Pawn p in car.PawnsListForReading)
-                            if (p.IsColonist && Is(p)) return p;
+                foreach (Pawn p in RimWorld.PawnsFinder.AllMapsWorldAndTemporary_Alive)
+                    if (p.Faction == RimWorld.Faction.OfPlayer && (p.IsColonist || p.IsSlave) && Is(p)) return p;
             }
             catch { }
             return null;

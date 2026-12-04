@@ -42,7 +42,7 @@ namespace KMHPatch.Features.Sites
             _misses[path] = tried + 1;
             // Warned once and wrapped (this runs inside world rendering); never for the self-test's staged misses.
             if (tried + 1 == ResolveAttempts && LookupForTest == null)
-                try { KmhLog.Warn($"World marker art missing: {path} - that marker falls back to its def texture."); }
+                try { KmhLog.WarnOnce("marker art " + path, $"World marker art missing: {path} - that marker falls back to its def texture."); }
                 catch { }
             return null;
         }

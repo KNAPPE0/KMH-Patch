@@ -40,6 +40,8 @@ namespace KMHPatch.Features.Treasury
             }
             catch (Exception ex)
             {
+                // Nothing was saved, so the button comes back at once instead of resting for a save that never happened.
+                _lastUtc = DateTime.MinValue;
                 KmhLog.Warn($"Treasury: Save now failed ({(ex.InnerException ?? ex).GetType().Name}: {(ex.InnerException ?? ex).Message}).");
                 return false;
             }

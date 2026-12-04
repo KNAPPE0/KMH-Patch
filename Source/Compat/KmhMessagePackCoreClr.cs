@@ -49,8 +49,6 @@ namespace KMHPatch.Compat
             && m.Name == "DefineDynamicAssembly" && m.GetParameters().Length >= 2
             && m.GetParameters()[1].ParameterType == typeof(AssemblyBuilderAccess);
 
-        // Real MessagePack builds only; with pre-generated formatters this may stay 0.
-        internal static int Invocations => _invocations;
         private static int _invocations;
 
         // What the patched constructor calls; tests call Runnable, so they never count as MessagePack using the fix.

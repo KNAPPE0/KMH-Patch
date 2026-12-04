@@ -63,11 +63,14 @@ namespace KMHPatch.Features.Chat
             }
             else
             {
-                answer.Video = StreamUrl(TCPNetwork.Network.Ip, port, video);
+                answer.Video = StreamUrl(VideoHost(SubProtocol.KmhApiClient.ConnectedHost, TCPNetwork.Network.Ip), port, video);
                 if (answer.Video.Length == 0) answer.Error = "the server sent an address this client will not use";
             }
             answer.Done = true;
         }
+
+        // Video rides the API port, so it goes where the API link goes (PublicApiHost or the player's override), else the RWT address.
+        internal static string VideoHost(string apiHost, string rwtHost) => string.IsNullOrEmpty(apiHost) ? rwtHost : apiHost;
 
         // The host is the one already connected to, never one the answer names.
         internal static string StreamUrl(string host, int port, string token)

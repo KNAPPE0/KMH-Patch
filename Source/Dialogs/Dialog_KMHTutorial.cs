@@ -20,6 +20,12 @@ namespace KMHPatch.Dialogs
              "only appear when you're connected to a server running the Colony Nexus Server Addon - a plain RWT server shows none " +
              "of them. Opening the tab pulls fresh data automatically."),
 
+            ("Controls",
+             "Where the server allows it, a fourth game speed sits beside RimWorld's time controls, and key 4 selects it. Key 6 " +
+             "opens Colony Nexus chat where you left it and closes it again; while you type in a text field it simply types a 6. " +
+             "The Colony Nexus tab has a key of its own too, unbound until you set one. Change any of them in RimWorld's keyboard " +
+             "settings."),
+
             ("Treasury - your server bank",
              "Your Treasury is a server-side vault for silver and items, separate from your colony. Deposit from a " +
              "selected caravan or straight from your colony; withdraw to drop it back home. Complex gear (weapons, " +
@@ -87,7 +93,7 @@ namespace KMHPatch.Dialogs
 
             ("Guilds",
              "Create or join a guild for a shared identity, a guild vault, perks, alliances, and guild-only trading. " +
-             "Officers invite players from a picker (online or offline - offline invites wait for them); you accept or " +
+             "Moderators and above invite players from a picker (online or offline - offline invites wait for them); you accept or " +
              "decline invites in the Guild Hall. Join open guilds in one click from the guild picker. Ranks gate who can " +
              "invite, withdraw, buy perks, and manage settings."),
 
@@ -120,9 +126,13 @@ namespace KMHPatch.Dialogs
              "messages."),
 
             ("Discord linking",
-             "Link your in-game account to Discord (button in the Colony Nexus tab, or /kmh link) to trade and check status from the " +
-             "server's Discord bot, and - on servers that enable it - get a guild role that mirrors your rank. Servers can " +
-             "also mirror Colony Nexus chat to a Discord channel; relayed messages are tagged so you know where they came from."),
+             "Link Discord once, under Account & links: Connect Discord opens Discord's own sign-in in your browser, you confirm " +
+             "there, then once more here in game. When you join a server with a Discord bot, it asks whether it may use your link " +
+             "(Use, or Not on this server); Account & links lists the servers that can see your Discord, each with Revoke. On " +
+             "those servers you can trade and check your status from the server's Discord bot and, where the server enables it, " +
+             "get a guild role that mirrors your rank. A server that cannot use the link yet still offers a one-time code (/kmh " +
+             "link). Servers can also mirror Colony Nexus chat to a Discord channel; relayed messages are tagged so you know where " +
+             "they came from."),
 
             ("Debug logging (for support)",
              "If an owner is helping you with a problem they can ask for your Colony Nexus log. Nothing is sent unless you agree: " +

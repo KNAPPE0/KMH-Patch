@@ -57,7 +57,7 @@ namespace KMHPatch.UI
             const float btnH = 30f;
             float btnY = rect.height - btnH - 4f;
 
-            if (Widgets.ButtonText(new Rect(0f, btnY, btnW, btnH), "Cancel"))
+            if (Widgets.ButtonText(new Rect(0f, btnY, btnW, btnH), KmhText.Get("KMH_Common_Cancel", "Cancel")))
             {
                 Close();
             }
@@ -66,6 +66,8 @@ namespace KMHPatch.UI
                 Confirm();
             }
         }
+
+        protected override bool OnAccept() { Confirm(); return true; }
 
         private void Confirm()
         {

@@ -258,6 +258,9 @@ namespace KMHPatch.Features.Enforcement
                 string path = ModSyncApply.ConfigPath;
                 if (File.Exists(path)) Archive(root, new Record { Bytes = Convert.ToBase64String(File.ReadAllBytes(path)) }, "before-recovery");
                 if (!PutBack(c.Bytes)) { why = "the recovered mod list did not read back"; return false; }
+                // The saved list is the player's only copy of their own unless it is the one just put back.
+                Record original = c.Source == "saved" ? null : Read(OriginalPath(root));
+                if (original != null) Archive(root, original, "replaced-by-recovery");
                 File.Delete(OriginalPath(root));
                 return true;
             }

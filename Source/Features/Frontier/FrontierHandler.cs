@@ -11,8 +11,6 @@ namespace KMHPatch.Features.Frontier
         public static void Register()
             => KmhDispatcher.RegisterHandler(KmhProtocol.Kind.FrontierPlacementRequest, OnPlacementRequest);
 
-        public static bool Available => KmhCapabilities.Has(KmhCapabilities.Frontier);
-
         private static void OnPlacementRequest(KmhEnvelope env)
         {
             PlacementRequest req = env?.DataAs<PlacementRequest>();

@@ -22,7 +22,10 @@ namespace KMHPatch.Features.ConnectedTreasury
         {
             if (amount <= 0) { KmhNotifications.Negative("That amount is not allowed."); return false; }
             if (!KmhDispatcher.IsKmhServer) { KmhNotifications.NotConnected(); return false; }
-            string opId = KmhOpId.For($"connected.withdraw|{amount}");
+            string key = $"connected.withdraw|{amount}";
+            // The server spends one grant per op id, so a second click would only ask Global for one nobody uses.
+            if (KmhOpId.IsInFlight(key)) { KmhNotifications.Neutral("Already asking Colony Nexus Global…"); return false; }
+            string opId = KmhOpId.For(key);
             int session = KmhDispatcher.SessionGeneration;
             string serverId = KmhDispatcher.ServerId;
             string dialled = Catalog.CatalogPushGuard.CurrentEndpoint();
@@ -36,10 +39,14 @@ namespace KMHPatch.Features.ConnectedTreasury
                 {
                     if (!Global.KmhJoinTicketClient.StillSameSession(session, serverId, KmhDispatcher.SessionGeneration, KmhDispatcher.ServerId))
                         return;
-                    if (grant.Length == 0) { KmhNotifications.Negative($"Colony Nexus Global did not approve that withdrawal ({error})."); return; }
-                    if (KmhDispatcher.Send(KmhProtocol.Kind.ConnectedWithdraw, new { amount, grant }, opId))
-                        KmhNotifications.Neutral("Asking the server…");
-                    else KmhNotifications.NotConnected();
+                    if (grant.Length == 0)
+                    {
+                        KmhOpId.Settled(key);
+                        KmhNotifications.Negative($"Colony Nexus Global did not approve that withdrawal ({error}).");
+                        return;
+                    }
+                    if (!KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.ConnectedWithdraw, new { amount, grant }, opId), "Asking the server…"))
+                        KmhOpId.Settled(key);
                 });
             });
             return true;
@@ -50,10 +57,7 @@ namespace KMHPatch.Features.ConnectedTreasury
             if (amount <= 0) { KmhNotifications.Negative("That amount is not allowed."); return false; }
 
             // The server dedups on the op id, so a re-send or double click cannot start two federated operations.
-            bool sent = KmhDispatcher.Send(kind, new { amount }, opId);
-            if (sent) KmhNotifications.Neutral("Asking the server…");
-            else KmhNotifications.NotConnected();
-            return sent;
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(kind, new { amount }, opId), "Asking the server…");
         }
 
         private static void OnSnapshot(KmhEnvelope env)

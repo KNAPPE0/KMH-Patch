@@ -8,6 +8,10 @@ namespace KMHPatch.SubProtocol
     {
         private static long _framesIn, _bytesIn, _inflatedFrames, _framesOut, _bytesOut, _rawOut, _compressedOut;
         private static long _writes, _queuePeak, _writeFailures, _assembledOffMain, _backlogPeak, _connects;
+        private static long _unchanged, _unchangedChars, _unchangedMissed;
+
+        internal static void UnchangedReplayed(long chars) { Interlocked.Increment(ref _unchanged); Interlocked.Add(ref _unchangedChars, chars); }
+        internal static void UnchangedMissed() => Interlocked.Increment(ref _unchangedMissed);
 
         internal static void FrameIn(long wireBytes) { Interlocked.Increment(ref _framesIn); Interlocked.Add(ref _bytesIn, wireBytes); }
         internal static void Inflated() => Interlocked.Increment(ref _inflatedFrames);
@@ -59,6 +63,9 @@ namespace KMHPatch.SubProtocol
             Pair("write_failures", ref _writeFailures),
             Pair("main_thread_backlog_peak", ref _backlogPeak),
             Pair("connections", ref _connects),
+            Pair("replies_unchanged", ref _unchanged),
+            Pair("reply_chars_not_resent", ref _unchangedChars),
+            Pair("unchanged_without_copy", ref _unchangedMissed),
         };
 
         private static KeyValuePair<string, long> Pair(string name, ref long value)

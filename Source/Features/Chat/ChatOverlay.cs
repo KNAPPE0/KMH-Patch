@@ -78,18 +78,14 @@ namespace KMHPatch.Features.Chat
                 if (ch == ' ' || ch == '\t') { gap = true; continue; }
                 if (sb.Length > 0 && (brk || gap)) sb.Append(brk ? " / " : " ");
                 brk = gap = false;
-                if (sb.Length >= max) { sb.Append('…'); break; }
+                if (sb.Length >= max) { if (char.IsHighSurrogate(sb[sb.Length - 1])) sb.Length--; sb.Append('…'); break; }
                 sb.Append(ch);
             }
             return sb.ToString();
         }
 
-        private static ChatMessage Flattened(ChatMessage m) => new ChatMessage
-        {
-            Id = m.Id, Channel = m.Channel, FromUsername = m.FromUsername, Body = OneLine(m.Body, MaxChars),
-            SentUtcTicks = m.SentUtcTicks, Origin = m.Origin, SenderVerified = m.SenderVerified,
-            ImageUrl = m.ImageUrl, IsVideo = m.IsVideo, MediaId = m.MediaId, MediaRef = m.MediaRef,
-        };
+        // A whole copy, so the relaying server's name and the sender's Global id survive as in the hub.
+        internal static ChatMessage Flattened(ChatMessage m) => m.WithBody(OneLine(m.Body, MaxChars));
 
         // The channel is named in a fixed colour: no name or body can make a server line read as Global.
         internal static string TextFor(ChatMessage m)
@@ -115,7 +111,7 @@ namespace KMHPatch.Features.Chat
             _shown.Clear();
             lock (_recent)
                 foreach (Entry e in _recent)
-                    if (Alpha(now - e.AtUtc) > 0f && !ChatModerationCache.IsBlocked(e.Msg.FromUsername)) _shown.Add(e);
+                    if (Alpha(now - e.AtUtc) > 0f && !ChatModerationCache.Hides(e.Msg.FromUsername)) _shown.Add(e);
             if (_shown.Count == 0) return;
 
             float width = Mathf.Min(460f, Verse.UI.screenWidth * 0.32f), textW = width - 12f;
@@ -162,8 +158,5 @@ namespace KMHPatch.Features.Chat
         }
 
         internal static void ClearForTest() { lock (_recent) _recent.Clear(); }
-
-        internal static void AddForTest(string channel, string from, string body)
-            => OnArrived(new ChatMessage { Id = DateTime.UtcNow.Ticks, Channel = channel, FromUsername = from, Body = body, SentUtcTicks = DateTime.UtcNow.Ticks });
     }
 }

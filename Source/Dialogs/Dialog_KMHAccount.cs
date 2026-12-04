@@ -491,65 +491,84 @@ namespace KMHPatch.Dialogs
             }
         }
 
+        // One Discord section: the account link everything uses, then what this server does with it.
         private void DrawDiscord(Listing_Standard listing)
         {
             listing.Label(KmhText.Get("KMH_Account_Discord", "<b>Discord</b>"));
 
-            // With neither precondition met, say what is missing rather than leave a bare header.
             bool account = KmhAccountClient.State == AccountState.Linked;
-            if (!account && !KmhDispatcher.IsKmhServer)
+            if (account) DrawDiscordAccount(listing);
+            else
             {
                 listing.Label(KmhText.Get("KMH_Account_DiscordNeedsAccount",
                     "<color=#9AA4B2>Link your Colony Nexus account above first - Discord attaches to it.</color>"));
-                return;
+                listing.Gap(6f);
             }
-
-            DrawDiscordAccount(listing);
-            DrawDiscordServer(listing);
+            DrawDiscordOnThisServer(listing, account);
         }
 
-        // Made through Discord rather than a bot, so it holds everywhere rather than on one server.
+        // Made through Discord's own sign-in and finished here, in the signed-in game, never in the browser.
         private void DrawDiscordAccount(Listing_Standard listing)
         {
-            if (KmhAccountClient.State != AccountState.Linked) return;
-
             KmhDiscordLinkClient.RefreshIfNeeded();
 
-            if (KmhDiscordLinkClient.State == DiscordLinkState.Unavailable)
-            {
-                listing.Label(KmhText.Get("KMH_Account_DiscordUnavailable",
-                    "<color=#9AA4B2>Colony Nexus Global cannot be reached, so your Discord link cannot be shown or changed "
-                  + "right now. It is unchanged.</color>"));
-                if (!KmhDiscordLinkClient.Busy &&
-                    listing.ButtonText(KmhText.Get("KMH_Account_TryAgain", "Try again"))) KmhDiscordLinkClient.Refresh();
-                listing.Gap(6f);
-                return;
-            }
+            string outcome = DiscordOutcomeText(KmhDiscordLinkClient.Outcome);
+            if (outcome.Length > 0)
+                listing.Label(KmhDiscordLinkClient.Outcome == DiscordLinkOutcome.Linked || KmhDiscordLinkClient.Outcome == DiscordLinkOutcome.Unlinked
+                    ? $"<color=#4cc38a>{outcome}</color>" : $"<color=#f0c04f>{outcome}</color>");
 
-            if (KmhDiscordLinkClient.State == DiscordLinkState.Linking)
+            switch (KmhDiscordLinkClient.State)
             {
-                listing.Label(KmhText.Get("KMH_Account_DiscordLinking",
-                    "<color=#9AA4B2>Linking... finish in your browser. This updates on its own.</color>"));
-                listing.Gap(6f);
-                return;
-            }
+                case DiscordLinkState.Unavailable:
+                    listing.Label(KmhText.Get("KMH_Account_DiscordUnavailable",
+                        "<color=#9AA4B2>Colony Nexus Global cannot be reached, so your Discord link cannot be shown or changed "
+                      + "right now. It is unchanged.</color>"));
+                    if (!KmhDiscordLinkClient.Busy &&
+                        listing.ButtonText(KmhText.Get("KMH_Account_TryAgain", "Try again"))) KmhDiscordLinkClient.Refresh();
+                    listing.Gap(6f);
+                    return;
 
-            if (KmhDiscordLinkClient.State != DiscordLinkState.Ready)
-            {
-                listing.Label(KmhText.Get("KMH_Account_CheckingWithGlobal", "<color=#9AA4B2>Checking with Global...</color>"));
-                listing.Gap(6f);
-                return;
+                case DiscordLinkState.Linking:
+                    listing.Label(KmhText.Get("KMH_Account_DiscordLinking",
+                        "<color=#9AA4B2>Linking... finish in your browser. This updates on its own. If the browser says the link expired or "
+                      + "failed, press Cancel and connect again.</color>"));
+                    if (listing.ButtonText(KmhText.Get("KMH_Account_Cancel", "Cancel"))) KmhDiscordLinkClient.CancelLinking();
+                    listing.Gap(6f);
+                    return;
+
+                case DiscordLinkState.Pending:
+                    DrawDiscordConfirm(listing);
+                    return;
+
+                case DiscordLinkState.Reconfirm:
+                    DrawDiscordReconfirm(listing);
+                    return;
+
+                case DiscordLinkState.Ready:
+                    break;
+
+                default:
+                    listing.Label(KmhText.Get("KMH_Account_CheckingWithGlobal", "<color=#9AA4B2>Checking with Global...</color>"));
+                    listing.Gap(6f);
+                    return;
             }
 
             if (KmhDiscordLinkClient.Linked)
             {
-                string name = KmhDisplayText.Inert(KmhDiscordLinkClient.DisplayName ?? "", 40);
-                listing.Label(name.Length > 0
-                    ? "Linked as <b>" + name + "</b>"
-                    : KmhText.Get("KMH_Account_DiscordLinked", "Linked to Discord"));
-                if (!KmhDiscordLinkClient.Busy &&
-                    listing.ButtonText(KmhText.Get("KMH_Account_UnlinkDiscord", "Unlink Discord")))
-                    KmhDiscordLinkClient.Unlink();
+                listing.Label(KmhText.Get("KMH_Account_DiscordLinkedAs", "Linked as <b>{0}</b> (id {1})",
+                    DiscordName(KmhDiscordLinkClient.Username), KmhDiscordLinkClient.DiscordId));
+                DrawDiscordServers(listing);
+                if (KmhDiscordLinkClient.Busy) { listing.Gap(6f); return; }
+                if (listing.ButtonText(KmhText.Get("KMH_Account_UnlinkDiscord", "Unlink Discord")))
+                    Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                        KmhText.Get("KMH_Account_UnlinkDiscordConfirm",
+                            "Unlink Discord from your Colony Nexus account? Servers stop using it the next time you join them."),
+                        KmhDiscordLinkClient.Unlink, destructive: true));
+                if (listing.ButtonText(KmhText.Get("KMH_Account_ChangeDiscord", "Change account")))
+                    Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                        KmhText.Get("KMH_Account_ChangeDiscordConfirm",
+                            "Unlink this Discord account and connect another? Nothing is linked until you confirm the new one here."),
+                        KmhDiscordLinkClient.ChangeAccount, destructive: true));
                 listing.Gap(6f);
                 return;
             }
@@ -564,8 +583,8 @@ namespace KMHPatch.Dialogs
 
             listing.Label(KmhText.Get("KMH_Account_NotLinked", "Not linked"));
             listing.Label(KmhText.Get("KMH_Account_DiscordConnectBlurb",
-                "<color=#9AA4B2>Links your Colony Nexus account to Discord on every Colony Nexus server at once. Colony Nexus is shown your "
-              + "Discord name and nothing else.</color>"));
+                "<color=#9AA4B2>Links Discord to your Colony Nexus account once. Each server asks before it may use it, and you can "
+              + "revoke any server here. Colony Nexus is shown your Discord name and nothing else.</color>"));
             listing.Gap(6f);
             if (!KmhDiscordLinkClient.Busy &&
                 listing.ButtonText(KmhText.Get("KMH_Account_ConnectDiscord", "Connect Discord")))
@@ -573,21 +592,155 @@ namespace KMHPatch.Dialogs
             listing.Gap(6f);
         }
 
-        // Separate from the account link: this is what the server's own bot relays chat as.
-        private void DrawDiscordServer(Listing_Standard listing)
+        // The browser only fetched an account; the player names it here as theirs, by its unique @username and id.
+        private void DrawDiscordConfirm(Listing_Standard listing)
+        {
+            listing.Label(KmhText.Get("KMH_Account_DiscordConfirmQuestion", "Link Discord <b>{0}</b> (id {1}) to your Colony Nexus account?",
+                DiscordName(KmhDiscordLinkClient.PendingUsername), KmhDiscordLinkClient.PendingDiscordId));
+            string display = KmhDisplayText.Inert(KmhDiscordLinkClient.PendingDisplayName ?? "", 40);
+            if (display.Length > 0)
+                listing.Label(KmhText.Get("KMH_Account_DiscordConfirmShownAs", "<color=#9AA4B2>Shown on Discord as {0}. Check the @username, which nobody else can have.</color>", display));
+            listing.Gap(6f);
+            if (KmhDiscordLinkClient.Busy) return;
+            if (listing.ButtonText(KmhText.Get("KMH_Account_DiscordConfirm", "Confirm"))) KmhDiscordLinkClient.Confirm();
+            if (listing.ButtonText(KmhText.Get("KMH_Account_DiscordNotMe", "That's not me"))) KmhDiscordLinkClient.Decline();
+            listing.Gap(6f);
+        }
+
+        // A link from before in-game confirmation: used nowhere until confirmed here once, without signing in again.
+        private void DrawDiscordReconfirm(Listing_Standard listing)
+        {
+            listing.Label(KmhText.Get("KMH_Account_DiscordReconfirmQuestion", "Confirm your existing link: Discord <b>{0}</b> (id {1})?",
+                DiscordName(KmhDiscordLinkClient.Username), KmhDiscordLinkClient.DiscordId));
+            listing.Label(KmhText.Get("KMH_Account_DiscordReconfirmWhy",
+                "<color=#9AA4B2>Links made before Colony Nexus asked in game are not used anywhere until you confirm them once.</color>"));
+            listing.Gap(6f);
+            if (KmhDiscordLinkClient.Busy) return;
+            if (listing.ButtonText(KmhText.Get("KMH_Account_DiscordConfirm", "Confirm"))) KmhDiscordLinkClient.ConfirmExisting();
+            if (listing.ButtonText(KmhText.Get("KMH_Account_DiscordNotMe", "That's not me")))
+                Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                    KmhText.Get("KMH_Account_UnlinkDiscordConfirm",
+                        "Unlink Discord from your Colony Nexus account? Servers stop using it the next time you join them."),
+                    KmhDiscordLinkClient.Unlink, destructive: true));
+            listing.Gap(6f);
+        }
+
+        // Each server named here was approved by this player and may ask Global for their Discord; revoking ends that.
+        private void DrawDiscordServers(Listing_Standard listing)
+        {
+            if (!KmhDiscordLinkClient.ApprovalsLoaded && !KmhDiscordLinkClient.ApprovalsBusy && Time.frameCount >= _nextApprovalsAsk)
+            {
+                _nextApprovalsAsk = Time.frameCount + 600;
+                KmhDiscordLinkClient.RefreshApprovals();
+            }
+            List<KmhDiscordLinkClient.ServerApproval> servers = KmhDiscordLinkClient.Approvals;
+            KmhDiscordLinkClient.ApprovalsView view = KmhDiscordLinkClient.ViewOfApprovals(KmhDiscordLinkClient.ApprovalsLoaded,
+                                                                                           KmhDiscordLinkClient.ApprovalsFailed, servers.Count);
+            listing.Label(ApprovalsLabel(view));
+            if (view == KmhDiscordLinkClient.ApprovalsView.Failed && !KmhDiscordLinkClient.ApprovalsBusy
+                && listing.ButtonText(KmhText.Get("KMH_Account_TryAgain", "Try again")))
+            {
+                _nextApprovalsAsk = Time.frameCount + 600;
+                KmhDiscordLinkClient.RefreshApprovals();
+            }
+            if (view != KmhDiscordLinkClient.ApprovalsView.Listed) { listing.Gap(6f); return; }
+            foreach (KmhDiscordLinkClient.ServerApproval s in servers)
+            {
+                Rect row = listing.GetRect(28f);
+                string revoke = KmhText.Get("KMH_Account_DiscordServerRevoke", "Revoke");
+                float w = DialogLayout.ButtonW(revoke, 80f, row.width * 0.35f);
+                DialogLayout.LabelTrunc(new Rect(row.x, row.y, Mathf.Max(0f, row.width - w - 8f), row.height), ServerLabel(s), TextAnchor.MiddleLeft);
+                if (KmhDiscordLinkClient.ApprovalsBusy || !Widgets.ButtonText(new Rect(row.xMax - w, row.y + 1f, w, row.height - 2f), revoke)) continue;
+                string id = s.ServerId;
+                Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                    KmhText.Get("KMH_Account_DiscordServerRevokeConfirm",
+                        "Stop {0} from seeing your Discord? It stops acting on your Discord account the next time it checks.", ServerLabel(s)),
+                    () => KmhDiscordLinkClient.RevokeServer(id), destructive: true));
+            }
+            listing.Gap(6f);
+        }
+
+        private int _nextApprovalsAsk;
+
+        // A server that verifies v2 tickets but advertises no Discord has its bot off; an older server says neither, so it keeps the code.
+        internal static bool ServerHasNoDiscord(bool joinTicketV2, bool discordLinks) => joinTicketV2 && !discordLinks;
+
+        // An empty list is "none" only once Global answered; a list that did not load says nothing either way.
+        internal static string ApprovalsLabel(KmhDiscordLinkClient.ApprovalsView view)
+        {
+            switch (view)
+            {
+                case KmhDiscordLinkClient.ApprovalsView.Listed:
+                    return KmhText.Get("KMH_Account_DiscordServersHeader", "<color=#9AA4B2>Servers that can see your Discord:</color>");
+                case KmhDiscordLinkClient.ApprovalsView.None:
+                    return KmhText.Get("KMH_Account_DiscordServersNone", "<color=#9AA4B2>No server can see your Discord yet. A server asks when you join it.</color>");
+                case KmhDiscordLinkClient.ApprovalsView.Failed:
+                    return KmhText.Get("KMH_Account_DiscordServersFailed",
+                        "<color=#f0c04f>Colony Nexus Global did not answer, so the servers that can see your Discord cannot be shown right now. Nothing was changed.</color>");
+                default:
+                    return KmhText.Get("KMH_Account_DiscordServersChecking", "<color=#9AA4B2>Checking which servers can see your Discord...</color>");
+            }
+        }
+
+        internal static string ServerLabel(KmhDiscordLinkClient.ServerApproval s)
+        {
+            string name = s.Name.Length > 0 ? s.Name : KmhDirectoryClient.CardById(s.ServerId)?.Name ?? "";
+            return KmhDisplayText.Inert(name.Length > 0 ? name : s.ServerId, 60);
+        }
+
+        // As received, old-style name#1234 included; never the display name in its place.
+        internal static string DiscordName(string username)
+        {
+            string u = KmhDisplayText.Inert(username ?? "", 64);
+            if (u.Length == 0) return KmhText.Get("KMH_Account_DiscordUnknownName", "unknown username");
+            return u.IndexOf('#') >= 0 ? u : "@" + u;
+        }
+
+        internal static string DiscordOutcomeText(DiscordLinkOutcome outcome)
+        {
+            switch (outcome)
+            {
+                case DiscordLinkOutcome.Linked:      return KmhText.Get("KMH_Account_DiscordOutcomeLinked", "Discord is linked to your Colony Nexus account.");
+                case DiscordLinkOutcome.Unlinked:    return KmhText.Get("KMH_Account_DiscordOutcomeUnlinked", "Discord is unlinked.");
+                case DiscordLinkOutcome.Expired:     return KmhText.Get("KMH_Account_DiscordOutcomeExpired", "The link timed out, start again.");
+                case DiscordLinkOutcome.Cancelled:   return KmhText.Get("KMH_Account_DiscordOutcomeCancelled", "Cancelled. Nothing was linked.");
+                case DiscordLinkOutcome.Declined:    return KmhText.Get("KMH_Account_DiscordOutcomeDeclined", "Not linked - that Discord account was dropped.");
+                case DiscordLinkOutcome.Unavailable: return KmhText.Get("KMH_Account_DiscordOutcomeUnavailable", "Colony Nexus Global could not be reached. Nothing was changed - try again later.");
+                case DiscordLinkOutcome.Taken:       return KmhText.Get("KMH_Account_DiscordOutcomeTaken", "That Discord account is already linked to another Colony Nexus account. Unlink it there first.");
+                case DiscordLinkOutcome.Mismatch:    return KmhText.Get("KMH_Account_DiscordOutcomeMismatch", "Discord returned a different account than the one shown, so nothing was linked. Start again.");
+                case DiscordLinkOutcome.RateLimited: return KmhText.Get("KMH_Account_DiscordOutcomeRateLimited", "Too many tries. Wait a few minutes, then start again.");
+                case DiscordLinkOutcome.NeedsUsername: return KmhText.Get("KMH_Account_DiscordOutcomeNeedsUsername", "Choose a Colony Nexus username first.");
+                default:                             return "";
+            }
+        }
+
+        // What this server does with Discord; the code is offered only where the account link cannot be used here.
+        private void DrawDiscordOnThisServer(Listing_Standard listing, bool account)
         {
             if (!KmhDispatcher.IsKmhServer) return;
 
             string me = KmhSession.Me;
-            if (Features.LinkedAccounts.LinkedAccountsCache.IsLinked(me))
+            bool legacy = Features.LinkedAccounts.LinkedAccountsCache.IsLinked(me);
+            bool verifiedHere = KmhCapabilities.Has(KmhCapabilities.JoinTicketV2);
+            bool accountLinked = account && KmhDiscordLinkClient.LinkedAndConfirmed;
+            if (ServerHasNoDiscord(verifiedHere, KmhCapabilities.Has(KmhCapabilities.DiscordLinks)) && !legacy)
             {
-                listing.Label($"<color=#9AA4B2>This server: linked as "
-                            + $"{Features.LinkedAccounts.LinkedAccountsCache.DiscordNameFor(me)}. "
-                            + "Unlink with !kmh-unlink.</color>");
+                listing.Label(KmhText.Get("KMH_Account_DiscordServerOff", "<color=#9AA4B2>This server does not use Discord, so it asks nothing about your Discord link.</color>"));
+                listing.Gap(6f);
                 return;
             }
 
-            listing.Label(KmhText.Get("KMH_Account_LinksThisServerS", "<color=#9AA4B2>This server can also link separately for chat relay and notifications.</color>"));
+            if (legacy)
+                listing.Label(KmhText.Get("KMH_Account_DiscordServerCode", "<color=#9AA4B2>This server: linked with a code as {0}. Unlink here with /kmh unlink.</color>",
+                    KmhDisplayText.Inert(Features.LinkedAccounts.LinkedAccountsCache.DiscordNameFor(me) ?? "", 40)));
+            if (accountLinked && verifiedHere)
+                listing.Label(KmhText.Get("KMH_Account_DiscordServerVerified",
+                    "<color=#9AA4B2>This server asks once, when you join, whether to use your Discord link here. Check with /kmh link status; ask again with /kmh link use.</color>"));
+            if (legacy || (accountLinked && verifiedHere)) return;
+
+            listing.Label(accountLinked
+                ? KmhText.Get("KMH_Account_DiscordServerOld", "<color=#9AA4B2>This server cannot use your Discord link yet. Link here with a one-time code.</color>")
+                : KmhText.Get("KMH_Account_DiscordServerNeedsCode", "<color=#9AA4B2>Without a Discord link, this server can still link you with a one-time code.</color>"));
             listing.Gap(6f);
             if (listing.ButtonText(KmhText.Get("KMH_Account_GetADiscordLink", "Get a Discord link code")))
                 Features.LinkedAccounts.LinkedAccountsHandler.RequestCode();

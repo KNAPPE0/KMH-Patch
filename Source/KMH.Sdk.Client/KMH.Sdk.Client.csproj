@@ -8,15 +8,15 @@
     <AssemblyName>KMH.Sdk.Client</AssemblyName>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
-    <Version>1.3.1.2</Version>
-    <InformationalVersion>1.3.1.2+rel-285.2</InformationalVersion>
+    <Version>1.4.0</Version>
+    <InformationalVersion>1.4.0+rel-293</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Shipped binaries name no folder on the machine that built them. -->
     <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
     <EnableSourceLink>false</EnableSourceLink>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
-    <AssemblyVersion>1.3.1.2</AssemblyVersion>
-    <FileVersion>1.3.1.2</FileVersion>
+    <AssemblyVersion>1.4.0</AssemblyVersion>
+    <FileVersion>1.4.0</FileVersion>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
 
@@ -45,7 +45,7 @@
     <RepositoryType>git</RepositoryType>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageReadmeFile>EXTENSIONS.md</PackageReadmeFile>
-    <PackageReleaseNotes>1.2.1 - Treasury hotfix: fungible food/resource stacking + one-time consolidation of legacy vault fragments, complex-classified items (e.g. eltex) deposit via payload fallback, payload withdraws no longer capped at 10. 1.2.0 - Economy integrity update (auto treasury reset on new save, custom-site value-underreport hardening, disabled-feature dashboard clarity). 1.1.1 - Transport hardening hotfix (loopback-by-default API, auth, connection caps, failed-auth throttle, reconnect-race fix). See EXTENSIONS.md.</PackageReleaseNotes>
+    <PackageReleaseNotes>See EXTENSIONS.md for what changed in each release.</PackageReleaseNotes>
     <PackageOutputPath>..\..\Releases</PackageOutputPath>
     <!-- Debug symbols are embedded in the DLL (DebugType=embedded above)
          so no separate .snupkg is produced. -->
@@ -64,8 +64,10 @@
       <_TagText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\..\SubProtocol\KmhProtocol.cs'))</_TagText>
       <_DeclaredTag>$([System.Text.RegularExpressions.Regex]::Match($(_TagText), 'UiBuildTag\s*=\s*"([^"]*)"').Groups[1].Value)</_DeclaredTag>
       <_InfoTag>$([System.Text.RegularExpressions.Regex]::Match('$(InformationalVersion)', '\+(.*)$').Groups[1].Value)</_InfoTag>
+      <_DeclaredDisplay>$([System.Text.RegularExpressions.Regex]::Match($(_TagText), 'const\s+string\s+DisplayVersion\s*=\s*"([^"]*)"').Groups[1].Value)</_DeclaredDisplay>
     </PropertyGroup>
-    <Error Condition="'$(_DeclaredTag)' != '$(_InfoTag)'" Text="KmhProtocol.UiBuildTag is &quot;$(_DeclaredTag)&quot; but InformationalVersion carries &quot;$(_InfoTag)&quot;. They are what tells two 1.3.1.0 builds apart - bump both together." />
+    <Error Condition="'$(_DeclaredTag)' != '$(_InfoTag)'" Text="KmhProtocol.UiBuildTag is &quot;$(_DeclaredTag)&quot; but InformationalVersion carries &quot;$(_InfoTag)&quot;. They are what tells two builds of one version apart - bump both together." />
+    <Error Condition="'$(_DeclaredDisplay)' != '$(Version)'" Text="KmhProtocol.DisplayVersion is &quot;$(_DeclaredDisplay)&quot; but the project version is &quot;$(Version)&quot;. Bump both together." />
   </Target>
 
 </Project>

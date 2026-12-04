@@ -5,6 +5,7 @@ using KMHPatch.Features.Guilds.Dto;
 using KMHPatch.Features.PlayerStats;
 using KMHPatch.Features.PlayerStats.Dto;
 using KMHPatch.Features.Reputation;
+using KMHPatch.Features.Reputation.Dto;
 
 namespace KMHPatch.Features.Standings
 {
@@ -37,6 +38,19 @@ namespace KMHPatch.Features.Standings
             return all.FindAll(e => e != null && e.StaffRole != "sim");
         }
 
+        internal static bool RanksGuild(GuildLeaderboardEntry ge, bool simulatedRanked)
+            => ge != null && !string.IsNullOrEmpty(ge.Name) && (simulatedRanked || !ge.AllSimulated);
+
+        internal static List<ReputationEntryDto> Ranked(List<ReputationEntryDto> rows, bool simulatedRanked, Func<string, string> roleOf)
+        {
+            if (rows == null) return new List<ReputationEntryDto>();
+            if (simulatedRanked) return rows;
+            return rows.FindAll(e => e != null && roleOf(e.Username) != "sim");
+        }
+
+        public static List<ReputationEntryDto> Reputation()
+            => Ranked(ReputationCache.Leaderboard(), Identity.KmhStaff.SimulatedRanked, Identity.KmhStaff.RoleOf);
+
         public static List<GuildAgg> GuildAggs()
         {
             Dictionary<string, GuildAgg> map = new Dictionary<string, GuildAgg>(StringComparer.OrdinalIgnoreCase);
@@ -61,7 +75,7 @@ namespace KMHPatch.Features.Standings
             if (gl?.Guilds != null)
                 foreach (GuildLeaderboardEntry ge in gl.Guilds)
                 {
-                    if (string.IsNullOrEmpty(ge.Name)) continue;
+                    if (!RanksGuild(ge, Identity.KmhStaff.SimulatedRanked)) continue;
                     if (!map.TryGetValue(ge.Name, out GuildAgg g)) { g = new GuildAgg { Name = ge.Name }; map[ge.Name] = g; }
                     g.Members  = ge.MemberCount;
                     g.Treasury = ge.TreasurySilver;

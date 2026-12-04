@@ -33,6 +33,8 @@ namespace KMHPatch.Features.Global
 
         // Client-side code: Global refuses extra sessions with a bare PolicyViolation close and no error body.
         internal const string TooManySessions = "KMH-CHT-SESSIONS";
+        // A chat line is far below this; past it the socket is reset rather than holding an unbounded frame.
+        private const int MaxMessageBytes = 256 * 1024;
 
         public static GlobalChatState State { get; private set; } = GlobalChatState.Off;
         public static string LastErrorCode { get; private set; } = "";
@@ -42,7 +44,8 @@ namespace KMHPatch.Features.Global
         private static readonly HashSet<string> _seen = new HashSet<string>(StringComparer.Ordinal);
 
         private static CancellationTokenSource _cts;
-        private static int _running;
+        // Only the loop holding this may release it, so a late finally frees nothing.
+        private static CancellationTokenSource _owner;
 
         // Bumped when the session ends, or a frame already past ReceiveAsync at sign-out lands in the next account's log.
         // Separate from KmhIdentityGeneration so a socket-only stop keeps other polls alive; that counter is folded in.
@@ -158,7 +161,6 @@ namespace KMHPatch.Features.Global
         {
             if (Interlocked.CompareExchange(ref _teardownRegistered, 1, 0) != 0) return;
             KmhIdentityTeardown.Register("global chat", Forget);
-            KmhIdentityTeardown.Register("global dms", KmhGlobalDmClient.Reset);
             KmhIdentityTeardown.Register("chat log", Features.Chat.ChatCache.ForgetGlobalChannels);
         }
 
@@ -167,7 +169,6 @@ namespace KMHPatch.Features.Global
         {
             Stop();
             Interlocked.Increment(ref _generation);
-            Interlocked.Exchange(ref _running, 0);
             lock (_lock) { _messages.Clear(); _seen.Clear(); _primed = false; }
             State = GlobalChatState.Off;
             LastErrorCode = "";
@@ -177,10 +178,11 @@ namespace KMHPatch.Features.Global
         {
             if (!Available) { State = GlobalChatState.Off; return; }
             if (!Linked) { State = GlobalChatState.NeedsAccount; return; }
-            if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return;
-
             CancellationTokenSource mine = new CancellationTokenSource();
-            lock (_lock) _cts = mine;
+            if (!TryOwn(ref _owner, mine)) { mine.Dispose(); return; }
+            CancellationTokenSource previous;
+            lock (_lock) { previous = _cts; _cts = mine; }
+            try { previous?.Cancel(); } catch (Exception) { }
             CancellationToken ct = mine.Token;
             int gen = SessionGeneration;
             State = GlobalChatState.Connecting;
@@ -192,12 +194,14 @@ namespace KMHPatch.Features.Global
                 catch (Exception ex) { KmhLog.Debug($"Global chat: loop ended: {ex.GetType().Name}"); }
                 finally
                 {
-                    Interlocked.Exchange(ref _running, 0);
-                    State = GlobalChatState.Off;
+                    if (Release(ref _owner, mine)) State = GlobalChatState.Off;
                     mine.Dispose();
                 }
             });
         }
+
+        internal static bool TryOwn(ref CancellationTokenSource slot, CancellationTokenSource mine) => Interlocked.CompareExchange(ref slot, mine, null) == null;
+        internal static bool Release(ref CancellationTokenSource slot, CancellationTokenSource mine) => Interlocked.CompareExchange(ref slot, null, mine) == mine;
 
         public static void Stop()
         {
@@ -270,7 +274,11 @@ namespace KMHPatch.Features.Global
             string url = GlobalHttp.BaseUrl.TrimEnd('/').Replace("https://", "wss://").Replace("http://", "ws://")
                        + "/api/v1/chat/global/stream";
 
-            using (ClientWebSocket socket = new ClientWebSocket())
+            // It carries the account token, so it checks the certificate itself or stays closed;
+            // the history load above still keeps chat current.
+            ClientWebSocket checkedSocket = KmhDirectoryStream.NewSocket(url);
+            if (checkedSocket == null) return false;
+            using (ClientWebSocket socket = checkedSocket)
             {
                 socket.Options.SetRequestHeader("Authorization", "Bearer " + token);
                 await socket.ConnectAsync(new Uri(url), ct).ConfigureAwait(false);
@@ -279,26 +287,20 @@ namespace KMHPatch.Features.Global
 
                 bool carried = false;
                 byte[] buffer = new byte[16 * 1024];
+                using (var frame = new System.IO.MemoryStream())
                 while (!ct.IsCancellationRequested && socket.State == WebSocketState.Open)
                 {
-                    WebSocketReceiveResult got = await socket.ReceiveAsync(
-                        new ArraySegment<byte>(buffer), ct).ConfigureAwait(false);
-                    if (got.MessageType == WebSocketMessageType.Close)
-                    {
-                        // PolicyViolation is Global's session-limit refusal: show why and let the backoff escalate.
-                        if (socket.CloseStatus == WebSocketCloseStatus.PolicyViolation)
-                        {
-                            LastErrorCode = TooManySessions;
-                            return false;
-                        }
-                        break;
-                    }
-                    if (got.Count <= 0) continue;
+                    var (kind, text) = await KmhSocketText.NextAsync(socket, buffer, frame, MaxMessageBytes, ct).ConfigureAwait(false);
+                    // Global's session-limit refusal: show why and let the backoff escalate.
+                    if (kind == SocketRead.Refused) { LastErrorCode = TooManySessions; return false; }
+                    if (kind == SocketRead.Closed) break;
+                    if (kind == SocketRead.TooLarge) return carried;
+                    if (text.Length == 0) continue;
                     carried = true;
 
                     try
                     {
-                        JObject env = JObject.Parse(Encoding.UTF8.GetString(buffer, 0, got.Count));
+                        JObject env = JObject.Parse(text);
                         // A frame received before a sign-out must not land in the next account's log.
                         if (gen != SessionGeneration) return carried;
                         string type = (string)env["type"];

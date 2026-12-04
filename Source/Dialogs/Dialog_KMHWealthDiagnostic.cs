@@ -28,21 +28,7 @@ namespace KMHPatch.Dialogs
 
         protected override void DrawContents(Rect rect)
         {
-            float y = DialogLayout.DrawTitle(rect, "Colony Nexus storyteller wealth");
-            DialogLayout.DrawSectionDivider(rect, ref y);
-
-            Rect box   = new Rect(0f, y, rect.width, DialogLayout.BodyHeight(rect, y));
-            float viewW = Mathf.Max(1f, box.width - DialogLayout.ScrollbarReserveWidth);
-
-            KmhStack measure = new KmhStack(viewW, true);
-            Body(measure);
-
-            Rect view = new Rect(0f, 0f, viewW, Mathf.Max(measure.Y + 8f, box.height));
-            Widgets.BeginScrollView(box, ref _scroll, view);
-            Body(new KmhStack(viewW, false));
-            Widgets.EndScrollView();
-
-            if (DialogLayout.DrawCloseButton(rect)) Close();
+            if (KmhStack.Page(rect, "Colony Nexus storyteller wealth", ref _scroll, Body)) Close();
         }
 
         private void Body(KmhStack st)

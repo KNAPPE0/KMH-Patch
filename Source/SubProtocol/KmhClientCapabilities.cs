@@ -8,7 +8,10 @@ namespace KMHPatch.SubProtocol
         // The client stores queued notices and acknowledges them, so the server can hold them until it hears back.
         public const string DurableNotifications = "durable_notifications";
 
+        // Session start requests every snapshot (KmhRefresh.All), so the server need not push the same ones at the ack.
+        public const string SelfHydrates = "self_hydrates";
+
         // Sent verbatim; a server that does not know a token simply never asks for it.
-        public static readonly List<string> All = new List<string> { DurableNotifications, Features.Enforcement.EnforcementAdmission.Capability };
+        public static readonly List<string> All = new List<string> { DurableNotifications, Features.Enforcement.EnforcementAdmission.Capability, SelfHydrates };
     }
 }

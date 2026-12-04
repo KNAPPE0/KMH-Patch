@@ -168,6 +168,14 @@ namespace KMHPatch.Features.Auctions
 
         private static long EffBid(AuctionDto a) => a.CurrentBid > 0 ? a.CurrentBid : a.StartingBid;
 
+        // Mirrors the server: a bid may stop at the buyout.
+        internal static long MinBid(AuctionDto a)
+        {
+            long min = a.CurrentBid > 0 ? a.CurrentBid + a.MinIncrement : a.StartingBid;
+            if (a.BuyoutSilver > 0 && a.BuyoutSilver > a.CurrentBid && a.BuyoutSilver < min) min = a.BuyoutSilver;
+            return min;
+        }
+
         private static void DrawRow(Rect row, AuctionDto a, string me, long now)
         {
             Rect inner = row.ContractedBy(6f);
@@ -224,7 +232,7 @@ namespace KMHPatch.Features.Auctions
             }
             else
             {
-                long minBid = hasBids ? a.CurrentBid + a.MinIncrement : a.StartingBid;
+                long minBid = MinBid(a);
                 string bidLabel    = KmhText.Get("KMH_Auction_Bid", "Bid");
                 string buyoutLabel = KmhText.Get("KMH_Auction_Buyout", "Buyout");
                 // A won lot lands in this game, so what it cannot load is not bid on.

@@ -44,7 +44,6 @@ namespace KMHPatch.Features.Friends
         private static readonly Global.KmhPollGate _gate = new Global.KmhPollGate(RefreshEvery);
 
         public static bool Busy => _gate.Busy;
-        public static DateTime LastRefreshUtc => _gate.LastSuccessUtc;
 
         private static string Directory => GlobalHttp.BaseUrl;
         private static string Token => KmhAccountStore.TokenFor(Directory);
@@ -67,6 +66,7 @@ namespace KMHPatch.Features.Friends
             Friends = new List<FriendDto>(); Incoming = new List<FriendDto>();
             Outgoing = new List<FriendDto>(); Blocked = new List<FriendDto>();
             _gate.Reset();
+            _codeGate.Reset();
             lock (_applyLock)
             {
                 // Anything already in flight answers for the identity that just went away.
@@ -102,19 +102,52 @@ namespace KMHPatch.Features.Friends
             if (raw.Length == 0) return false;
             string id = NormalizeId(raw);
             JObject body = id.Length > 0 ? new JObject { ["player_global_id"] = id } : new JObject { ["target"] = raw.TrimStart('@') };
-            if (!Call("POST", "/api/v1/friends/request", body, raw, quick: true)) return false;
+            // Marked before the request starts: set after, a quick answer landed first and was overwritten with "Sending".
+            AddStage was = AddState;
+            string wasMessage = AddMessage;
             AddState = AddStage.Sending;
             AddMessage = UI.KmhText.Get("KMH_Friends_Add_Sending", "Sending your request…");
-            return true;
+            if (Call("POST", "/api/v1/friends/request", body, raw, quick: true)) return true;
+            AddState = was;
+            AddMessage = wasMessage;
+            return false;
         }
 
         // This player's shareable code, fetched once; null until Global answers, "" where Global has none.
         public static string MyCode { get; private set; }
-        private static int _codeAsking;
+        // The Account window asks on every draw while it has no code.
+        private static readonly KmhPollGate _codeGate = new KmhPollGate(TimeSpan.FromMinutes(10));
 
+        internal static bool CodeBackoffHoldsForTest()
+        {
+            _codeGate.Reset();
+            DateTime t0 = DateTime.UtcNow;
+            bool first = _codeGate.Due(t0) && _codeGate.TryEnter(t0);
+            _codeGate.Exit();
+            NoteCodeAnswer(503, TimeSpan.Zero);
+            bool held = !_codeGate.Due(t0.AddSeconds(1)), again = _codeGate.Due(t0.AddSeconds(6));
+            _codeGate.TryEnter(t0.AddSeconds(6));
+            _codeGate.Exit();
+            NoteCodeAnswer(429, TimeSpan.FromSeconds(40));
+            bool named = !_codeGate.Due(DateTime.UtcNow.AddSeconds(30));
+            _codeGate.Reset();
+            return first && held && again && named;
+        }
+
+        private static void NoteCodeAnswer(int status, TimeSpan retryAfter)
+        {
+            if ((status >= 200 && status < 300) || status == 404 || status == 405) _codeGate.Succeeded();
+            else if (status == 429) _codeGate.HoldUntil(DateTime.UtcNow, retryAfter);
+            else _codeGate.Failed();
+        }
+
+        // A regenerate is the player's own click, so it skips the backoff.
         public static void FetchCode(bool regenerate = false)
         {
-            if (Token.Length == 0 || Interlocked.Exchange(ref _codeAsking, 1) == 1) return;
+            if (Token.Length == 0) return;
+            DateTime now = DateTime.UtcNow;
+            if (!regenerate && !_codeGate.Due(now)) return;
+            if (!_codeGate.TryEnter(now)) return;
             string token = Token;
             Task.Run(async () =>
             {
@@ -124,13 +157,14 @@ namespace KMHPatch.Features.Friends
                         ? await GlobalHttp.PostAsync("/api/v1/friends/code/regenerate", "{}", token, CancellationToken.None).ConfigureAwait(false)
                         : await GlobalHttp.GetAsync("/api/v1/friends/code", token, CancellationToken.None).ConfigureAwait(false);
                     if (r.ErrorCode == GlobalHttp.IdentityChangedCode) return;
+                    NoteCodeAnswer(r.Ok ? 200 : r.Status, r.RetryAfter);
                     if (r.Ok) MyCode = (string)r.Body?["code"] ?? "";
                     // A Global without codes answers 404; anything else leaves the old value to try again later.
                     else if (r.Status == 404 || r.Status == 405) MyCode = "";
                     else if (regenerate) Say(() => RefusalText(r.ErrorCode.Length > 0 ? r.ErrorCode : "http." + r.Status), positive: false);
                 }
-                catch (Exception ex) { KmhLog.Debug("Friends: friend code failed: " + ex.Message); }
-                finally { Interlocked.Exchange(ref _codeAsking, 0); }
+                catch (Exception ex) { _codeGate.Failed(); KmhLog.Debug("Friends: friend code failed: " + ex.Message); }
+                finally { _codeGate.Exit(); }
             });
         }
 

@@ -234,13 +234,7 @@ namespace KMHPatch.UI
             }
         }
 
-        private static readonly string VersionLine = BuildVersionLine();
-
-        private static string BuildVersionLine()
-        {
-            Version v = typeof(KmhLoadingScreen).Assembly.GetName().Version;
-            return $"{KmhBrand.Name} {v.ToString(v.Revision > 0 ? 4 : 3)} · {KmhProtocol.UiBuildTag}";
-        }
+        internal const string VersionLine = KmhBrand.Name + " " + KmhProtocol.DisplayVersion + " · " + KmhProtocol.UiBuildTag;
 
         private static void Footer(Rect screen, float fade)
         {

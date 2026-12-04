@@ -5,7 +5,6 @@ namespace KMHPatch
     {
         public const string PackageId      = "knappe.kmh.patch";
         public const string HarmonyId      = "knappe.kmh.patch";
-        public const string LogPrefix      = "[Colony Nexus]";
         public const string DisplayName    = "KMH: Colony Nexus";
         // What players read in headings; DisplayName stays where the mod list or mod settings are meant.
         public const string BrandName      = "Colony Nexus";

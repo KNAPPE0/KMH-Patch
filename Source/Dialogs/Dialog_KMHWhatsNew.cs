@@ -16,21 +16,16 @@ namespace KMHPatch.Dialogs
         // This release only; each line is something a player can see or do.
         internal static string[] Highlights() => new[]
         {
-            KmhText.Get("KMH_WhatsNew_Hotfix2", "v1.3.1.2: a long save on a large colony (RimWorld Together saves after every road piece, trade, aid or event) no longer drops you from the server; another player's ancient complex no longer stops your ritual from revealing your own, and other players' work sites no longer make work-site quests rarer for you."),
-            KmhText.Get("KMH_WhatsNew_Hotfix","v1.3.1.1: settings that only sounded like display settings, such as Alpha Animals' spawn rate, are now enforced; Prepare and join handles an old Workshop copy that shares a mod's id; other players' settlements are outlined on the world map; and no colony starts empty."),
-            KmhText.Get("KMH_WhatsNew_Rw17", "Plays on RimWorld 1.7, together with RimWorld Together's own 1.7 release (26.10.20.1 or newer)."),
-            KmhText.Get("KMH_WhatsNew_Look", "A new Colony Nexus look: a full-screen loading screen with real progress and tips, a Colony Nexus card on the main menu and a tidier Colony Nexus tab."),
-            KmhText.Get("KMH_WhatsNew_Leaderboards", "Leaderboards: 22 boards in Server Standings, and the same rankings on the Colony Nexus website, with images to share."),
-            KmhText.Get("KMH_WhatsNew_Browser", "Find a server from the main menu: the Colony Nexus server browser shows each server's status, players, versions and the mods it expects, and Join connects through RimWorld Together's own login."),
-            KmhText.Get("KMH_WhatsNew_Mods", "Prepare and join: one button shows what a server needs, then subscribes and downloads its Workshop mods, installs its RimWorld Together version, sets your mod list (yours is kept and can be restored), restarts RimWorld, checks what loaded and joins."),
-            KmhText.Get("KMH_WhatsNew_Account", "Link a Colony Nexus Global account through Steam with a short code: one username, friends, presence, direct messages and Global Chat that follow you between servers. Global is optional - every server still plays without it."),
-            KmhText.Get("KMH_WhatsNew_Federation", "Guild Federation: guilds on different servers join one federation with renown, weekly objectives and small local bonuses. Silver, items and resources never move between servers."),
-            KmhText.Get("KMH_WhatsNew_Enforcement", "A server's mod settings are applied while you join, before the world loads: accept once, and reconnecting only re-checks your files - at most one restart, and none when nothing changed."),
-            KmhText.Get("KMH_WhatsNew_Sites", "Sites are worked by colonists, not accounts: put several of your colonists on one site and recall them one at a time."),
-            KmhText.Get("KMH_WhatsNew_Discord", "Link Discord from Account & Links. Rich Presence shows the server you are playing on (private servers stay unnamed); what you are doing in game is shown too, and Mod settings can turn that off."),
-            KmhText.Get("KMH_WhatsNew_Reports", "Report a bug or an idea from the Colony Nexus tab, Advanced & tools or the main menu. You see the screenshot and the diagnostics before anything is sent, and the window says who received it."),
-            KmhText.Get("KMH_WhatsNew_Performance", "Smoother online play: sending never holds up a frame, large updates are put together off the game's thread, and a large compressed update no longer drops the connection. Advanced & tools shows your frame rate, game speed and what Colony Nexus costs each frame."),
-            KmhText.Get("KMH_WhatsNew_Update", "Everyone updates together: v1.3.1 speaks protocol v3, and a Patch and Server Addon from different generations say so and stay off instead of half-working."),
+            KmhText.Get("KMH_WhatsNew_Speed", "A fourth game speed: a fourth button beside the time controls, or key 4, on servers that allow it."),
+            KmhText.Get("KMH_WhatsNew_Keys", "Key 6 opens Colony Nexus chat where you left it. Change it, or give the Colony Nexus tab a key of its own, in RimWorld's keyboard settings."),
+            KmhText.Get("KMH_WhatsNew_DiscordLink", "Link Discord once, under Account & links, and confirm it in your browser and here in game. Each server asks before it uses it, and you can revoke any server there."),
+            KmhText.Get("KMH_WhatsNew_BrowserCopy", "In the server browser, click an address to copy it, copy a server's mod list, or double-click a server to join. My reports now opens from the Report window too."),
+            KmhText.Get("KMH_WhatsNew_Performance", "v1.4.0 is lighter on your game: joining a server sends each board once instead of three or four times, an open window asks again without downloading a board that has not changed, and chat and notices are handled off the game's thread."),
+            KmhText.Get("KMH_WhatsNew_Deposits", "Your goods are safer in transit: a deposit the server approved is completed for you even if it arrives late, exactly once, and it only counts as done once your game's save really holds it."),
+            KmhText.Get("KMH_WhatsNew_Rwt", "Works with RimWorld Together 26.11.21.1 and 26.11.2.1, and includes v1.3.1.2: a long save no longer drops you, and other players' ancient complexes and work sites no longer limit your own."),
+            KmhText.Get("KMH_WhatsNew_ReportPrivacy", "A report meant only for the developers goes through Colony Nexus Global or the server you wrote it on, never another server."),
+            KmhText.Get("KMH_WhatsNew_Fixes", "Many fixes from a full review of Colony Nexus: trading, guilds, sites, chat, Discord, the server browser and Config Enforcement."),
+            KmhText.Get("KMH_WhatsNew_Update", "Mixed versions keep working: v1.4.0 still speaks protocol v3, so v1.3.1 players and servers can play alongside it while everyone updates."),
         };
 
         // Chained on close rather than opened together, or all three popups stack on the main menu.
@@ -72,7 +67,7 @@ namespace KMHPatch.Dialogs
             Widgets.DrawLineHorizontal(0f, y, rect.width);
             y += 10f;
 
-            string subtitle = KmhText.Get("KMH_WhatsNew_Subtitle", "Connected Worlds: find a server, bring your friends, federate your guild.");
+            string subtitle = KmhText.Get("KMH_WhatsNew_Subtitle", "A fourth speed, a chat key, one Discord link for every server, and less work for your game.");
             Text.Font = GameFont.Small;
             Text.Anchor = TextAnchor.UpperCenter;
             float subH = Text.CalcHeight(subtitle, rect.width);

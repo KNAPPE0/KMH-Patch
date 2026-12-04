@@ -35,24 +35,18 @@ namespace KMHPatch.Features.Wealth
             return def != null && def.BaseMarketValue > 0f ? def.BaseMarketValue * count : 0f;
         }
 
-        public static float OfTreasury(TreasurySnapshot s)
+        // Every keyed holding goes through here: a key may carry stuff and quality, which a raw def lookup values at 0.
+        public static float Keyed(IEnumerable<KeyValuePair<string, int>> items)
         {
-            if (s == null) return 0f;
-            float v = s.SilverBalance;
-            if (s.Items != null)
-                foreach (KeyValuePair<string, int> kv in s.Items) v += CompactKey(kv.Key, kv.Value);
-            v += Payloads(s.ItemPayloads);
+            float v = 0f;
+            if (items != null) foreach (KeyValuePair<string, int> kv in items) v += CompactKey(kv.Key, kv.Value);
             return v;
         }
 
+        public static float OfTreasury(TreasurySnapshot s)
+            => s == null ? 0f : s.SilverBalance + Keyed(s.Items) + Payloads(s.ItemPayloads);
+
         public static float OfGuildVault(Guilds.Dto.GuildSnapshot g)
-        {
-            if (g == null) return 0f;
-            float v = Math.Max(0, g.GuildSilver);
-            if (g.GuildItems != null)
-                foreach (KeyValuePair<string, int> kv in g.GuildItems) v += CompactKey(kv.Key, kv.Value);
-            v += Payloads(g.GuildPayloads);
-            return v;
-        }
+            => g == null ? 0f : Math.Max(0, g.GuildSilver) + Keyed(g.GuildItems) + Payloads(g.GuildPayloads);
     }
 }

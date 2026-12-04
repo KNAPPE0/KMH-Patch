@@ -41,10 +41,26 @@ namespace KMHPatch.Features.PlayerStats
         {
             ColonistProfileEnvelope payload = env?.DataAs<ColonistProfileEnvelope>();
             if (payload == null || string.IsNullOrEmpty(payload.Username)) return;
+            Normalized(payload.Detail);
             // Written by another player's game and drawn as rich text, so made inert here.
             if (payload.Detail?.RecentCombat != null)
                 payload.Detail.RecentCombat = payload.Detail.RecentCombat.ConvertAll(s => KMHPatch.UI.KmhDisplayText.Inert(s, 120));
             ColonistProfileCache.Apply(payload.Username, payload.Detail);
+        }
+
+        // An explicit null in the payload beats the DTO's empty list; profile tabs read .Count unchecked.
+        internal static ColonistProfile Normalized(ColonistProfile d)
+        {
+            if (d == null) return null;
+            if (d.Traits == null)       d.Traits       = new System.Collections.Generic.List<string>();
+            if (d.Skills == null)       d.Skills       = new System.Collections.Generic.List<ColonistSkill>();
+            if (d.Incapable == null)    d.Incapable    = new System.Collections.Generic.List<string>();
+            if (d.Capacities == null)   d.Capacities   = new System.Collections.Generic.List<ColonistCapacity>();
+            if (d.Conditions == null)   d.Conditions   = new System.Collections.Generic.List<string>();
+            if (d.RecentCombat == null) d.RecentCombat = new System.Collections.Generic.List<string>();
+            d.Skills.RemoveAll(s => s == null);
+            d.Capacities.RemoveAll(c => c == null);
+            return d;
         }
 
         private static void OnSnapshot(KmhEnvelope env)

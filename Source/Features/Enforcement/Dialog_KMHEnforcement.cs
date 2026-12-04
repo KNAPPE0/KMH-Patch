@@ -46,7 +46,7 @@ namespace KMHPatch.Features.Enforcement
         private static string TooltipFor(ConfigHeuristics.Hint h)
         {
             if (h.Verdict == ConfigHeuristics.Verdict.Personal)
-                return $"Every setting ({h.Total}) looks player-specific (window/colour/audio/telemetry). Probably safe to mark editable.";
+                return $"Every setting ({h.Total}) looks player-specific (window position/colour/audio/telemetry). Probably safe to mark editable.";
             return $"{h.Personal} of {h.Total} settings look player-specific; the rest may affect the shared game. Review before marking safe.";
         }
 
@@ -75,7 +75,7 @@ namespace KMHPatch.Features.Enforcement
             y += RowH + RowGap;
 
             bool preserve = EnforcementCache.PreservePersonal, newPreserve = preserve;
-            const string preserveLabel = "Keep players' personal values on apply (window/colour/audio merged in; Mod Options stay locked)";
+            const string preserveLabel = "Keep players' personal values on apply (window position/colour/audio merged in; Mod Options stay locked)";
             // Measured: the label wraps to two lines at 1280 wide.
             float preserveH = Mathf.Max(RowH, Text.CalcHeight(preserveLabel, rect.width - 30f) + 2f);
             Widgets.CheckboxLabeled(new Rect(0f, y, rect.width, preserveH), preserveLabel, ref newPreserve, disabled: busy);
@@ -159,13 +159,13 @@ namespace KMHPatch.Features.Enforcement
         private ConfigManifest _preview;
         private int _previewFrame = -1;
 
-        // Rebuilt at most once a second: hashing every config file each OnGUI pass is far too slow.
+        // Rebuilt at most once a second, from sizes only: it shows counts and sizes, and hashing every file stalled the frame.
         private ConfigManifest Preview()
         {
             int second = (int)(Time.realtimeSinceStartup);
             if (_preview != null && _previewFrame == second) return _preview;
             _previewFrame = second;
-            try { _preview = ConfigManifest.Build(GenFilePaths.ConfigFolderPath, EnforcementMods.IsSafeModConfigFile); }
+            try { _preview = ConfigManifest.Sizes(GenFilePaths.ConfigFolderPath, EnforcementMods.IsSafeModConfigFile); }
             catch { _preview = new ConfigManifest(); }
             return _preview;
         }
@@ -189,8 +189,7 @@ namespace KMHPatch.Features.Enforcement
 
             if (on)
             {
-                int locked = LoadedModManager.RunningModsListForReading.Count(
-                    m => m != null && EnforcementProfileApplier.IsModConfigEnforced(m.FolderName));
+                int locked = EnforcementProfileApplier.EnforcedModCount();
                 Color mu = GUI.color; GUI.color = DialogLayout.MutedColor;
                 // Measured: the safe-mod list has no length limit.
                 y += DialogLayout.LabelWrapped(0f, y, rect.width,
@@ -216,7 +215,7 @@ namespace KMHPatch.Features.Enforcement
 
             if (EnforcementProfileApplier.IsApplied || EnforcementProfileApplier.RecoveryRequired)
             {
-                var health = EnforcementProfileApplier.BaselineHealth(out string bwhy, out int backedUp);
+                var health = EnforcementProfileApplier.BaselineHealthShown(out string bwhy, out int backedUp);
                 // Widgets.Label parses rich text and the reason names a config file.
                 bwhy = (bwhy ?? "").Replace("<", "[").Replace(">", "]");
                 bool ready = health == EnforcementProfileApplier.BaselineState.Verified;
@@ -284,8 +283,10 @@ namespace KMHPatch.Features.Enforcement
             Rect viewRect = new Rect(0f, 0f, inner.width - DialogLayout.ScrollbarReserveWidth, viewH);
 
             Widgets.BeginScrollView(inner, ref _scroll, viewRect);
-            float ly = 0f;
-            for (int i = 0; i < mods.Count; i++)
+            // Only rows in view: a 500-mod list drew and measured every row each frame.
+            DialogLayout.VisibleRange(_scroll, inner.height, rowH, mods.Count, out int first, out int last);
+            float ly = first * rowH;
+            for (int i = first; i < last; i++)
             {
                 ModContentPack m = mods[i];
                 Rect row = new Rect(0f, ly, viewRect.width, rowH);

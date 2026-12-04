@@ -7,35 +7,6 @@ namespace KMHPatch.Features.Enforcement
 {
     internal static class ConfigProfileUtility
     {
-        public static readonly HashSet<string> DefaultExcludeFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "KeyPrefs.xml",
-            "Prefs.xml",
-            "Resolution.xml",
-            "UILayout.xml",
-            "Knowledge.xml",
-            "LastPlayedVersion.txt",
-            "ModsConfig.xml",
-            "backup_ModsConfig.xml",
-            "TrueTerrainColorsCache.xml",
-            "KMH_ACTIVE_PROFILE.txt",
-            "KMH_ENFORCE_APPLYING",
-        };
-
-        public static readonly string[] DefaultExcludePrefixes = { "backup_" };
-        public static readonly string[] DefaultExcludeSuffixes =
-        {
-            "Cache.xml", "Cache.json",
-            "_KMHPatchMod.xml",
-            "_ModConfigSetter.xml",
-        };
-
-        public static readonly HashSet<string> DefaultExcludeDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            "ModFeatures", // RimWorld's "seen this mod's new feature" tracking
-            "RimHUD",      // personal HUD layout (Config/Docked/Floating)
-        };
-
         public static void ExtractZipBytesToFolder(byte[] zipBytes, string destinationFolder)
         {
             if (zipBytes == null || zipBytes.Length == 0) throw new ArgumentException(nameof(zipBytes));
@@ -84,7 +55,7 @@ namespace KMHPatch.Features.Enforcement
 
         internal static bool Unpackable(string fullName)
             => !string.IsNullOrEmpty(fullName) && fullName.IndexOf('/') < 0 && fullName.IndexOf('\\') < 0
-            && ConfigManifest.IsManagedName(fullName) && !ConfigManifest.LooksLikeShortName(fullName) && !ShouldExcludeByName(fullName);
+            && ConfigManifest.IsManagedName(fullName) && !ConfigManifest.LooksLikeShortName(fullName);
 
         // The end-of-central-directory record's entry count; -1 when there is none. Zip64 is never needed for settings.
         internal static int DeclaredEntryCount(byte[] zip)
@@ -140,45 +111,5 @@ namespace KMHPatch.Features.Enforcement
 
         public static string Sha256Hex(byte[] bytes)
             => bytes == null ? string.Empty : ConfigManifest.HashBytes(bytes);
-
-        public static List<byte[]> SplitIntoChunks(byte[] bytes, int chunkSizeBytes)
-        {
-            if (bytes == null) throw new ArgumentNullException(nameof(bytes));
-            if (chunkSizeBytes <= 0) throw new ArgumentOutOfRangeException(nameof(chunkSizeBytes));
-
-            var chunks = new List<byte[]>();
-            int offset = 0;
-            while (offset < bytes.Length)
-            {
-                int take = Math.Min(chunkSizeBytes, bytes.Length - offset);
-                var chunk = new byte[take];
-                Buffer.BlockCopy(bytes, offset, chunk, 0, take);
-                chunks.Add(chunk);
-                offset += take;
-            }
-            if (chunks.Count == 0) chunks.Add(Array.Empty<byte>());
-            return chunks;
-        }
-
-        public static bool ShouldExcludeByName(string nameOnly)
-        {
-            if (string.IsNullOrEmpty(nameOnly)) return true;
-            if (DefaultExcludeFiles.Contains(nameOnly)) return true;
-            foreach (string p in DefaultExcludePrefixes)
-                if (nameOnly.StartsWith(p, StringComparison.OrdinalIgnoreCase)) return true;
-            foreach (string s in DefaultExcludeSuffixes)
-                if (nameOnly.EndsWith(s, StringComparison.OrdinalIgnoreCase)) return true;
-            return false;
-        }
-
-        // Publish and apply both call this so their sets stay identical.
-        public static bool ShouldExcludeByRelPath(string rel)
-        {
-            if (string.IsNullOrEmpty(rel)) return true;
-            string norm = rel.Replace('\\', '/');
-            int slash = norm.IndexOf('/');
-            if (slash > 0 && DefaultExcludeDirs.Contains(norm.Substring(0, slash))) return true;
-            return ShouldExcludeByName(Path.GetFileName(norm));
-        }
     }
 }

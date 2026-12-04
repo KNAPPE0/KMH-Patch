@@ -115,8 +115,8 @@ namespace KMHPatch.Features.Global
                     return KmhText.Get("KMH_Browser_Why_Protocol",
                         "This server runs a different version of Colony Nexus. Update Colony Nexus on whichever side is older: a server and a client must speak the same protocol.");
                 case CompatState.RwtUnsupported:
-                    string rwt = string.Format(KmhText.Get("KMH_Browser_Why_Rwt",
-                        "This server runs RimWorld Together {0}; you are running {1}. Switch to the matching version to join."),
+                    string rwt = KmhText.Get("KMH_Browser_Why_Rwt",
+                        "This server runs RimWorld Together {0}; you are running {1}. Switch to the matching version to join.",
                         Show(card.RwtVersion), Show(KmhRwtVersions.Mine));
                     // Every blocker at once, so fixing the version does not just reveal the next one.
                     return ModState(card) == CompatState.ModsAction
@@ -159,12 +159,12 @@ namespace KMHPatch.Features.Global
             if (c.MissingWorkshop.Count + c.MissingExpansions.Count + c.MissingLocal.Count + c.MissingDisabled.Count == c.Missing.Count
                 && c.Missing.Count > 0)
             {
-                AddEntries(lines, c.MissingDisabled, KmhText.Get("KMH_Browser_Mod_Disabled", "Installed, switched off: {0}"));
-                AddEntries(lines, c.MissingWorkshop, KmhText.Get("KMH_Browser_Mod_Subscribe", "Missing, can subscribe: {0}"));
-                AddEntries(lines, c.MissingExpansions, KmhText.Get("KMH_Browser_Mod_Expansion", "Missing expansion: {0}"));
-                AddEntries(lines, c.MissingLocal, KmhText.Get("KMH_Browser_Mod_Manual", "Missing, install by hand: {0}"));
+                AddEntries(lines, c.MissingDisabled, n => KmhText.Get("KMH_Browser_Mod_Disabled", "Installed, switched off: {0}", n));
+                AddEntries(lines, c.MissingWorkshop, n => KmhText.Get("KMH_Browser_Mod_Subscribe", "Missing, can subscribe: {0}", n));
+                AddEntries(lines, c.MissingExpansions, n => KmhText.Get("KMH_Browser_Mod_Expansion", "Missing expansion: {0}", n));
+                AddEntries(lines, c.MissingLocal, n => KmhText.Get("KMH_Browser_Mod_Manual", "Missing, install by hand: {0}", n));
             }
-            else Add(lines, c.Missing, KmhText.Get("KMH_Browser_Mod_Missing", "Missing: {0}"));
+            else Add(lines, c.Missing, n => KmhText.Get("KMH_Browser_Mod_Missing", "Missing: {0}", n));
 
             // The author tells apart two mods that share a display name.
             List<string> banned = new List<string>();
@@ -173,8 +173,8 @@ namespace KMHPatch.Features.Global
                 string author = KmhLocalMods.AuthorOf(m);
                 banned.Add(string.IsNullOrEmpty(author) ? m : m + " (" + author + ")");
             }
-            Add(lines, banned, KmhText.Get("KMH_Browser_Mod_Disallowed", "Not allowed here: {0}"));
-            Add(lines, c.OptionalNotInstalled, KmhText.Get("KMH_Browser_Mod_Optional", "Optional, not installed: {0}"));
+            Add(lines, banned, n => KmhText.Get("KMH_Browser_Mod_Disallowed", "Not allowed here: {0}", n));
+            Add(lines, c.OptionalNotInstalled, n => KmhText.Get("KMH_Browser_Mod_Optional", "Optional, not installed: {0}", n));
             // Without this, an order-only mismatch says "Mods need changing" with nothing beneath it.
             if (c.OrderMismatch)
                 lines.Add(KmhText.Get("KMH_Browser_Mod_Order", "Your load order differs from this server's."));
@@ -186,18 +186,19 @@ namespace KMHPatch.Features.Global
 
         private const int MaxModLines = 25, MaxModName = 64;
 
-        private static void AddEntries(List<string> lines, List<ModEntryDto> mods, string format)
+        // Lines go through KmhText's own substitution, which falls back to English when a translation lost its {0}.
+        private static void AddEntries(List<string> lines, List<ModEntryDto> mods, Func<string, string> line)
         {
             if (mods == null || mods.Count == 0) return;
             List<string> names = new List<string>();
             foreach (ModEntryDto e in mods) names.Add(Label(e));
-            Add(lines, names, format);
+            Add(lines, names, line);
         }
 
         private static string Label(ModEntryDto e)
             => string.IsNullOrEmpty(e.Author) ? e.Name : e.Name + " (" + e.Author + ")";
 
-        private static void Add(List<string> lines, List<string> mods, string format)
+        private static void Add(List<string> lines, List<string> mods, Func<string, string> line)
         {
             if (mods == null) return;
             int shown = 0;
@@ -205,11 +206,10 @@ namespace KMHPatch.Features.Global
             {
                 if (shown++ == MaxModLines)
                 {
-                    lines.Add(string.Format(KmhText.Get("KMH_Browser_Mod_More", "…and {0} more"),
-                                            mods.Count - MaxModLines));
+                    lines.Add(KmhText.Get("KMH_Browser_Mod_More", "…and {0} more", mods.Count - MaxModLines));
                     return;
                 }
-                lines.Add(string.Format(format, UI.KmhDisplayText.Inert(m, MaxModName)));
+                lines.Add(line(UI.KmhDisplayText.Inert(m, MaxModName)));
             }
         }
 
@@ -234,9 +234,8 @@ namespace KMHPatch.Features.Global
             if (c.Blocking && c.Missing.Count + c.Disallowed.Count == 0)
                 return KmhText.Get("KMH_Browser_Mods_OrderOnly", "Load order differs");
             if (c.Blocking)
-                return string.Format(KmhText.Get("KMH_Browser_Mods_Mismatch", "{0} to fix, of {1} enforced"),
-                    c.Missing.Count + c.Disallowed.Count, card.ModCount);
-            return string.Format(KmhText.Get("KMH_Browser_Mods_Match", "Matches ({0} enforced)"), card.ModCount);
+                return KmhText.Get("KMH_Browser_Mods_Mismatch", "{0} to fix, of {1} enforced", c.Missing.Count + c.Disallowed.Count, card.ModCount);
+            return KmhText.Get("KMH_Browser_Mods_Match", "Matches ({0} enforced)", card.ModCount);
         }
 
         public static string StatusLabel(string status)

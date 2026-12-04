@@ -65,25 +65,27 @@ namespace KMHPatch.SubProtocol
         public static bool IsRegistered(string kind)
             => !string.IsNullOrEmpty(kind) && Handlers.ContainsKey(kind);
 
+        internal static void UnregisterForTest(string kind) => Handlers.Remove(kind);
+
         // Never throws: a handler error is logged and swallowed so a bad message cannot crash the chat pipeline.
         internal static void Receive(KmhEnvelope env)
         {
             if (env == null || string.IsNullOrEmpty(env.Kind)) return;
-
-            // Reassembled here, so no feature handler has to know its envelope was split.
-            if (KmhFragments.IsFragment(env.Kind))
-            {
-                KmhEnvelope whole = KmhFragments.Accept(env);
-                if (whole == null) return;
-                Receive(whole);
-                return;
-            }
 
             // Before dispatching, so a handler exception cannot lose the fact that the envelope arrived.
             LastReceivedKind = env.Kind;
             LastReceivedAt   = DateTime.UtcNow;
             ReceivedCount   += 1;
             Features.Reports.KmhRequestLog.Live.Received(env);
+
+            // Only the handshake runs before a hello: on a stock RWT server, a player named like the
+            // server could otherwise drive any handler, a config profile included, without ever sending one.
+            if (!MayRunBeforeSession(IsKmhServer, env.Kind))
+            {
+                if (_unknownKindsLogged.Count < MaxUnknownKindsLogged && _unknownKindsLogged.Add("pre-session:" + env.Kind))
+                    KmhLog.Warn($"Ignored '{KmhLogSafe(env.Kind)}' sent before any Colony Nexus hello - nothing runs until a server introduces itself.");
+                return;
+            }
 
             if (!Handlers.TryGetValue(env.Kind, out Action<KmhEnvelope> handler))
             {
@@ -104,6 +106,11 @@ namespace KMHPatch.SubProtocol
             }
             Diagnostics.KmhSlowWork.Note(env.Kind, System.Diagnostics.Stopwatch.GetTimestamp() - started);
         }
+
+        // Enforcement frames follow the hello on one ordered stream, so before it only the handshake can be the server's.
+        internal static bool MayRunBeforeSession(bool inSession, string kind)
+            => inSession || kind == KmhProtocol.Kind.Hello || kind == KmhProtocol.Kind.HelloAck
+            || kind == KmhProtocol.Kind.Incompatible || kind == KmhProtocol.Kind.Ping || kind == KmhProtocol.Kind.Pong;
 
         // The server rejects a chat envelope past this, so the client has to split at the same ceiling.
         internal const int MaxChatEnvelopeBytes = 64 * 1024;
@@ -165,7 +172,9 @@ namespace KMHPatch.SubProtocol
                 return false;
             }
 
-            KmhEnvelope env = new KmhEnvelope(kind, data, opId: opId);
+            // A held session is answered in full, so it names nothing.
+            KmhEnvelope env = new KmhEnvelope(kind, data, opId: opId)
+            { Have = Features.Enforcement.EnforcementAdmission.Pending ? null : KmhHeldReplies.HaveFor(kind, data) };
 
             KmhSendResult api = KmhApiClient.Send(env);
             if (api == KmhSendResult.Sent) return true;
@@ -245,10 +254,14 @@ namespace KMHPatch.SubProtocol
             KmhTransport.Status = KmhTransportStatus.Offline;
             KmhTransport.DegradedReason = null;
             KmhOpId.Clear();             // held ids mean nothing to the next server, and must not gate its first clicks
+            KmhHeldReplies.Reset();
+            Features.Enforcement.ConfigPublish.OnDisconnected();
             // Connect as well as disconnect, or a reconnect keeps the previous server's consent and its queued lines.
             Diagnostics.KmhDebugUplink.ResetForNewServer();
             Features.Reports.KmhReportClient.ResetSession();
+            KmhClientUpdate.Reset();
             Features.Delivery.GameComponent_KMHDeliveryReceipts.Instance?.ForgetAcksForNewSession();
+            Features.Delivery.KmhGrantNotice.ResetSession();
 
             LastReceivedKind = null;
             LastReceivedAt   = DateTime.MinValue;

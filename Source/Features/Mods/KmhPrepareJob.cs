@@ -28,6 +28,7 @@ namespace KMHPatch.Features.Mods
         // Checked against what RimWorld actually loaded after the restart.
         [JsonProperty("expected_order")] public List<string> ExpectedOrder = new List<string>();
         [JsonProperty("expected_rwt")]   public string ExpectedRwt = "";
+        [JsonProperty("rwt_steam_id")]   public bool RwtBySteamId;
         [JsonProperty("optional")]       public List<string> OptionalChosen = new List<string>();
         [JsonProperty("subscribed")]     public List<string> Subscribed = new List<string>();
         // Other Workshop items sharing a server mod's packageId, unsubscribed so RimWorld cannot load them instead.

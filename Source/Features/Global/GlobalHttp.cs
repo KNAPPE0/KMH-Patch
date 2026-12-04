@@ -110,7 +110,7 @@ namespace KMHPatch.Features.Global
             if (SuppressForTest && responder == null)
             {
                 SuppressedCallCount++;
-                KmhLog.Debug($"Self-test: {method} {path} was not sent - the suite never talks to Global.");
+                KmhLog.Debug($"Self-test: {method} {Logged(path)} was not sent - the suite never talks to Global.");
                 return new Result { Ok = false, Status = 0, ErrorCode = "KMH-TEST-SUPPRESSED" };
             }
 
@@ -130,8 +130,7 @@ namespace KMHPatch.Features.Global
                     : await (upload ? UploadHttp : Http).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
 
                 // Identity changed in flight: 409, not 0, so it neither reads as Global down nor starts a backoff.
-                if (identity >= 0 && !KmhIdentityGeneration.IsCurrent(identity))
-                    return new Result { Ok = false, Status = 409, ErrorCode = IdentityChangedCode };
+                if (Stale(identity)) return new Result { Ok = false, Status = 409, ErrorCode = IdentityChangedCode };
 
                 // The client timeout stops at the headers once they are read, so the body gets its own.
                 string text;
@@ -142,6 +141,8 @@ namespace KMHPatch.Features.Global
                         text = await ReadBoundedAsync(res.Content, MaxResponseBytes, deadline.Token).ConfigureAwait(false);
                 }
                 if (text == null) return new Result { Status = (int)res.StatusCode, ErrorCode = "KMH-SEC-502" };
+                // Asked again: the body can take seconds, and a sign-out meanwhile makes it the previous account's.
+                if (Stale(identity)) return new Result { Ok = false, Status = 409, ErrorCode = IdentityChangedCode };
 
                 Result r = new Result { Status = (int)res.StatusCode, Ok = res.IsSuccessStatusCode };
                 // Retry-After beats the client's own backoff, or it hammers a directory that said when to return.
@@ -159,21 +160,31 @@ namespace KMHPatch.Features.Global
                         JToken err = r.Body["error"];
                         if (err != null)
                         {
-                            r.ErrorCode = (string)err["code"] ?? "";
-                            if (string.IsNullOrEmpty(r.CorrelationId)) r.CorrelationId = (string)err["correlation_id"] ?? "";
+                            // Inert where it arrives: every screen that names a Global failure draws these as rich text.
+                            r.ErrorCode = UI.KmhDisplayText.InertLine((string)err["code"] ?? "", 64);
+                            if (string.IsNullOrEmpty(r.CorrelationId)) r.CorrelationId = UI.KmhDisplayText.InertLine((string)err["correlation_id"] ?? "", 64);
                         }
                     }
                     catch (Exception) { r.Ok = false; r.ErrorCode = "KMH-SEC-503"; }
                 }
                 return r;
             }
-            catch (OperationCanceledException) { throw; }
+            // Only the caller's own cancel propagates; a timeout is Global not answering.
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex)
             {
-                // Never logged with the url's query: a join ticket could be in it.
-                KmhLog.Debug($"Global: request to {path} did not complete: {ex.GetType().Name}");
+                KmhLog.Debug($"Global: request to {Logged(path)} did not complete: {ex.GetType().Name}");
                 return new Result { Status = 0, ErrorCode = "KMH-NET-001" };
             }
+        }
+
+        private static bool Stale(int identity) => identity >= 0 && !KmhIdentityGeneration.IsCurrent(identity);
+
+        // Never logged with the query: it carries Steam ids, a persona name, a peer's id or a join ticket.
+        internal static string Logged(string path)
+        {
+            int q = (path ?? "").IndexOf('?');
+            return q < 0 ? path ?? "" : path.Substring(0, q);
         }
 
         // Null past max; stops reading there whatever Content-Length claimed.

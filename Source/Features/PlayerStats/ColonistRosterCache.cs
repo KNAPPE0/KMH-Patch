@@ -6,21 +6,16 @@ namespace KMHPatch.Features.PlayerStats
 {
     public static class ColonistRosterCache
     {
-        public static ColonistRosterSnapshot Snapshot { get; private set; }
-        public static DateTime LastUpdatedUtc { get; private set; } = DateTime.MinValue;
-        public static bool HasSnapshot => Snapshot != null;
+        private static readonly KmhSnapshotCache<ColonistRosterSnapshot> _c = new KmhSnapshotCache<ColonistRosterSnapshot>("Colonist roster");
 
-        public static event Action Updated;
+        public static ColonistRosterSnapshot Snapshot       => _c.Snapshot;
+        public static DateTime               LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool                   HasSnapshot    => _c.HasSnapshot;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
         public static List<ColonistEntry> Colonists => Snapshot?.Colonists ?? new List<ColonistEntry>();
 
-        internal static void Apply(ColonistRosterSnapshot s)
-        {
-            Snapshot = s;
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Colonist roster");
-        }
-
-        internal static void Clear() { Snapshot = null; LastUpdatedUtc = DateTime.MinValue; }
+        internal static void Apply(ColonistRosterSnapshot s) => _c.Apply(s);
+        internal static void Clear() => _c.Clear();
     }
 }

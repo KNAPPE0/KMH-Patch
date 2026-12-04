@@ -41,13 +41,6 @@ namespace KMHPatch.Features.Chat
             return false;
         }
 
-        public static bool IsPlayer(string name)
-        {
-            if (string.IsNullOrEmpty(name)) return false;
-            if (IsOnline(name)) return true;
-            foreach (string n in _offline) if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) return true;
-            return false;
-        }
 
         public static List<string> Match(string prefix, int max)
         {
@@ -70,7 +63,7 @@ namespace KMHPatch.Features.Chat
 
         private static bool Suggestable(string name, string prefix)
             => name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
-               && !(ChatModerationCache.BlockingEnabled && ChatModerationCache.IsBlocked(name));
+               && !ChatModerationCache.Hides(name);
 
         public static void Clear()
         {

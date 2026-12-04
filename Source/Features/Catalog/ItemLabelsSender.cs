@@ -15,6 +15,51 @@ namespace KMHPatch.Features.Catalog
         // Shared with every other catalog pusher, so one of them cannot quietly lose the re-push throttle.
         internal const string GuardKind = "item-labels";
 
+        internal const string KindLabels = "labels", KindValues = "values", KindConditions = "conditions";
+
+        // From the hello: "kind:fingerprint" for catalogs the server already took whole. Null from an older server.
+        private static HashSet<string> _serverHas;
+        internal static void ServerHasAtJoin(IEnumerable<string> have)
+            => _serverHas = have == null ? null : new HashSet<string>(have, System.StringComparer.Ordinal);
+
+        internal static bool ServerHas(string kind, string fingerprint)
+            => _serverHas != null && !string.IsNullOrEmpty(fingerprint) && _serverHas.Contains(kind + ":" + fingerprint);
+
+        internal static List<string> HaveFrom(Newtonsoft.Json.Linq.JToken field)
+        {
+            if (!(field is Newtonsoft.Json.Linq.JArray arr)) return null;
+            var have = new List<string>();
+            foreach (Newtonsoft.Json.Linq.JToken t in arr)
+                if (t.Type == Newtonsoft.Json.Linq.JTokenType.String && have.Count < 64) have.Add((string)t);
+            return have;
+        }
+
+        // Same as the server's ItemLabelCache.FingerprintOf, pinned by one vector in both self-tests. Each field is
+        // length-prefixed, so content cannot be shifted across an entry boundary to borrow another catalog's fingerprint.
+        internal static string FingerprintOf(IEnumerable<KeyValuePair<string, string>> entries, IEnumerable<string> flagged)
+        {
+            var rows = new List<KeyValuePair<string, string>>(entries ?? new KeyValuePair<string, string>[0]);
+            rows.Sort((a, b) => string.CompareOrdinal(a.Key, b.Key));
+            var marks = new List<string>(flagged ?? new string[0]);
+            marks.Sort(string.CompareOrdinal);
+            var sb = new System.Text.StringBuilder();
+            void Field(string s) { s = s ?? ""; sb.Append(s.Length).Append(':').Append(s); }
+            foreach (KeyValuePair<string, string> r in rows) { Field(r.Key); Field(r.Value); }
+            sb.Append('#');
+            foreach (string m in marks) Field(m);
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] h = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
+                return rows.Count + "-" + System.BitConverter.ToString(h, 0, 16).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
+        private static IEnumerable<KeyValuePair<string, string>> AsText(Dictionary<string, long> values)
+        {
+            foreach (KeyValuePair<string, long> kv in values)
+                yield return new KeyValuePair<string, string>(kv.Key, kv.Value.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+
         public static bool PushOnce()
         {
             var __clock = System.Diagnostics.Stopwatch.StartNew();
@@ -34,11 +79,19 @@ namespace KMHPatch.Features.Catalog
                 return false;
             }
 
-            if (!SendChunkedComplete(KmhProtocol.Kind.ItemLabels, labels, forValues: false, fungible)) return false;
-            KmhLog.Debug($"ItemLabels: pushed {labels.Count} labels (of {discovered} discovered) in {__clock.ElapsedMilliseconds}ms.");
+            string fpLabels = FingerprintOf(labels, fungible);
+            if (ServerHas(KindLabels, fpLabels))
+                KmhLog.Debug($"ItemLabels: the server already holds this client's {labels.Count} labels ({fpLabels}) - not re-sent.");
+            else
+            {
+                if (!SendChunkedComplete(KmhProtocol.Kind.ItemLabels, labels, forValues: false, fpLabels, fungible)) return false;
+                KmhLog.Debug($"ItemLabels: pushed {labels.Count} labels (of {discovered} discovered) in {__clock.ElapsedMilliseconds}ms.");
+            }
 
             // Values decide site pricing on the server, so a half-sent set is worse than none - it must not latch.
-            if (values.Count > 0 && !SendChunkedComplete(KmhProtocol.Kind.ItemValues, ToStr(values), forValues: true))
+            string fpValues = FingerprintOf(AsText(values), null);
+            if (values.Count > 0 && !ServerHas(KindValues, fpValues)
+                && !SendChunkedComplete(KmhProtocol.Kind.ItemValues, ToStr(values), forValues: true, fpValues))
                 return false;
             if (!PushConditionDefs()) return false;
 
@@ -47,18 +100,18 @@ namespace KMHPatch.Features.Catalog
         }
 
         // True only when EVERY chunk went, or a half-sent catalog latches as complete.
-        private static bool SendChunkedComplete(string kind, Dictionary<string, string> map, bool forValues,
+        private static bool SendChunkedComplete(string kind, Dictionary<string, string> map, bool forValues, string fingerprint,
                                                 HashSet<string> fungibleSet = null)
         {
             int total = (map.Count + ChunkSize - 1) / ChunkSize;
-            int sent = SendChunked(kind, map, forValues, fungibleSet);
+            int sent = SendChunked(kind, map, forValues, fingerprint, fungibleSet);
             if (sent == total) return true;
             KmhLog.Warn($"ItemLabels: only {sent} of {total} '{kind}' chunk(s) reached the server - the catalog is "
                       + "incomplete and will be sent again rather than treated as pushed.");
             return false;
         }
 
-        private static int SendChunked(string kind, Dictionary<string, string> map, bool forValues, HashSet<string> fungibleSet = null)
+        private static int SendChunked(string kind, Dictionary<string, string> map, bool forValues, string fingerprint, HashSet<string> fungibleSet = null)
         {
             List<KeyValuePair<string, string>> all = new List<KeyValuePair<string, string>>(map);
             int total = (all.Count + ChunkSize - 1) / ChunkSize;
@@ -66,7 +119,7 @@ namespace KMHPatch.Features.Catalog
             int sent = 0;
             for (int c = 0; c < total; c++)
             {
-                ItemLabelsPush push = new ItemLabelsPush { ChunkIndex = c + 1, ChunkTotal = total };
+                ItemLabelsPush push = new ItemLabelsPush { ChunkIndex = c + 1, ChunkTotal = total, Fingerprint = fingerprint ?? "" };
                 for (int i = c * ChunkSize; i < all.Count && i < (c + 1) * ChunkSize; i++)
                 {
                     if (forValues) { if (long.TryParse(all[i].Value, out long v)) push.Values[all[i].Key] = v; }
@@ -97,7 +150,9 @@ namespace KMHPatch.Features.Catalog
                     conditions[def.defName] = string.IsNullOrEmpty(def.label) ? def.defName : def.LabelCap;
                 }
                 if (conditions.Count == 0) return true;
-                if (!SendChunkedComplete(KmhProtocol.Kind.ConditionDefs, conditions, forValues: false)) return false;
+                string fp = FingerprintOf(conditions, null);
+                if (ServerHas(KindConditions, fp)) return true;
+                if (!SendChunkedComplete(KmhProtocol.Kind.ConditionDefs, conditions, forValues: false, fp)) return false;
                 KmhLog.Debug($"ItemLabels: pushed {conditions.Count} game condition defs.");
                 return true;
             }
@@ -114,7 +169,7 @@ namespace KMHPatch.Features.Catalog
             fungible = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             try
             {
-                Dictionary<string, int> pickable = ItemDefBrowser.AllPickableItems();
+                Dictionary<string, int> pickable = KmhItemPickerService.AllPickableItems();
                 discovered = pickable.Count;
                 foreach (string defName in pickable.Keys)
                 {

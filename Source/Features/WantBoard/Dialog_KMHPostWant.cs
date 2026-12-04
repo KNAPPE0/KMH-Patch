@@ -18,7 +18,7 @@ namespace KMHPatch.Features.WantBoard
         private string _qty       = "";
         private string _unitPrice = "";
         private string _hours     = "72";
-        private string _visibility = "public";
+        private string _visibility = KmhVisibility.Public;
         private bool   _allowComplex = false;
         private bool   _allowDamaged = false;
         private bool   _allowTainted = false;
@@ -73,15 +73,7 @@ namespace KMHPatch.Features.WantBoard
                                       : KmhText.Get("KMH_PostWant_PricePerUnit", "Price per unit (silver)"), ref _unitPrice);
             y = Row(rect, y, KmhText.Get("KMH_PostAuction_Duration", "Duration (hours)"), ref _hours);
 
-            string visPublic = KmhText.Get("KMH_PostListing_VisPublic", "Public (all servers)");
-            string visGuild  = KmhText.Get("KMH_PostListing_VisGuild", "Guild + allies only");
-            string visLabel = _visibility == "guild_only" ? visGuild : visPublic;
-            if (ButtonRow(rect, y, KmhText.Get("KMH_PostListing_Visibility", "Visibility"), visLabel))
-                Find.WindowStack.Add(new FloatMenu(new List<FloatMenuOption>
-                {
-                    new FloatMenuOption(visPublic, () => _visibility = "public"),
-                    new FloatMenuOption(visGuild,  () => _visibility = "guild_only"),
-                }));
+            KmhVisibility.Row(rect, y, 190f, _visibility, v => _visibility = v);
             y += 34f;
 
             // Off by default, so a buyer is never handed junk gear.
@@ -116,20 +108,9 @@ namespace KMHPatch.Features.WantBoard
             if (IconButton.Draw(new Rect(rect.width - btnW, btnY, btnW, btnH), KMHTextures.Post, KmhText.Get("KMH_PostListing_Post", "Post"))) Submit();
         }
 
-        private static float Row(Rect rect, float y, string label, ref string value)
-        {
-            const float labelW = 190f;
-            DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), label);
-            value = Widgets.TextField(new Rect(labelW, y, rect.width - labelW, 26f), value ?? "");
-            return y + 30f;
-        }
+        private static float Row(Rect rect, float y, string label, ref string value) => DialogLayout.FormField(rect, y, 190f, label, ref value);
 
-        private static bool ButtonRow(Rect rect, float y, string label, string value)
-        {
-            const float labelW = 190f;
-            DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), label);
-            return Widgets.ButtonText(new Rect(labelW, y, rect.width - labelW, 26f), value);
-        }
+        private static bool ButtonRow(Rect rect, float y, string label, string value) => DialogLayout.FormButton(rect, y, 190f, label, value);
 
         private float DrawRequirements(Rect rect, float y)
         {

@@ -97,7 +97,15 @@ namespace KMHPatch.Features.ConnectedTreasury
                 return;
             }
 
-            ConnectedTreasuryCache.ApplyBalance(Parse(r.Body), "");
+            ConnectedTreasuryCache.ApplyBalance(ReadBalance(r.Body, out string code), code);
+        }
+
+        // A field of the wrong type throws in Value<long>(); that answer is unreadable, not the old balance still current.
+        internal static ConnectedBalance ReadBalance(JObject body, out string code)
+        {
+            code = "";
+            try { return Parse(body); }
+            catch (Exception) { code = "KMH-SEC-503"; return null; }
         }
 
         private static ConnectedBalance Parse(JObject body)

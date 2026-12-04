@@ -12,10 +12,14 @@ namespace KMHPatch.Features.Chat
 
         private sealed class Entry
         {
-            public State  State;
-            public string Url = "";
-            public string Reason = "";
+            public State    State;
+            public string   Url = "";
+            public string   Reason = "";
+            public DateTime AskedUtc;
         }
+
+        // A server that never answers leaves the row saying so instead of "getting a fresh link" all session.
+        internal static readonly TimeSpan AnswerWindow = TimeSpan.FromSeconds(30);
 
         private static readonly Dictionary<string, Entry> _byRef = new Dictionary<string, Entry>(StringComparer.Ordinal);
 
@@ -29,12 +33,14 @@ namespace KMHPatch.Features.Chat
             => !string.IsNullOrEmpty(reference) && _byRef.TryGetValue(reference, out Entry e) && e.State == State.Fresh
                ? e.Url : "";
 
-        public static string GoneReasonFor(string reference)
-            => !string.IsNullOrEmpty(reference) && _byRef.TryGetValue(reference, out Entry e) && e.State == State.Gone
-               ? e.Reason : null;
+        public static string GoneReasonFor(string reference) => GoneReasonFor(reference, DateTime.UtcNow);
 
-        public static bool IsAsking(string reference)
-            => !string.IsNullOrEmpty(reference) && _byRef.TryGetValue(reference, out Entry e) && e.State == State.Asking;
+        internal static string GoneReasonFor(string reference, DateTime nowUtc)
+        {
+            if (string.IsNullOrEmpty(reference) || !_byRef.TryGetValue(reference, out Entry e)) return null;
+            if (e.State == State.Gone) return e.Reason;
+            return e.State == State.Asking && nowUtc - e.AskedUtc > AnswerWindow ? "the server did not answer" : null;
+        }
 
         // Once per reference per session. A dead link that cannot be refreshed must not turn into a request loop.
         public static void Request(string reference)
@@ -43,7 +49,7 @@ namespace KMHPatch.Features.Chat
             if (_byRef.ContainsKey(reference)) return;
             if (_byRef.Count >= MaxRefs) return;
 
-            _byRef[reference] = new Entry { State = State.Asking };
+            _byRef[reference] = new Entry { State = State.Asking, AskedUtc = DateTime.UtcNow };
             KmhDispatcher.Send(KmhProtocol.Kind.ChatMediaRefresh, new { @ref = reference });
             KmhLog.Debug($"Chat media: asking the server to refresh {reference}");
         }

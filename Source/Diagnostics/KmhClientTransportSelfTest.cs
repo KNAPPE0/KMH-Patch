@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -166,6 +167,194 @@ namespace KMHPatch.Diagnostics
                           && assembler.OpenTransfers == 0;
                 return (ok, $"{parts.Count} fragments and a heartbeat in; the game's thread is handed {handed.Count} message(s): "
                           + string.Join(", ", handed.ConvertAll(e => e.Kind).ToArray()));
+            });
+
+            Check("Held replies: a reply naming its content is kept as it arrived; \"unchanged\" replays it with the new revision; a copy not held asks again", () =>
+            {
+                const string board = "kmh.selftest.held.snapshot", ask = "kmh.selftest.held.request";
+                var dispatched = new List<KmhEnvelope>();
+                if (!KmhDispatcher.IsRegistered(board)) KmhDispatcher.RegisterHandler(board, e => { });
+                KmhHeldReplies.ForgetForTest(board);
+                bool suppressed = KmhDispatcher.SuppressSendForTest;
+                KmhDispatcher.SuppressSendForTest = true;
+                try
+                {
+                    KmhEnvelope Reply(string h, int revision, string rows)
+                        => KmhEnvelope.TryParse("{\"kind\":\"" + board + "\",\"v\":3" + (h == null ? "" : ",\"h\":\"" + h + "\"")
+                                                + ",\"data\":{\"revision\":" + revision + ",\"rows\":" + rows + "}}");
+                    KmhEnvelope Unchanged(string h, long? revision)
+                        => KmhEnvelope.TryParse("{\"kind\":\"" + KmhProtocol.Kind.Unchanged + "\",\"v\":3,\"data\":{\"kind\":\"" + board + "\",\"h\":\"" + h + "\""
+                                                + (revision.HasValue ? ",\"revision\":" + revision.Value : "") + "}}");
+                    string h1 = new string('a', 32), h2 = new string('b', 32);
+                    bool unnamedPasses = KmhHeldReplies.Through(Reply(null, 4, "[0]"))?.GetLong("revision") == 4 && KmhHeldReplies.CountFor(board) == 0;
+                    KmhEnvelope first = Reply(h1, 5, "[1,2]");
+                    bool passes = ReferenceEquals(KmhHeldReplies.Through(first), first) && KmhHeldReplies.CountFor(board) == 1;
+                    KmhEnvelope replay = KmhHeldReplies.Through(Unchanged(h1, 9));
+                    bool replayed = replay != null && replay.Kind == board && replay.GetLong("revision") == 9 && replay.Hash == h1
+                                 && string.Join(",", replay.GetIntArray("rows")) == "1,2" && !ReferenceEquals(replay, first);
+                    KmhEnvelope keepsOwn = KmhHeldReplies.Through(Unchanged(h1, null));
+                    bool ownRevision = keepsOwn?.GetLong("revision") == 5;
+                    string named = (string)KmhHeldReplies.HaveFor(ask, new { probe = 1 })?[board];
+                    KmhHeldReplies.Through(Reply(h2, 6, "[3]"));
+                    string bothNamed = (string)KmhHeldReplies.HaveFor(ask, new { probe = 2 })?[board];
+                    KmhHeldReplies.Through(Unchanged(h1, 10));
+                    string afterOlder = (string)KmhHeldReplies.HaveFor(ask, new { probe = 3 })?[board];
+
+                    KmhMainThread.PumpForTest();
+                    int sentBefore = KmhDispatcher.SuppressedSendCount;
+                    KmhEnvelope miss = KmhHeldReplies.Through(Unchanged(new string('c', 32), 11));
+                    bool dropped = miss == null && KmhHeldReplies.CountFor(board) == 0;
+                    KmhMainThread.PumpForTest();
+                    int asked = KmhDispatcher.SuppressedSendCount - sentBefore;
+                    string afterMiss = (string)KmhHeldReplies.HaveFor(ask, null)?[board];
+
+                    for (int i = 0; i < KmhHeldReplies.PerKind + 2; i++) KmhHeldReplies.Through(Reply(i.ToString("x32"), 20 + i, "[" + i + "]"));
+                    string capped = (string)KmhHeldReplies.HaveFor(ask, null)?[board];
+                    string newestFirst = string.Join(" ", new[] { 5, 4, 3, 2 }.Select(i => i.ToString("x32")).ToArray());
+                    KmhHeldReplies.ForgetForTest(board);
+                    KmhEnvelope huge = KmhEnvelope.TryParse("{\"kind\":\"" + board + "\",\"v\":3,\"h\":\"" + h1 + "\",\"data\":{\"pad\":\""
+                                                            + new string('x', KmhHeldReplies.MaxHeldChars / 2 + 1) + "\"}}");
+                    KmhHeldReplies.Through(huge);
+                    bool hugeSkipped = KmhHeldReplies.CountFor(board) == 0;
+
+                    bool ok = unnamedPasses && passes && replayed && ownRevision && named == h1 && bothNamed == h2 + " " + h1 && afterOlder == h1 + " " + h2
+                           && dropped && asked == 1 && afterMiss == "" && capped == newestFirst && hugeSkipped;
+                    return (ok, $"unnamed passes, not kept={unnamedPasses}; named kept={passes}; replayed with revision 9={replayed}, without one keeps its own={ownRevision}; "
+                              + $"named [{named}] then [{bothNamed}], after replaying the older [{afterOlder}]; unknown copy dropped all={dropped}, asked again {asked} time(s), "
+                              + $"then names [{afterMiss}]; {KmhHeldReplies.PerKind + 2} held -> [{capped}] (newest {KmhHeldReplies.PerKind} expected); "
+                              + $"one past half the budget skipped={hugeSkipped}");
+                }
+                finally
+                {
+                    KmhHeldReplies.ForgetForTest(board);
+                    KmhDispatcher.SuppressSendForTest = suppressed;
+                }
+            });
+
+            Check("Held replies: requests name their reply kind's copies, and every transport replays before the game thread sees it", () =>
+            {
+                string market = KmhHeldReplies.ReplyKindOf(KmhProtocol.Kind.MarketplaceRequest), moderation = KmhHeldReplies.ReplyKindOf(KmhProtocol.Kind.ChatModerationReq);
+                string colonist = KmhHeldReplies.ReplyKindOf(KmhProtocol.Kind.ColonistRequest), buy = KmhHeldReplies.ReplyKindOf(KmhProtocol.Kind.MarketplaceBuy);
+                bool kinds = market == KmhProtocol.Kind.MarketplaceSnapshot && moderation == KmhProtocol.Kind.ChatModeration && colonist == null && buy == null
+                          && KmhHeldReplies.HaveFor(KmhProtocol.Kind.MarketplaceBuy, null) == null;
+                var unwired = new List<string>();
+                foreach ((string type, string method, string call) in new[]
+                         {
+                             ("KMHPatch.SubProtocol.KmhDispatcher", "Transmit", "HaveFor"),
+                             ("KMHPatch.SubProtocol.KmhApiClient", "ServeOnce", "Through"),
+                             ("KMHPatch.Patches.Patch_PM_Chat_KmhIntercept", "Prefix", "Through"),
+                             ("KMHPatch.SubProtocol.KmhDispatcher", "ResetSession", "Reset"),
+                         })
+                    if (!KmhIlReader.MethodsCalledBy(type, method).Any(m => m.DeclaringType == typeof(KmhHeldReplies) && m.Name == call))
+                        unwired.Add(type.Substring(type.LastIndexOf('.') + 1) + "." + method + " -> " + call);
+
+                // Timed on this machine: what one replay of a large board costs, against a full reply's own parse.
+                string rows = "[" + string.Join(",", Enumerable.Range(0, 3000).Select(i => "{\"id\":" + i + ",\"seller\":\"seller_" + (i % 200) + "\",\"item\":\"Steel\",\"qty\":" + (i % 90) + "}").ToArray()) + "]";
+                const string board = "kmh.selftest.held.snapshot";
+                if (!KmhDispatcher.IsRegistered(board)) KmhDispatcher.RegisterHandler(board, e => { });
+                string text = "{\"kind\":\"" + board + "\",\"v\":3,\"h\":\"" + new string('d', 32) + "\",\"data\":{\"revision\":1,\"rows\":" + rows + "}}";
+                try
+                {
+                    double Median(int runs, int ops, Action body)
+                    {
+                        body();
+                        var each = new double[runs];
+                        for (int r = 0; r < runs; r++)
+                        {
+                            var sw = Stopwatch.StartNew();
+                            for (int i = 0; i < ops; i++) body();
+                            each[r] = sw.Elapsed.TotalMilliseconds * 1_000_000 / ops;
+                        }
+                        Array.Sort(each);
+                        return each[runs / 2];
+                    }
+                    KmhEnvelope parsed = KmhEnvelope.TryParse(text);
+                    byte[] raw = Encoding.UTF8.GetBytes(text), packed = KmhFrameCodec.Deflate(raw);
+                    double parseNs = Median(7, 3, () => KmhEnvelope.TryParse(text));
+                    double inflateNs = Median(7, 3, () => KmhFrameCodec.Inflate(packed, 8 * 1024 * 1024));
+                    double joinNs = Median(7, 3, () =>
+                    {
+                        List<KmhEnvelope> parts = KmhFragments.Split(board, text, KmhDispatcher.MaxChatEnvelopeBytes);
+                        var asm = new KmhFragments.Assembler();
+                        foreach (KmhEnvelope p in parts) asm.Accept(KmhEnvelope.TryParse(p.Serialize()));
+                    });
+                    double holdNs = Median(7, 1000, () => KmhHeldReplies.Through(parsed));
+                    string unchanged = "{\"kind\":\"" + KmhProtocol.Kind.Unchanged + "\",\"v\":3,\"data\":{\"kind\":\"" + board + "\",\"h\":\"" + new string('d', 32) + "\",\"revision\":2}}";
+                    KmhEnvelope back = null;
+                    double replayNs = Median(7, 3, () => back = KmhHeldReplies.Through(KmhEnvelope.TryParse(unchanged)));
+                    bool ok = kinds && unwired.Count == 0 && back?.GetLong("revision") == 2;
+                    string timed = $"timed: {text.Length:N0}-char board ({raw.Length:N0} B, {packed.Length:N0} B deflated, "
+                                 + $"{(raw.Length + KmhDispatcher.MaxChatEnvelopeBytes - 1) / KmhDispatcher.MaxChatEnvelopeBytes} chat fragments): "
+                                 + $"parse {parseNs / 1000:0.0} us, inflate {inflateNs / 1000:0.0} us, chat fragments joined {joinNs / 1000:0.0} us; "
+                                 + $"holding a copy {holdNs:0} ns; replay from a {unchanged.Length}-char answer {replayNs / 1000:0.0} us";
+                    KmhLog.Info("Held replies " + timed);
+                    return (ok, $"marketplace request names {market}; moderation {moderation}; colonist {colonist ?? "nothing"}; a buy {buy ?? "nothing"}"
+                              + (unwired.Count > 0 ? "; NOT WIRED: " + string.Join(", ", unwired.ToArray()) : "; all four sites wired") + "; " + timed);
+                }
+                finally { KmhHeldReplies.ForgetForTest(board); }
+            });
+
+            Check("Chat transport: fragments join where they arrive, off the game thread, and a session reset drops a half-joined transfer", () =>
+            {
+                string wire = Envelope(new { rows = Rows(3000) });
+                List<KmhEnvelope> parts = KmhFragments.Split(Kind, wire, KmhDispatcher.MaxChatEnvelopeBytes);
+                if (parts == null || parts.Count < 2) return (false, "the fixture did not split");
+                var texts = parts.ConvertAll(p => p.Serialize());
+                KmhFragments.Clear();
+                bool offMain = false;
+                KmhEnvelope afterReset = null, whole = null;
+                double joinMs = 0;
+                Task.Run(() =>
+                {
+                    offMain = KmhMainThread.OffMainThread;
+                    for (int i = 0; i < texts.Count - 1; i++) KmhFragments.AcceptFromChat(KmhEnvelope.TryParse(texts[i]));
+                }).GetAwaiter().GetResult();
+                int halfJoined = KmhFragments.OpenChatTransfersForTest;
+                KmhFragments.Clear();
+                Task.Run(() => afterReset = KmhFragments.AcceptFromChat(KmhEnvelope.TryParse(texts[texts.Count - 1]))).GetAwaiter().GetResult();
+                KmhFragments.Clear();
+                Task.Run(() =>
+                {
+                    var sw = Stopwatch.StartNew();
+                    foreach (string t in texts) { KmhEnvelope next = KmhFragments.AcceptFromChat(KmhEnvelope.TryParse(t)); if (next != null) whole = next; }
+                    joinMs = sw.Elapsed.TotalMilliseconds;
+                }).GetAwaiter().GetResult();
+                bool joined = whole != null && whole.Kind == Kind && whole.Serialize() == KmhEnvelope.TryParse(wire).Serialize() && KmhFragments.OpenChatTransfersForTest == 0;
+                bool wired = KmhIlReader.MethodsCalledBy("KMHPatch.Patches.Patch_PM_Chat_KmhIntercept", "Prefix")
+                                       .Any(m => m.DeclaringType == typeof(KmhFragments) && m.Name == "AcceptFromChat");
+                string timed = $"timed: {wire.Length:N0} chars in {texts.Count} chat fragments joined in {joinMs:0.0} ms, now on RWT's network thread";
+                KmhLog.Info("Chat fragments " + timed);
+                bool ok = offMain && halfJoined == 1 && afterReset == null && joined && wired;
+                return (ok, $"fed off the game thread={offMain}; half-joined before the reset={halfJoined}, completed by its last fragment after it={afterReset != null}; "
+                          + $"joined whole={joined}; the intercept joins chat fragments itself={wired}; {timed}");
+            });
+
+            // Both transports hand dispatch whole envelopes, so a fragment that reaches it is dropped, never joined on the game thread.
+            Check("Dispatch: a fragment handed to the game thread is never joined there", () =>
+            {
+                string wire = Envelope(new { rows = Rows(3000) });
+                List<KmhEnvelope> parts = KmhFragments.Split(Kind, wire, KmhDispatcher.MaxChatEnvelopeBytes);
+                if (parts == null || parts.Count < 2) return (false, "the fixture did not split");
+                int handled = 0, fromFragments;
+                bool wasKmh = KmhDispatcher.IsKmhServer;
+                KmhDispatcher.RegisterHandler(Kind, _ => handled++);
+                try
+                {
+                    KmhDispatcher.IsKmhServer = true;
+                    foreach (KmhEnvelope p in parts) { KmhEnvelope frag = KmhEnvelope.TryParse(p.Serialize()); KmhMainThread.Post(() => KmhDispatcher.Receive(frag)); }
+                    KmhMainThread.PumpForTest();
+                    fromFragments = handled;
+                    KmhEnvelope whole = KmhEnvelope.TryParse(wire);
+                    KmhMainThread.Post(() => KmhDispatcher.Receive(whole));
+                    KmhMainThread.PumpForTest();
+                }
+                finally
+                {
+                    KmhDispatcher.IsKmhServer = wasKmh;
+                    KmhDispatcher.UnregisterForTest(Kind);
+                }
+                return (fromFragments == 0 && handled == 1,
+                        $"{parts.Count} fragments handed to dispatch reached the handler {fromFragments} time(s); the whole envelope {handled - fromFragments} time(s)");
             });
 
             Check("Main thread: a burst is spread over frames, in order", () =>

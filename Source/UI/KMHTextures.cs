@@ -31,9 +31,6 @@ namespace KMHPatch.UI
         public static readonly Texture2D Withdraw    = Load("KMHPatch/UI/Withdraw");
 
         // Logged at startup, so an admin sees how many icons loaded without opening every dialog.
-        public static int LoadedCount { get; private set; }
-        public static int TotalSlots  => 20;
-
         static KMHTextures()
         {
             Texture2D[] all =
@@ -43,8 +40,7 @@ namespace KMHPatch.UI
             };
             int n = 0;
             foreach (Texture2D t in all) if (t != null) n++;
-            LoadedCount = n;
-            KmhLog.Info($"Textures: {n}/{TotalSlots} icons loaded from Textures/KMHPatch/UI/");
+            KmhLog.Info($"Textures: {n}/{all.Length} icons loaded from Textures/KMHPatch/UI/");
         }
 
         private static Texture2D Load(string path)

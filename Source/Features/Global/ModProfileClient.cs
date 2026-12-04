@@ -50,8 +50,13 @@ namespace KMHPatch.Features.Global
             EnsureFetched(card, fromList: true);
         }
 
-        private static bool Due(Entry e, ServerCardDto card)
-            => !e.Pending && (e.Revision != card.ManifestRevision || (e.Profile == null && DateTime.UtcNow >= e.RetryAtUtc));
+        // A failure waits out its backoff even if the revision moves, or two callers alternate fetches.
+        internal static bool Due(Entry e, ServerCardDto card, DateTime nowUtc)
+            => !e.Pending && (e.Profile == null ? nowUtc >= e.RetryAtUtc : e.Revision != card.ManifestRevision);
+
+        private static bool Due(Entry e, ServerCardDto card) => Due(e, card, DateTime.UtcNow);
+
+        internal static int CarriedFailures(Entry prior) => prior != null && prior.Profile == null ? prior.Failures : 0;
 
         // Called from the details pane every frame, so everything past the first call is a dictionary lookup.
         public static void EnsureFetched(ServerCardDto card) => EnsureFetched(card, fromList: false);
@@ -68,17 +73,17 @@ namespace KMHPatch.Features.Global
                 if (_byServer.TryGetValue(card.ServerId, out entry))
                 {
                     if (!Due(entry, card)) return;
-                    if (entry.Revision == card.ManifestRevision) failures = entry.Failures;
+                    failures = CarriedFailures(entry);
                 }
                 entry = new Entry { Pending = true, Revision = card.ManifestRevision, Failures = failures };
                 _byServer[card.ServerId] = entry;
                 if (fromList) _listFetches++;
             }
 
-            string id = card.ServerId;
+            string id = card.ServerId, rwt = card.RwtVersion ?? "";
             Task.Run(async () =>
             {
-                try { await FetchAsync(id, entry, CancellationToken.None).ConfigureAwait(false); }
+                try { await FetchAsync(id, rwt, entry, CancellationToken.None).ConfigureAwait(false); }
                 catch (Exception ex)
                 {
                     entry.ErrorCode = "KMH-NET-001";
@@ -93,7 +98,7 @@ namespace KMHPatch.Features.Global
             });
         }
 
-        private static async Task FetchAsync(string serverId, Entry entry, CancellationToken ct)
+        private static async Task FetchAsync(string serverId, string rwtVersion, Entry entry, CancellationToken ct)
         {
             GlobalHttp.Result r = await GlobalHttp.GetAsync(
                 "/api/v1/directory/servers/" + Uri.EscapeDataString(serverId) + "/mod-profile", ct).ConfigureAwait(false);
@@ -105,6 +110,7 @@ namespace KMHPatch.Features.Global
             // Another server's list is never this one's answer, whatever routed it here.
             if (!string.IsNullOrEmpty(profile.ServerId) && !string.Equals(profile.ServerId, serverId, StringComparison.Ordinal))
             { entry.ErrorCode = "KMH-SEC-503"; return; }
+            profile.RwtVersion = rwtVersion;
 
             // Comparison first: a reader that sees the profile must also see its comparison.
             entry.Comparison = ModComparison.Compare(profile, KmhLocalMods.ActiveNames());

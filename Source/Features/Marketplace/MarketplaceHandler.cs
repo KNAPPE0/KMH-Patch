@@ -14,61 +14,43 @@ namespace KMHPatch.Features.Marketplace
             KmhDispatcher.RegisterHandler(KmhProtocol.Kind.MarketplaceSnapshot, OnSnapshot);
         }
 
-        public static bool RequestSnapshot()
+        public static bool RequestSnapshot() => KmhDispatcher.Send(KmhProtocol.Kind.MarketplaceRequest, null);
+
+        private static string QtyAboveZero => KmhText.Get("KMH_Market_QtyAboveZero", "Quantity must be greater than 0");
+
+        private static bool Refuse(string why)
         {
-            return KmhDispatcher.Send(KmhProtocol.Kind.MarketplaceRequest, null);
+            KmhNotifications.Rejected(why);
+            return false;
         }
 
         public static bool TryBuy(long listingId, int qty)
         {
-            if (qty <= 0)
-            {
-                KmhNotifications.Rejected(KmhText.Get("KMH_Market_QtyAboveZero", "Quantity must be greater than 0"));
-                return false;
-            }
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.MarketplaceBuy,
-                new { listing_id = listingId, qty = qty },
-                KmhOpId.For($"mkt.buy|{listingId}|{qty}"));
-            if (sent) KmhNotifications.Positive(KmhText.Get("KMH_Market_Buying", "Buying ×{0} (request sent)", qty));
-            else      KmhNotifications.NotConnected();
-            return sent;
+            if (qty <= 0) return Refuse(QtyAboveZero);
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.MarketplaceBuy, new { listing_id = listingId, qty },
+                KmhOpId.For($"mkt.buy|{listingId}|{qty}")), KmhText.Get("KMH_Market_Buying", "Buying ×{0} (request sent)", qty));
         }
 
         public static bool TryCancel(long listingId)
-        {
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.MarketplaceCancel,
-                new { listing_id = listingId });
-            if (sent) KmhNotifications.Positive(KmhText.Get("KMH_Market_CancelSent", "Cancel request sent"));
-            else      KmhNotifications.NotConnected();
-            return sent;
-        }
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.MarketplaceCancel, new { listing_id = listingId }),
+                                          KmhText.Get("KMH_Market_CancelSent", "Cancel request sent"));
 
-        public const string VisibilityPublic    = "public";
-        public const string VisibilityGuildOnly = "guild_only";
+        private static string PostProblem(string item, int qty, int unitPriceMilli)
+            => string.IsNullOrEmpty(item) ? "Item is missing"
+             : qty <= 0 ? QtyAboveZero
+             : unitPriceMilli <= 0 ? "Unit price must be greater than 0"
+             : null;
 
         // expiresInHours 0 takes the server maximum; above 0 auto-cancels and refunds sooner, and negatives clamp to 0.
         public static bool TryPost(string itemDefName, int qty, int unitPriceMilli,
-                                   string visibility = VisibilityPublic,
+                                   string visibility = KmhVisibility.Public,
                                    int    expiresInHours = 0)
         {
-            if (string.IsNullOrEmpty(itemDefName))
-            {
-                KmhNotifications.Rejected("Item is missing");
-                return false;
-            }
-            if (qty <= 0)
-            {
-                KmhNotifications.Rejected(KmhText.Get("KMH_Market_QtyAboveZero", "Quantity must be greater than 0"));
-                return false;
-            }
-            if (unitPriceMilli <= 0)
-            {
-                KmhNotifications.Rejected("Unit price must be greater than 0");
-                return false;
-            }
+            string problem = PostProblem(itemDefName, qty, unitPriceMilli);
+            if (problem != null) return Refuse(problem);
             // The picker hands over a composed treasury key; sending the parts keeps material and quality.
             UI.ItemKeys.Split(itemDefName, out string pureDef, out string stuffDef, out int qualityIdx);
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.MarketplacePost, new
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.MarketplacePost, new
             {
                 item_def_name     = pureDef,
                 stuff_def_name    = stuffDef,
@@ -76,32 +58,25 @@ namespace KMHPatch.Features.Marketplace
                 qty               = qty,
                 unit_price_milli  = unitPriceMilli,
                 unit_price_silver = (int)System.Math.Round(unitPriceMilli / 1000.0),   // old-server fallback
-                visibility        = visibility ?? VisibilityPublic,
+                visibility        = visibility ?? KmhVisibility.Public,
                 expires_hours     = expiresInHours < 0 ? 0 : expiresInHours,
-            }, KmhOpId.For($"mkt.post|{itemDefName}|{qty}|{unitPriceMilli}"));
-            if (sent) KmhNotifications.Neutral($"Posting listing ×{qty}…");
-            else      KmhNotifications.NotConnected();
-            return sent;
+            }, KmhOpId.For($"mkt.post|{itemDefName}|{qty}|{unitPriceMilli}")), $"Posting listing ×{qty}…");
         }
 
         public static bool TryPostPayload(string fingerprint, int qty, int unitPriceMilli,
-                                          string visibility = VisibilityPublic, int expiresInHours = 0)
+                                          string visibility = KmhVisibility.Public, int expiresInHours = 0)
         {
-            if (string.IsNullOrEmpty(fingerprint)) { KmhNotifications.Rejected("Item is missing"); return false; }
-            if (qty <= 0) { KmhNotifications.Rejected(KmhText.Get("KMH_Market_QtyAboveZero", "Quantity must be greater than 0")); return false; }
-            if (unitPriceMilli <= 0) { KmhNotifications.Rejected("Unit price must be greater than 0"); return false; }
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.MarketplacePost, new
+            string problem = PostProblem(fingerprint, qty, unitPriceMilli);
+            if (problem != null) return Refuse(problem);
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.MarketplacePost, new
             {
                 fingerprint       = fingerprint,
                 qty               = qty,
                 unit_price_milli  = unitPriceMilli,
                 unit_price_silver = (int)System.Math.Round(unitPriceMilli / 1000.0),   // old-server fallback
-                visibility        = visibility ?? VisibilityPublic,
+                visibility        = visibility ?? KmhVisibility.Public,
                 expires_hours     = expiresInHours < 0 ? 0 : expiresInHours,
-            }, KmhOpId.For($"mkt.post|{fingerprint}|{qty}|{unitPriceMilli}"));
-            if (sent) KmhNotifications.Neutral($"Posting listing ×{qty} (full state)…");
-            else      KmhNotifications.NotConnected();
-            return sent;
+            }, KmhOpId.For($"mkt.post|{fingerprint}|{qty}|{unitPriceMilli}")), $"Posting listing ×{qty} (full state)…");
         }
 
         private static void OnSnapshot(KmhEnvelope env)

@@ -24,6 +24,10 @@ namespace KMHPatch.Features.Chat
 
         public static string Guild(string guildName) => GuildPrefix + (guildName ?? "");
 
+        // A guild chat or server DM: held by the server, so a refresh asks for it by name.
+        public static bool IsServerConversation(string channel)
+            => !string.IsNullOrEmpty(channel) && !IsServerLocal(channel) && !IsGlobal(channel) && !IsGlobalDm(channel);
+
         private const char Sep = '|';
 
         // A separator in a username builds an id the server's parser rejects, so refuse to build it at all.

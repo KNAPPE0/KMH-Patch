@@ -48,24 +48,31 @@ namespace KMHPatch.Features.ConnectedTreasury
             KmhCacheEvents.Raise(Updated, "ConnectedTreasury");
         }
 
+        // Called from RefreshAsync's pool thread; Updated's listeners expect the main thread.
         internal static void ApplyBalance(ConnectedBalance balance, string error)
         {
-            Balance = balance;
-            BalanceError = error ?? "";
-            if (balance != null) BalanceUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "ConnectedTreasury");
+            int identity = Global.KmhIdentityGeneration.Current;
+            Diagnostics.KmhMainThread.Post(() =>
+            {
+                // Queued before a sign-out, it belongs to the account just forgotten.
+                if (!Global.KmhIdentityGeneration.IsCurrent(identity)) return;
+                Balance = balance;
+                BalanceError = error ?? "";
+                if (balance != null) BalanceUpdatedUtc = DateTime.UtcNow;
+                KmhCacheEvents.Raise(Updated, "ConnectedTreasury");
+            });
         }
 
         // The balance is read with the linked account's own token; the server snapshot is not, and stays.
         static ConnectedTreasuryCache() => Global.KmhIdentityTeardown.Register("connected balance", ForgetBalance);
 
-        internal static void ForgetBalance()
+        internal static void ForgetBalance() => Diagnostics.KmhMainThread.Post(() =>
         {
             Balance = null;
             BalanceError = "";
             BalanceUpdatedUtc = DateTime.MinValue;
             KmhCacheEvents.Raise(Updated, "ConnectedTreasury");
-        }
+        });
 
         public static void Clear()
         {

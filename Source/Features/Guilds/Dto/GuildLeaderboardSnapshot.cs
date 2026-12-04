@@ -16,5 +16,6 @@ namespace KMHPatch.Features.Guilds.Dto
         [JsonProperty("member_count")]    public int    MemberCount    { get; set; } = 0;
         [JsonProperty("treasury_silver")] public long   TreasurySilver { get; set; } = 0;
         [JsonProperty("open_join")]       public bool   OpenJoin       { get; set; } = false;
+        [JsonProperty("all_simulated")]   public bool   AllSimulated   { get; set; } = false;
     }
 }

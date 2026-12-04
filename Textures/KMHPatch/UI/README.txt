@@ -3,10 +3,9 @@ KMH in-game button icons
 
 The icons RimWorld draws on KMH's tab + dialog buttons. They ship as 128px
 coloured PNGs (Noto Emoji); the buttons draw them at ~22px, untinted, so colour
-shows. Drop a replacement with the same name to override - ContentFinder also
-accepts .dds / .dds.zstd.
+shows. Drop a replacement PNG with the same name to override.
 
-Slots (filename = "KMHPatch/UI/<name>", extension doesn't matter):
+Slots (filename = "KMHPatch/UI/<name>.png"):
 
   Destinations   Guild       Quests       Marketplace   Treasury
                  Sites       Roadworks    Comms         World
@@ -22,32 +21,9 @@ same glyph means the same thing everywhere.
 Missing files are fine - those buttons fall back to text. The boot log prints
 "Textures: N/20 icons loaded" so you can confirm what resolved.
 
-Every slot ships in all three forms
------------------------------------
-Each icon is present as .png, .dds and .dds.zstd, and every .dds is the same shape:
-
-  128x128, BC7_UNORM_SRGB, DX10 header, 8 mip levels, straight alpha, 22020 bytes
-
-Regenerating a slot. texconv ships with RimPy under compressors/:
-
-  texconv.exe -f BC7_UNORM_SRGB -m 8 -alpha -y <Name>.png
-
-FLIP THE IMAGE VERTICALLY FIRST. RimWorld's DDS loader reads rows bottom-up while
-texconv writes them top-down, so a .dds that matches its .png renders upside down.
-Comms, Roadworks, Sites and World were once repacked without this and all four showed
-up inverted in game. Contract check section 43 now fails the build on it.
-
-then set miscFlags2 (DX10 header, byte offset 144) to 1 so the alpha mode reads
-STRAIGHT like the rest, and compress with zstd level 3 in STREAMING mode with
-content-size, checksum and dictID all off - a one-shot compress picks a smaller
-window and produces a different (still valid) frame. Python 3.14's stdlib does it:
-
-  from compression import zstd
-  P = zstd.CompressionParameter
-  c = zstd.ZstdCompressor(options={P.compression_level: 3, P.content_size_flag: 0,
-                                   P.checksum_flag: 0, P.dict_id_flag: 0})
-  out = b"".join(c.compress(dds[i:i+8192]) for i in range(0, len(dds), 8192))
-  out += c.flush(zstd.ZstdCompressor.FLUSH_FRAME)
-
-Every shipped .dds.zstd is produced exactly this way, so a regenerated slot is
-byte-identical to the rest of the set.
+PNG only
+--------
+Every icon ships as a 128x128 PNG and nothing else. RimWorld's DDS loader reads rows
+bottom-up, so a .dds packed from a PNG renders upside down unless it is stored flipped;
+Comms, Roadworks, Sites and World once shipped that way. Contract check section 43
+fails the build if a .dds or .dds.zstd comes back.

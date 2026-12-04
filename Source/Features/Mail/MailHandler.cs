@@ -15,8 +15,7 @@ namespace KMHPatch.Features.Mail
 
         public static bool TrySend(string to, string subject, string body, long attachSilver = 0,
                                    Dictionary<string, int> attachItems = null, Dictionary<string, int> attachPayloadSel = null)
-        {
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.MailSend, new
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.MailSend, new
             {
                 to                 = to ?? "",
                 subject            = subject ?? "",
@@ -24,11 +23,7 @@ namespace KMHPatch.Features.Mail
                 attach_silver      = attachSilver < 0 ? 0 : attachSilver,
                 attach_items       = attachItems ?? new Dictionary<string, int>(),
                 attach_payload_sel = attachPayloadSel ?? new Dictionary<string, int>(),
-            }, KmhOpId.For(SendKey(to, subject, body, attachSilver, attachItems, attachPayloadSel)));
-            if (sent) KmhNotifications.Neutral("Sending mail…");
-            else      KmhNotifications.NotConnected();
-            return sent;
-        }
+            }, KmhOpId.For(SendKey(to, subject, body, attachSilver, attachItems, attachPayloadSel))), "Sending mail…");
 
         // The goods are part of the action: without them two mails with different items shared one op id, and the
         // server dropped the second as a repeat.
@@ -50,22 +45,11 @@ namespace KMHPatch.Features.Mail
         public static bool TryDecline(long id) => SendForMessage(KmhProtocol.Kind.MailDecline, id);
         public static bool TryRecall(long id)  => SendForMessage(KmhProtocol.Kind.MailRecall, id);
 
-        private static bool SendForMessage(string kind, long id)
-        {
-            bool sent = id > 0 && KmhDispatcher.Send(kind, new { id });
-            if (!sent) KmhNotifications.NotConnected();
-            return sent;
-        }
+        private static bool SendForMessage(string kind, long id) => KmhNotifications.AfterSend(id > 0 && KmhDispatcher.Send(kind, new { id }));
 
         public static bool MarkRead(long id) => id > 0 && KmhDispatcher.Send(KmhProtocol.Kind.MailMarkRead, new { id });
 
-        public static bool Delete(long id)
-        {
-            bool sent = id > 0 && KmhDispatcher.Send(KmhProtocol.Kind.MailDelete, new { id });
-            if (sent) KmhNotifications.Positive("Deleting…");
-            else      KmhNotifications.NotConnected();
-            return sent;
-        }
+        public static bool Delete(long id) => KmhNotifications.AfterSend(id > 0 && KmhDispatcher.Send(KmhProtocol.Kind.MailDelete, new { id }), "Deleting…");
 
         private static void OnSnapshot(KmhEnvelope env)
         {

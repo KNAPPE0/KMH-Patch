@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!-- Every letter, 1-4 and F1-F11 are RimWorld's and 5 sits beside fourth speed, so 6; texts come from the Keyed files. -->
+  <KeyBindingCategoryDef>
+    <defName>KMH</defName>
+    <label>Colony Nexus</label>
+    <description>Colony Nexus shortcuts.</description>
+    <isGameUniversal>true</isGameUniversal>
+    <checkForConflicts>
+      <li>Development</li>
+      <li>Game</li>
+      <li>GameMapCamera</li>
+      <li>SelectionMisc</li>
+      <li>MainTabs</li>
+    </checkForConflicts>
+  </KeyBindingCategoryDef>
+
+  <KeyBindingDef>
+    <defName>KMH_OpenChat</defName>
+    <label>open Colony Nexus chat</label>
+    <description>Opens Colony Nexus chat where you left it. Pressed again, it closes the Communications window. It does nothing while you are typing.</description>
+    <category>KMH</category>
+    <defaultKeyCodeA>Alpha6</defaultKeyCodeA>
+  </KeyBindingDef>
+</Defs>

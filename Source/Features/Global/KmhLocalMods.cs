@@ -9,37 +9,27 @@ namespace KMHPatch.Features.Global
     internal static class KmhLocalMods
     {
         private static List<string> _cached;
-
-        public static IList<string> ActiveNames()
-        {
-            if (_cached != null) return _cached;
-            List<string> names = new List<string>();
-            try
-            {
-                foreach (ModContentPack m in LoadedModManager.RunningModsListForReading)
-                    if (m != null && !string.IsNullOrEmpty(m.Name)) names.Add(m.Name);
-            }
-            catch (Exception ex) { KmhLog.Warn($"Browser: reading the running mod list failed: {ex.Message}"); }
-            // The list cannot change without a restart, so it is read once.
-            _cached = names;
-            return _cached;
-        }
-
         private static List<string> _cachedIds;
 
+        public static IList<string> ActiveNames() => _cached ?? (_cached = Running(m => m.Name, "names"));
+
         // Load order uses package ids: the server's order comes from ModsConfig.xml, and display names can collide.
-        public static IList<string> ActivePackageIds()
+        public static IList<string> ActivePackageIds() => _cachedIds ?? (_cachedIds = Running(m => m.PackageId, "ids"));
+
+        // The list cannot change without a restart, so it is read once.
+        private static List<string> Running(Func<ModContentPack, string> pick, string what)
         {
-            if (_cachedIds != null) return _cachedIds;
-            List<string> ids = new List<string>();
+            List<string> found = new List<string>();
             try
             {
                 foreach (ModContentPack m in LoadedModManager.RunningModsListForReading)
-                    if (m != null && !string.IsNullOrEmpty(m.PackageId)) ids.Add(m.PackageId);
+                {
+                    string v = m == null ? null : pick(m);
+                    if (!string.IsNullOrEmpty(v)) found.Add(v);
+                }
             }
-            catch (Exception ex) { KmhLog.Warn($"Browser: reading the running mod ids failed: {ex.Message}"); }
-            _cachedIds = ids;
-            return _cachedIds;
+            catch (Exception ex) { KmhLog.Warn($"Browser: reading the running mod {what} failed: {ex.Message}"); }
+            return found;
         }
 
         // What the named mods declare they need in their About.xml, limited to mods installed here.
@@ -171,10 +161,6 @@ namespace KMHPatch.Features.Global
 
         internal static void SeedForTest(List<string> names) => _cached = names;
 
-        internal static void SeedAuthorsForTest(Dictionary<string, string> authors) => _authors = authors;
-
         internal static void SeedIdsForTest(List<string> ids) => _cachedIds = ids;
-
-        internal static void SeedInstalledForTest(List<Mods.InstalledMod> installed) => _installedSnapshot = installed;
     }
 }

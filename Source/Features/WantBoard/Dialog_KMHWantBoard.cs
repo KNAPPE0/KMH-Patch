@@ -187,7 +187,8 @@ namespace KMHPatch.Features.WantBoard
         private static void OpenFulfill(WantDto w, int remaining)
         {
             int have = 0;
-            Treasury.Dto.TreasurySnapshot snap = Treasury.TreasuryCache.Snapshot;
+            // The personal vault funds a fulfilment, whichever vault was fetched last.
+            Treasury.Dto.TreasurySnapshot snap = Treasury.TreasuryCache.Personal;
             // Compact stacks are keyed def|stuff|quality, so a bare-defName lookup misses every stuffed or quality item.
             if (snap?.Items != null)
                 foreach (KeyValuePair<string, int> kv in snap.Items)

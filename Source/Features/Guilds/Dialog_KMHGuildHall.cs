@@ -84,7 +84,7 @@ namespace KMHPatch.Features.Guilds
         private static (string Title, string Text)[] WhyAGuild => new[]
         {
             (KmhText.Get("KMH_GH_WhyVault", "Shared vault"),
-             KmhText.Get("KMH_GH_WhyVaultText", "Pool silver and goods in one vault. Ranks decide who may take from it.")),
+             KmhText.Get("KMH_GH_WhyVaultText", "One shared vault: members donate silver from their own Treasury. Ranks decide who may take from it.")),
             (KmhText.Get("KMH_GH_WhyRanks", "Ranks and perks"),
              KmhText.Get("KMH_GH_WhyRanksText", "Give members ranks, and buy perks from the guild's funds for everyone.")),
             (KmhText.Get("KMH_GH_WhySites", "Sites and outposts"),
@@ -265,12 +265,7 @@ namespace KMHPatch.Features.Guilds
                 if (isAdmin)
                 {
                     if (KmhBrand.Button(new Rect(rect.width - hallBtnW, y - 2f, hallBtnW - 4f, 26f), hallMenuLabel, false))
-                        Find.WindowStack.Add(new FloatMenu(new List<FloatMenuOption>
-                        {
-                            new FloatMenuOption(KmhText.Get("KMH_GH_HallViaMap", "Set via map (pick a world tile)"), BeginHallViaMap),
-                            new FloatMenuOption(KmhText.Get("KMH_GH_HallHere", "Set at my current colony/caravan tile"), () => GuildHandler.TrySetHall()),
-                            new FloatMenuOption(KmhText.Get("KMH_GH_HallRemove", "Remove Guild Hall"), () => { if (hasHall) GuildHandler.TryRemoveHall(); }),
-                        }));
+                        Find.WindowStack.Add(new FloatMenu(HallOptions(hasHall, BeginHallViaMap)));
                 }
                 y += 26f;
             }
@@ -285,7 +280,7 @@ namespace KMHPatch.Features.Guilds
                 string invite = KmhText.Get("KMH_GH_InvitePlayer", "Invite player");
                 float inviteW = DialogLayout.ButtonW(invite, 130f, 220f);
                 if (KmhBrand.Button(new Rect(ax, y, inviteW, bh), invite, false))
-                    Find.WindowStack.Add(new Dialog_KMHPlayerPicker(n => GuildHandler.TryInvite(n)));
+                    UI.Dialog_KMHPlayerPicker.Invite(n => GuildHandler.TryInvite(n));
                 ax += inviteW + 8f;
             }
             if (isAdmin)
@@ -317,10 +312,7 @@ namespace KMHPatch.Features.Guilds
             {
                 string donate = KmhText.Get("KMH_GH_DonateSilver", "Donate silver"), withdraw = KmhText.Get("KMH_GH_WithdrawSilver", "Withdraw silver");
                 float donateW = DialogLayout.ButtonW(donate, 120f, 220f), withdrawW = DialogLayout.ButtonW(withdraw, 130f, 220f);
-                if (KmhBrand.Button(new Rect(bx, y, donateW, bh), donate, false))
-                    Find.WindowStack.Add(new Dialog_KMHAmountInput(KmhText.Get("KMH_GH_DonateTitle", "Donate to guild vault"), KmhText.Get("KMH_GH_Donate", "Donate"),
-                        KmhText.Get("KMH_GH_DonateUnit", "silver (from your personal Treasury)"), 0,
-                        qty => GuildHandler.TryDonate(qty)));
+                if (KmhBrand.Button(new Rect(bx, y, donateW, bh), donate, false)) OpenDonate();
                 bx += donateW + 8f;
                 if (KmhBrand.Button(new Rect(bx, y, withdrawW, bh), withdraw, false))
                     Find.WindowStack.Add(new Dialog_KMHAmountInput(KmhText.Get("KMH_Guild_VaultWithdrawTitle", "Withdraw from guild vault"), KmhText.Get("KMH_GH_Withdraw", "Withdraw"),
@@ -348,13 +340,14 @@ namespace KMHPatch.Features.Guilds
 
             if (g.GuildTreasuryEnabled)
             {
-                long vaultUnits = VaultUnits(g);
+                _vault.Refresh(g, ItemLabels.ResolveLabel);
+                long vaultUnits = _vault.Units;
                 bool mayTake = MayWithdrawFromVault(g, myRank) && vaultUnits > 0;
                 float takeW = mayTake ? 150f : 0f;
                 Rect itemsRow = new Rect(0f, y, rect.width - takeW - 4f, 20f);
-                DialogLayout.LabelTrunc(itemsRow, VaultItemsSummary(g, ItemLabels.ResolveLabel, 4));
+                DialogLayout.LabelTrunc(itemsRow, _vault.Line);
                 if (vaultUnits > 0 && Mouse.IsOver(itemsRow))
-                    TooltipHandler.TipRegion(itemsRow, VaultItemsSummary(g, ItemLabels.ResolveLabel, int.MaxValue));
+                    TooltipHandler.TipRegion(itemsRow, _vault.Tip);
                 if (mayTake)
                 {
                     Rect takeR = new Rect(rect.width - takeW, y - 3f, takeW - 4f, 24f);
@@ -368,7 +361,7 @@ namespace KMHPatch.Features.Guilds
             if (g.GuildTreasuryEnabled && g.PendingDonationsSilver > 0)
             {
                 long pendingMine = 0;
-                var tSnap = Treasury.TreasuryCache.HasSnapshot ? Treasury.TreasuryCache.Snapshot : null;
+                var tSnap = Treasury.TreasuryCache.Personal;
                 if (tSnap?.PendingDeposits != null)
                     foreach (Treasury.Dto.PendingDeposit p in tSnap.PendingDeposits)
                         if (p != null && p.Kind == Treasury.Dto.PendingDeposit.KindGuildDonate
@@ -419,6 +412,29 @@ namespace KMHPatch.Features.Guilds
                 case GuildMemberDto.RankModerator: return g.Settings.ModeratorDailyWithdrawCap != 0;
                 case GuildMemberDto.RankOfficer:   return g.Settings.OfficerDailyWithdrawCap != 0;
                 default:                           return g.Settings.MemberDailyWithdrawCap != 0;
+            }
+        }
+
+        private readonly VaultView _vault = new VaultView();
+
+        // Rebuilt only when a snapshot replaces the vault, not every frame.
+        internal sealed class VaultView
+        {
+            internal const int TipRows = 30;
+            private bool _built;
+            private object _items, _payloads;
+            public long Units;
+            public string Line = "", Tip = "";
+
+            public void Refresh(GuildSnapshot g, Func<string, string> labelFor)
+            {
+                if (_built && ReferenceEquals(_items, g?.GuildItems) && ReferenceEquals(_payloads, g?.GuildPayloads)) return;
+                _built = true;
+                _items = g?.GuildItems;
+                _payloads = g?.GuildPayloads;
+                Units = VaultUnits(g);
+                Line = VaultItemsSummary(g, labelFor, 4);
+                Tip = VaultItemsSummary(g, labelFor, TipRows);
             }
         }
 
@@ -526,13 +542,12 @@ namespace KMHPatch.Features.Guilds
                 Color oldCol = GUI.color;
                 GUI.color = DialogLayout.MutedColor;
                 Rect stats = new Rect(nameX + nameW, ly + 4f, rest - nameW, rowH - 8f);
-                string statsText = m.QuestsCompleted == 1
-                    ? KmhText.Get("KMH_GH_MemberStatsOne", "{0} donated • 1 quest", SilverFmt.Format(m.SilverContributed))
-                    : KmhText.Get("KMH_GH_MemberStats", "{0} donated • {1} quests", SilverFmt.Format(m.SilverContributed), m.QuestsCompleted);
+                // The server keeps no per-member quest count (the wire field is never written), so only the donation shows.
+                string statsText = KmhText.Get("KMH_GH_MemberDonated", "{0} donated", SilverFmt.Format(m.SilverContributed));
                 DialogLayout.LabelTrunc(stats, statsText);
                 if (Mouse.IsOver(stats) && Text.CalcSize(statsText).x <= stats.width)
-                    TooltipHandler.TipRegion(stats, KmhText.Get("KMH_GH_MemberStatsTip", "{0} donated to the guild vault, {1} quest(s) completed",
-                        SilverFmt.Format(m.SilverContributed), m.QuestsCompleted));
+                    TooltipHandler.TipRegion(stats, KmhText.Get("KMH_GH_MemberDonatedTip", "{0} donated to the guild vault",
+                        SilverFmt.Format(m.SilverContributed)));
                 GUI.color = oldCol;
 
                 DrawMemberActionButton(
@@ -887,10 +902,28 @@ namespace KMHPatch.Features.Guilds
             }
         }
 
-        private static string RankColor(string rank)
+        // The one donate prompt, from the hall and from the guild's own treasury view.
+        internal static void OpenDonate()
+            => Find.WindowStack.Add(new Dialog_KMHAmountInput(KmhText.Get("KMH_GH_DonateTitle", "Donate to guild vault"), KmhText.Get("KMH_GH_Donate", "Donate"),
+                   KmhText.Get("KMH_GH_DonateUnit", "silver (from your personal Treasury)"), 0, qty => GuildHandler.TryDonate(qty)));
+
+        // Remove is offered only when there is a hall to remove.
+        internal static List<FloatMenuOption> HallOptions(bool hasHall, Action viaMap)
+        {
+            var options = new List<FloatMenuOption>
+            {
+                new FloatMenuOption(KmhText.Get("KMH_GH_HallViaMap", "Set via map (pick a world tile)"), viaMap),
+                new FloatMenuOption(KmhText.Get("KMH_GH_HallHere", "Set at my current colony/caravan tile"), () => GuildHandler.TrySetHall()),
+            };
+            if (hasHall) options.Add(new FloatMenuOption(KmhText.Get("KMH_GH_HallRemove", "Remove Guild Hall"), () => GuildHandler.TryRemoveHall()));
+            return options;
+        }
+
+        internal static string RankColor(string rank)
         {
             switch (rank)
             {
+                case GuildMemberDto.RankOwner:     return "#f0c04f";
                 case GuildMemberDto.RankAdmin:     return "#ff8888";
                 case GuildMemberDto.RankModerator: return "#ffce4d";
                 case GuildMemberDto.RankOfficer:   return "#79b8ff";

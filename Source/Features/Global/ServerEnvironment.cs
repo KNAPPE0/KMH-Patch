@@ -14,14 +14,5 @@ namespace KMHPatch.Features.Global
                 if (string.Equals(t, TestTag, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
-
-        public static string Label(ServerCardDto card)
-        {
-            if (card == null) return "";
-            if (card.Official) return UI.KmhText.Get("KMH_Browser_Env_Official", "Official");
-            return IsTest(card)
-                ? UI.KmhText.Get("KMH_Browser_Env_Test", "Test")
-                : UI.KmhText.Get("KMH_Browser_Env_Community", "Community");
-        }
     }
 }

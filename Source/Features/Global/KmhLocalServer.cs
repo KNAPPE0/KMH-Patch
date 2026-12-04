@@ -66,6 +66,10 @@ namespace KMHPatch.Features.Global
             return string.Equals(helloServerId ?? "", expected, StringComparison.OrdinalIgnoreCase);
         }
 
+        // Only the rerouted connection is checked; a later direct join must not meet a stale expectation.
+        internal static bool HelloAccepted(string currentIp, int currentPort, string helloServerId, DateTime? nowUtc = null)
+            => !IsRerouted(currentIp, currentPort) || HelloMatches(helloServerId, nowUtc);
+
         // The listed address, not the local reroute, is "the address this game dialled" for join tickets and presence.
         internal static string ListedFor(string currentIp, int currentPort)
             => _listed.Length > 0 && currentPort == _port && string.Equals(currentIp ?? "", _dialled, StringComparison.OrdinalIgnoreCase)

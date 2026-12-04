@@ -25,6 +25,8 @@ namespace KMHPatch.SubProtocol
             SafeClear("deposit requests", () => Features.Treasury.TreasuryHandler.ClearInFlight());
             SafeClear("marketplace", () => Features.Marketplace.MarketplaceCache.Clear());
             SafeClear("auctions", () => Features.Auctions.AuctionCache.Clear());
+            SafeClear("guild invitables", () => Features.Guilds.GuildHandler.ForgetInvitables());
+            SafeClear("listing verdicts", () => UI.KmhItemDisplayService.ClearListingVerdicts());
             SafeClear("wants", () => Features.WantBoard.WantCache.Clear());
             SafeClear("mail", () => Features.Mail.MailCache.Clear());
             // Pending federated operations belong to the server just left; showing them on another would be a lie.
@@ -56,6 +58,7 @@ namespace KMHPatch.SubProtocol
             SafeClear("colonist profiles", () => Features.PlayerStats.ColonistProfileCache.Clear());
             SafeClear("colonist roster", () => Features.PlayerStats.ColonistRosterCache.Clear());
             SafeClear("linked accounts", () => Features.LinkedAccounts.LinkedAccountsCache.Clear());
+            SafeClear("discord offer", () => Features.LinkedAccounts.LinkedAccountsHandler.ForgetOffer());   // asked by the server just left
             SafeClear("season archive", () => Features.Seasons.SeasonArchiveCache.Clear());
             // Owner-only settings, so leaving them up would show one server's configuration while on another.
             SafeClear("server config", () => Features.Admin.ServerConfigCache.Clear());

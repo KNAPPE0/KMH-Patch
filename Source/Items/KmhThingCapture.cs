@@ -12,7 +12,8 @@ namespace KMHPatch.Items
     // A round-trip must never clean, repair, reroll or strip an item, so anything stateful deep-serializes.
     internal static class KmhThingCapture
     {
-        // A def whose full state is exactly def+count: plain stackables with no quality/rot/biocode/comp identity.
+        // A def whose full state is exactly def+count: plain stackables with no quality/rot/biocode/comp identity. Food
+        // that never rots (kibble) still lists its ingredients, which a bare count would drop.
         public static bool IsSimple(ThingDef d)
         {
             if (d == null || d.category != ThingCategory.Item) return false;
@@ -20,7 +21,7 @@ namespace KMHPatch.Items
             if (d.IsApparel || d.IsWeapon) return false;
             if (typeof(MinifiedThing).IsAssignableFrom(d.thingClass)) return false;
             if (d.HasComp(typeof(CompQuality)) || d.HasComp(typeof(CompRottable)) || d.HasComp(typeof(CompBiocodable))
-                || d.HasComp(typeof(CompArt)) || d.HasComp(typeof(CompBladelinkWeapon))) return false;
+                || d.HasComp(typeof(CompArt)) || d.HasComp(typeof(CompBladelinkWeapon)) || d.HasComp(typeof(CompIngredients))) return false;
             return true;
         }
 
@@ -192,15 +193,35 @@ namespace KMHPatch.Items
             return false;
         }
 
-        // Wear is deliberately not identity, since MergeFungible averages it; material and taint are.
-        private static bool CanMergeFungible(KmhThingPayload a, KmhThingPayload b)
+        // Wear is deliberately not identity, since MergeFungible averages it; material, taint and the rest of the saved
+        // state are: a fold keeps one blob, so a meal's ingredients from a second stack would vanish.
+        internal static bool CanMergeFungible(KmhThingPayload a, KmhThingPayload b)
         {
             if (a == null || b == null || !a.Mergeable || !b.Mergeable) return false;
             return string.Equals(a.DefName, b.DefName, StringComparison.OrdinalIgnoreCase)
                 && string.Equals(a.StuffDefName ?? "", b.StuffDefName ?? "", StringComparison.OrdinalIgnoreCase)
                 && a.Quality == b.Quality
-                && a.Tainted == b.Tainted;
+                && a.Tainted == b.Tainted
+                && SameMergeState(a.ScribeXml, b.ScribeXml);
         }
+
+        // As the server's rule: what a merge sums or averages (count, health, rot) and what only places a stack aside.
+        private static readonly System.Text.RegularExpressions.Regex PerStackElement = new System.Text.RegularExpressions.Regex(
+            @"<(id|pos|map|stackCount|health|rotProg|forbidden)>[^<]*</\1>", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        // Once per blob: compared afresh, every stack re-read every other, quadratic in a big deposit. A capture's blobs
+        // die with it, so the stripped text is kept as is; the server hashes it because its vault blobs stay.
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<string, string> MergeStates
+            = new System.Runtime.CompilerServices.ConditionalWeakTable<string, string>();
+
+        internal static bool SameMergeState(string a, string b)
+        {
+            bool blobA = !string.IsNullOrEmpty(a), blobB = !string.IsNullOrEmpty(b);
+            if (!blobA || !blobB) return blobA == blobB;
+            return ReferenceEquals(a, b) || MergeStates.GetValue(a, MergeStateOf) == MergeStates.GetValue(b, MergeStateOf);
+        }
+
+        private static string MergeStateOf(string xml) => PerStackElement.Replace(xml, "");
 
         // Weight-averaged by count, so a merged stack is neither refreshed nor over-rotted.
         private static void MergeFungible(KmhThingPayload target, KmhThingPayload incoming)

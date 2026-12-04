@@ -12,7 +12,7 @@ namespace KMHPatch.Features.Quests
         public override Vector2 InitialSize => KMHPatch.UI.DialogLayout.FitToScreen(620f, 700f);
 
         private string _kind              = QuestEntry.KindDeliverItem;
-        private string _visibility        = QuestHandler.QuestVisibilityPublic;
+        private string _visibility        = KmhVisibility.Public;
         private string _title             = "";
         private string _description       = "";
         private string _bountySilver      = "0";
@@ -76,21 +76,8 @@ namespace KMHPatch.Features.Quests
             y += DialogLayout.LabelWrapped(0f, y, rect.width,
                 "<color=#A9AFB9>Auto-verified kinds settle without you acting - unless this server asks the poster to sign off first.</color>") + 2f;
 
-            // The server forces a personal poster to public: there is no guild key to scope the quest against.
-            string visLabel = _visibility == QuestHandler.QuestVisibilityGuildOnly
-                ? "Guild + allies only"
-                : "Public (all servers)";
-            if (ButtonRow(rect, y, "Visibility", visLabel))
-            {
-                List<FloatMenuOption> visOpts = new List<FloatMenuOption>
-                {
-                    new FloatMenuOption("Public (all servers)",
-                        () => _visibility = QuestHandler.QuestVisibilityPublic),
-                    new FloatMenuOption("Guild + allies only",
-                        () => _visibility = QuestHandler.QuestVisibilityGuildOnly),
-                };
-                Find.WindowStack.Add(new FloatMenu(visOpts));
-            }
+            // The server refuses guild-only from a poster with no guild: there is no guild key to scope the quest against.
+            KmhVisibility.Row(rect, y, 180f, _visibility, v => _visibility = v);
             y += 30f;
 
             y = DrawTextRow(rect, y, "Title", ref _title);
@@ -138,20 +125,9 @@ namespace KMHPatch.Features.Quests
         }
 
         // The label wraps and the row grows with it: "Expires in (hours, 0 = longest allowed)" does not fit 180px.
-        private static float DrawTextRow(Rect rect, float y, string label, ref string value)
-        {
-            const float labelW = 180f;
-            float labelH = DialogLayout.LabelWrapped(0f, y + 4f, labelW - 4f, label);
-            value = Widgets.TextField(new Rect(labelW, y, rect.width - labelW, 26f), value ?? "");
-            return y + Mathf.Max(30f, labelH + 8f);
-        }
+        private static float DrawTextRow(Rect rect, float y, string label, ref string value) => DialogLayout.FormField(rect, y, 180f, label, ref value, wrapLabel: true);
 
-        private static bool ButtonRow(Rect rect, float y, string label, string value)
-        {
-            const float labelW = 180f;
-            DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), label);
-            return Widgets.ButtonText(new Rect(labelW, y, rect.width - labelW, 26f), value);
-        }
+        private static bool ButtonRow(Rect rect, float y, string label, string value) => DialogLayout.FormButton(rect, y, 180f, label, value);
 
         private static float DrawPickRow(Rect rect, float y, string label, string currentLabel,
             string placeholder, List<Dialog_KMHDefPicker.Entry> source, Action<string, string> onPick)
@@ -178,15 +154,16 @@ namespace KMHPatch.Features.Quests
             return y + 30f;
         }
 
-        private static string KindLabel(string kind)
+        internal static string KindLabel(string kind)
         {
             switch (kind)
             {
                 case QuestEntry.KindBounty: return "Bounty (manual sign-off)";
-                case QuestEntry.KindEscort: return "Escort (auto-verified)";
-                case QuestEntry.KindDefend: return "Defend (auto-verified)";
+                // Nothing watches an escort or a defence: the claimer reports it, and the server always sends a build to review.
+                case QuestEntry.KindEscort: return "Escort (claimer reports)";
+                case QuestEntry.KindDefend: return "Defend (claimer reports)";
                 case QuestEntry.KindHunt:   return "Hunt (auto-verified)";
-                case QuestEntry.KindBuild:  return "Build (auto-verified)";
+                case QuestEntry.KindBuild:  return "Build (auto-checked, you sign off)";
                 case QuestEntry.KindCustom: return "Custom (proof + review)";
                 default:                    return "Deliver item (auto-verified)";
             }

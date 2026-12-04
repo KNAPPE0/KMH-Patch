@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace KMHPatch.Features.Chat
 {
-    // Display only: the server enforces the list, so a blocked sender never reaches this client at all.
+    // Display only: the server enforces the list. With blocking off the list is kept but not enforced, and may be emptied.
     public static class ChatModerationCache
     {
         private static readonly HashSet<string> _blocked = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -17,6 +17,9 @@ namespace KMHPatch.Features.Chat
             if (string.IsNullOrEmpty(username)) return false;
             lock (_blocked) return _blocked.Contains(username);
         }
+
+        // Whether a block acts here: a kept block on a server with blocking off hides nothing.
+        public static bool Hides(string username) => BlockingEnabled && IsBlocked(username);
 
         public static List<string> Blocked()
         {

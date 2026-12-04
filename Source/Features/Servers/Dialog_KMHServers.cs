@@ -83,8 +83,10 @@ namespace KMHPatch.Features.Servers
             return string.IsNullOrEmpty(value) ? "?" : UI.KmhDisplayText.Inert(value);
         }
 
-        private static string Ago(long utcTicks)
+        internal static string Ago(long utcTicks)
         {
+            // A favourite added from the browser was never joined, so it has no time to count from.
+            if (utcTicks <= 0) return UI.KmhText.Get("KMH_Servers_NeverJoined", "not joined yet");
             try
             {
                 TimeSpan delta = DateTime.UtcNow - new DateTime(utcTicks, DateTimeKind.Utc);

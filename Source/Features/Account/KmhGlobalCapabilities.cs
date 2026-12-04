@@ -16,6 +16,8 @@ namespace KMHPatch.Features.Account
         public static bool PlayerLinking { get; private set; }
         public static bool GlobalChat { get; private set; }
         public static bool PublicSite { get; private set; }
+        // The in-game confirmed Discord link; an older Global's browser-only one is not offered by this client.
+        public static bool DiscordLinkV2 { get; private set; }
         public static string Directory { get; private set; } = "";
         public static int Protocol { get; private set; }
 
@@ -64,17 +66,26 @@ namespace KMHPatch.Features.Account
                 PlayerLinking = Has(r.Body["features"], "player-link");
                 GlobalChat = Has(r.Body["features"], "global-chat");
                 PublicSite = Has(r.Body["features"], "public-site");
+                DiscordLinkV2 = Has(r.Body["features"], "discord-link-v2");
                 State = ProbeState.Online;
                 return;
             }
+
+            // Anything else is a failed probe; Offline re-probes in a minute.
+            if (!IsOlderDirectory(r)) { State = ProbeState.Offline; return; }
 
             // A directory older than this endpoint still answers the listing, and its linking support is unknown.
             GlobalHttp.Result fallback = await GlobalHttp.GetAsync("/api/v1/directory/counters", ct).ConfigureAwait(false);
             PlayerLinking = false;
             GlobalChat = false;
             PublicSite = false;
+            DiscordLinkV2 = false;
             State = fallback.Ok ? ProbeState.Online : ProbeState.Offline;
         }
+
+        // A directory from before capabilities: no route, or a 2xx with no usable body.
+        internal static bool IsOlderDirectory(GlobalHttp.Result r)
+            => r != null && (r.Status == 404 || r.Status == 405 || (r.Status >= 200 && r.Status < 300));
 
         private static bool Has(JToken features, string name)
         {
@@ -97,12 +108,20 @@ namespace KMHPatch.Features.Account
             Directory = GlobalHttp.BaseUrl;
         }
 
+        internal static void SeedDiscordForTest(ProbeState state, bool discordLinkV2)
+        {
+            State = state;
+            DiscordLinkV2 = discordLinkV2;
+            Directory = GlobalHttp.BaseUrl;
+        }
+
         internal static void ResetForTest()
         {
             State = ProbeState.Unknown;
             PlayerLinking = false;
             GlobalChat = false;
             PublicSite = false;
+            DiscordLinkV2 = false;
             Directory = "";
             Protocol = 0;
             _lastProbeUtc = DateTime.MinValue;

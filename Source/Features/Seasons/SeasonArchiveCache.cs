@@ -5,23 +5,14 @@ namespace KMHPatch.Features.Seasons
 {
     public static class SeasonArchiveCache
     {
-        public static SeasonArchiveSnapshot Snapshot { get; private set; }
-        public static DateTime LastUpdatedUtc { get; private set; } = DateTime.MinValue;
-        public static bool HasSnapshot => Snapshot != null;
+        private static readonly KmhSnapshotCache<SeasonArchiveSnapshot> _c = new KmhSnapshotCache<SeasonArchiveSnapshot>("Season archive");
 
-        public static event Action Updated;
+        public static SeasonArchiveSnapshot Snapshot       => _c.Snapshot;
+        public static DateTime              LastUpdatedUtc => _c.LastUpdatedUtc;
+        public static bool                  HasSnapshot    => _c.HasSnapshot;
+        public static event Action Updated { add => _c.Updated += value; remove => _c.Updated -= value; }
 
-        internal static void Apply(SeasonArchiveSnapshot s)
-        {
-            Snapshot = s;
-            LastUpdatedUtc = DateTime.UtcNow;
-            KmhCacheEvents.Raise(Updated, "Season archive");
-        }
-
-        internal static void Clear()
-        {
-            Snapshot       = null;
-            LastUpdatedUtc = DateTime.MinValue;
-        }
+        internal static void Apply(SeasonArchiveSnapshot s) => _c.Apply(s);
+        internal static void Clear() => _c.Clear();
     }
 }

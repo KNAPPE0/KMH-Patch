@@ -133,7 +133,16 @@ namespace KMHPatch.Features.Mail
 
             const float actW = 84f;
             if (IconButton.Draw(new Rect(inner.xMax - actW, ry, actW, 24f), KMHTextures.Cancel, "Delete"))
-            { MailHandler.Delete(sel.Id); _selectedId = 0; return; }
+            {
+                long id = sel.Id;
+                // The server returns an unclaimed attachment to its sender, so that delete is a decline.
+                if (sel.HasOpenAttachment)
+                    Verse.Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(KmhText.Get("KMH_Mail_DeleteReturnsAttachment",
+                        "Delete this mail? Its unclaimed attachment goes back to the sender."),
+                        () => { MailHandler.Delete(id); if (_selectedId == id) _selectedId = 0; }, destructive: true));
+                else { MailHandler.Delete(id); _selectedId = 0; }
+                return;
+            }
             ry += 24f;
 
             Color old = GUI.color; GUI.color = DialogLayout.MutedColor;

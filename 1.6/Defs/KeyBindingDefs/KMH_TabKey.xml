@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+  <!-- Unbound on purpose: every common key is taken by RimWorld or RimWorld Together. Players bind it in Keyboard config. -->
+  <KeyBindingDef>
+    <defName>KMH_OpenColonyNexusTab</defName>
+    <label>Colony Nexus tab</label>
+    <category>MainTabs</category>
+  </KeyBindingDef>
+</Defs>

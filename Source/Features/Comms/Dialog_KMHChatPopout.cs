@@ -41,7 +41,11 @@ namespace KMHPatch.Features.Comms
             closeOnCancel           = false;
             drawShadow              = false;
 
-            EnableAutoRefresh(() => { ChatHandler.RequestSnapshot(); ChatHandler.RequestModeration(); });
+            EnableAutoRefresh(() =>
+            {
+                ChatHandler.RequestSnapshot(); ChatHandler.RequestModeration();
+                if (ChatChannels.IsServerConversation(_channel)) ChatHandler.RequestSnapshot(_channel);
+            });
             ChatCache.Updated += MarkRefreshed;
         }
 
@@ -75,6 +79,7 @@ namespace KMHPatch.Features.Comms
         public override void PostOpen()
         {
             base.PostOpen();
+            KmhChatHotkey.LastOpened = KmhChatHotkey.Surface.Popout;
             if (_placed) return;
             _placed = true;
             KMHPatchSettings s = KMHPatchMod.Settings;
@@ -133,7 +138,9 @@ namespace KMHPatch.Features.Comms
             // One click per step, so the map can show through without a trip to the mod settings.
             Rect glassR = new Rect(rect.width - 88f - defaultW - glassW - 4f, y, glassW, 24f);
             KMHPatchSettings st = KMHPatchMod.Settings;
-            if (Widgets.ButtonText(glassR, Mathf.RoundToInt(KMHPatchSettings.ChatOpacity(st) * 100f) + "%") && st != null)
+            int pct = Mathf.RoundToInt(KMHPatchSettings.ChatOpacity(st) * 100f);
+            if (pct != _opacityPct) { _opacityPct = pct; _opacityLabel = pct + "%"; }
+            if (Widgets.ButtonText(glassR, _opacityLabel) && st != null)
             {
                 st.ChatWindowOpacity = KMHPatchSettings.NextChatOpacity(st.ChatWindowOpacity);
                 KMHPatchMod.SaveSettings();
@@ -173,6 +180,13 @@ namespace KMHPatch.Features.Comms
 
         protected override bool TypingInThisWindow => Panel().InputFocused;
 
+        // The chat key's way in: this window never takes the caret by itself, so asking is what puts it there.
+        internal void FocusInput()
+        {
+            Find.WindowStack.Notify_ManuallySetFocus(this);
+            Panel().RequestFocus();
+        }
+
         // One per channel for the window's lifetime, so switching away and back keeps the draft and the scroll position.
         private ChatPanel Panel()
         {
@@ -190,13 +204,22 @@ namespace KMHPatch.Features.Comms
             EnsureRequested(_channel);
         }
 
+        // Drawn every frame while open: a new message bumps the chat generation, a read or a guild change the cache one.
         private int UnreadElsewhere()
         {
+            var key = (ChatCache.Generation, KmhCacheEvents.Generation, _channel, GuildCache.InGuild, GuildCache.Guild?.Name);
+            if (key.Equals(_elsewhereFor)) return _elsewhere;
             int n = 0;
             foreach (string ch in Channels())
                 if (ch != _channel) n += ChatCache.Unread(ch);
+            _elsewhereFor = key; _elsewhere = n;
             return n;
         }
+
+        private (long, long, string, bool, string) _elsewhereFor = (-1L, -1L, null, false, null);
+        private int _elsewhere;
+        private int _opacityPct = -1;
+        private string _opacityLabel = "";
 
         private void EnsureRequested(string channel)
         {

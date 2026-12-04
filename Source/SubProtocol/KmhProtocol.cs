@@ -6,13 +6,16 @@ namespace KMHPatch.SubProtocol
         public const int CurrentVersion = 3;
 
         // Reports the true build and gates nothing: compatibility is capability-based, and the wire rides CurrentVersion.
-        public const string BuildVersion = "1.3.1";
+        public const string BuildVersion = "1.4.0";
 
         // What the player sees (What's New, load log); diverges from BuildVersion on a client-only patch.
-        public const string DisplayVersion = "1.3.1.2";
+        public const string DisplayVersion = "1.4.0";
 
         // Lets a player confirm which client DLL is loaded, since a stale install is the usual "fix not showing" cause.
-        public const string UiBuildTag = "rel-285.2";
+        public const string UiBuildTag = "rel-293";
+
+        // Sent in the hello ack and in reports, so a server names the exact build behind a version.
+        public const string ClientBuild = DisplayVersion + "+" + UiBuildTag;
 
         // The zero-width-space prefix is collision-proof: no player name can start with a non-printable control character.
         public const string SystemUsername = "​[KMH-SYS]"; // server -> client
@@ -34,6 +37,9 @@ namespace KMHPatch.SubProtocol
 
             // Payload { op }: that op id reached a terminal decision; until it arrives a re-send reuses the id.
             public const string OpResult    = "kmh.op.result";       // server -> client
+
+            // Payload { kind, h }: the reply is the held copy of that kind named in the request's "have".
+            public const string Unchanged   = "kmh.unchanged";       // server -> client
 
             // Payload { delivery_id }: this save durably holds that delivery, so the server may stop owing it.
             public const string DeliveryAck = "kmh.delivery.ack";    // client -> server
@@ -133,6 +139,9 @@ namespace KMHPatch.SubProtocol
             public const string LinkedAccountsSnapshot = "kmh.linked_accounts.snapshot"; // server -> client
             public const string LinkRequest            = "kmh.link.request";            // client -> server
             public const string LinkCode               = "kmh.link.code";               // server -> client
+            public const string DiscordGlobalOffer     = "kmh.discord.global_offer";    // server -> client (use the verified Discord here?)
+            public const string DiscordGlobalConsent   = "kmh.discord.global_consent";  // client -> server (accept)
+            public const string DiscordGlobalConsentResult = "kmh.discord.global_consent_result"; // server -> client (accept, ok)
 
             // Every guild on the server, unlike GuildSnapshot, which is scoped to the caller's own.
             public const string GuildLeaderboardRequest  = "kmh.guild_leaderboard.request";  // client -> server

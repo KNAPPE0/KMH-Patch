@@ -7,9 +7,6 @@ namespace KMHPatch.UI
     // One façade for showing an item (label/icon/decision/tooltip) so every dialog resolves it identically.
     internal static class KmhItemDisplayService
     {
-        public static string Label(string defName) => ItemLabels.ResolveLabel(defName);
-        public static string StuffedLabel(string itemDefName, string stuffDefName) => ItemLabels.ResolveStuffedLabel(itemDefName, stuffDefName);
-
         // An unknown def is blocked, as in the capture path.
         public static KmhItemDecision DecisionFor(string key)
         {
@@ -32,20 +29,33 @@ namespace KMHPatch.UI
              : KmhText.Get("KMH_Item_NeedsContent", "Needs {0}, which this game does not have: a DLC or mod that is not active here.", KmhDisplayText.Inert(name, 80));
 
         // Per listing or auction id: rows draw every frame, and what this game has loaded does not change mid-game.
-        private static readonly System.Collections.Generic.Dictionary<long, string> _listingVerdicts =
-            new System.Collections.Generic.Dictionary<long, string>();
+        private static readonly System.Collections.Generic.Dictionary<long, ListingVerdict> _listingVerdicts =
+            new System.Collections.Generic.Dictionary<long, ListingVerdict>();
+
+        // Ids restart at 1 on another server or season, so a hit must also match the item and escrow.
+        private sealed class ListingVerdict
+        {
+            public string ItemKey, Stuff, Why;
+            public object Payloads;
+        }
 
         // Auctions and listings number separately, so an auction's id is kept apart by its sign.
         public static string MissingForListingCached(bool auction, long id, string itemKey, string stuffDefName,
                                                      System.Collections.Generic.IEnumerable<KmhThingPayload> payloads)
         {
             long key = auction ? -id - 1 : id;
-            if (_listingVerdicts.TryGetValue(key, out string known)) return known;
+            if (_listingVerdicts.TryGetValue(key, out ListingVerdict known)
+                && ReferenceEquals(known.Payloads, payloads)
+                && string.Equals(known.ItemKey, itemKey, System.StringComparison.Ordinal)
+                && string.Equals(known.Stuff, stuffDefName, System.StringComparison.Ordinal))
+                return known.Why;
             string why = MissingForListing(itemKey, stuffDefName, payloads);
             if (_listingVerdicts.Count > 4096) _listingVerdicts.Clear();
-            _listingVerdicts[key] = why;
+            _listingVerdicts[key] = new ListingVerdict { ItemKey = itemKey, Stuff = stuffDefName, Payloads = payloads, Why = why };
             return why;
         }
+
+        public static void ClearListingVerdicts() => _listingVerdicts.Clear();
 
         // Keyed on the state fingerprint: rows draw every frame, and a def database does not change mid-game.
         private static readonly System.Collections.Generic.Dictionary<string, string> _payloadVerdicts =
@@ -60,10 +70,13 @@ namespace KMHPatch.UI
             if (why == null && !string.IsNullOrEmpty(p.ScribeXml)
                 && !KmhThingScribe.ShapeMatches(p.ScribeXml, p.DefName, d => DefDatabase<ThingDef>.GetNamedSilentFail(d)?.thingClass,
                                                 n => GenTypes.GetTypeInAnyAssembly(n), out string refused))
+                // The reason quotes the depositor's saved XML, so it is drawn inert like any other player text.
                 why = refused != null && refused.Contains("not loaded")
-                    ? KmhText.Get("KMH_Item_NeedsContentPart", "Needs content this game does not have ({0}): a DLC or mod that is not active here.", refused)
+                    ? KmhText.Get("KMH_Item_NeedsContentPart", "Needs content this game does not have ({0}): a DLC or mod that is not active here.", KmhDisplayText.Inert(refused, 160))
                     : KmhText.Get("KMH_Item_CannotLoad", "Its saved copy cannot be loaded in this game.");
-            if (cacheKey != null) _payloadVerdicts[cacheKey] = why;
+            if (cacheKey == null) return why;
+            if (_payloadVerdicts.Count > 4096) _payloadVerdicts.Clear();
+            _payloadVerdicts[cacheKey] = why;
             return why;
         }
 
@@ -78,6 +91,14 @@ namespace KMHPatch.UI
         }
 
         public static bool IsAllowed(string defName) => DecisionFor(defName).Allowed;
-        public static string Tooltip(string defName) => KmhItemTooltipBuilder.For(defName);
+
+        // One wording everywhere, so a greyed row always explains itself the same way.
+        public static string Tooltip(string defName, KmhItemDecision decision)
+        {
+            string label = ItemLabels.ResolveLabel(defName);
+            if (!decision.Allowed) return $"{label}\n\n<color=#ff9a9a>Blocked: {decision.Reason}</color>";
+            string desc = DefDatabase<ThingDef>.GetNamedSilentFail(defName)?.description;
+            return string.IsNullOrEmpty(desc) ? label : $"{label}\n\n{desc}";
+        }
     }
 }

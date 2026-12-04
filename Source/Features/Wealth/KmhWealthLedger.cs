@@ -85,7 +85,7 @@ namespace KMHPatch.Features.Wealth
                 Verse.Map map = Verse.Find.CurrentMap;
                 if (map?.wealthWatcher == null) return;
                 int now = Verse.Find.TickManager?.TicksGame ?? 0;
-                if (now - _lastForcedRecountTick < RecountDebounceTicks) return;
+                if (!RecountDue(now, _lastForcedRecountTick)) return;
                 _lastForcedRecountTick = now;
                 map.wealthWatcher.ForceRecount(false);
             }

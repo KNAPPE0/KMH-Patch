@@ -64,6 +64,7 @@ namespace KMHPatch.Features.Global
         internal void MakeInert()
         {
             Name            = UI.KmhDisplayText.InertLine(Name ?? "", MaxName);
+            Status          = UI.KmhDisplayText.InertLine(Status ?? "", MaxShort);
             JoinEndpoint    = DirectoryParse.Endpoint(JoinEndpoint);
             Description     = UI.KmhDisplayText.Inert(Description ?? "", MaxDescription);
             DiscordUrl      = UI.KmhDisplayText.Inert(DiscordUrl ?? "", MaxUrl);
@@ -123,7 +124,7 @@ namespace KMHPatch.Features.Global
                 // Absent (older Global) must mean locked: offering a join the server then refuses is the worse failure.
                 RequiresPassword    = (bool?)o["requires_password"] ?? true,
                 FromPublicDirectory = true,
-                Status            = (string)o["status"] ?? "",
+                Status            = UI.KmhDisplayText.InertLine((string)o["status"] ?? "", MaxShort),
                 Players           = (int?)o["players"] ?? 0,
                 MaxPlayers        = (int?)o["max_players"] ?? 0,
                 Region            = UI.KmhDisplayText.Inert((string)o["region"] ?? "", MaxShort),

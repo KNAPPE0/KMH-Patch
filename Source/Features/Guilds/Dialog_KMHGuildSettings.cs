@@ -22,7 +22,9 @@ namespace KMHPatch.Features.Guilds
 
         public Dialog_KMHGuildSettings(GuildSettingsDto initial)
         {
-            _draft = initial ?? new GuildSettingsDto();
+            // A copy: the cached guild keeps showing its real settings after a cancel or a refused save.
+            _draft = initial == null ? new GuildSettingsDto()
+                   : Newtonsoft.Json.JsonConvert.DeserializeObject<GuildSettingsDto>(Newtonsoft.Json.JsonConvert.SerializeObject(initial));
             _siteTax    = _draft.SiteRewardSilverTaxPercent.ToString();
             _marketTax  = _draft.MarketplaceSaleTaxPercent.ToString();
             _memberCap  = _draft.MemberDailyWithdrawCap.ToString();
@@ -103,6 +105,8 @@ namespace KMHPatch.Features.Guilds
         }
 
         // The whole save is rejected if any field fails, so nothing is ever partially applied.
+        internal GuildSettingsDto DraftForTest => _draft;
+
         private bool TryCommitDraft()
         {
             if (!TryParseInt(_siteTax,   out int siteTax,   nonNegative: true,  fieldName: "Site reward tax")) return false;

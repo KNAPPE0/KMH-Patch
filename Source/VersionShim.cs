@@ -88,6 +88,11 @@ namespace KMHPatch
         private static PropertyInfo _versionProp;
         private static FieldInfo    _versionField;
 
+        public static string LoadedFrom
+        {
+            get { try { return typeof(CommonValues).Assembly.Location ?? ""; } catch { return ""; } }
+        }
+
         public static string ExecutableVersion
         {
             get
@@ -160,9 +165,17 @@ namespace KMHPatch
         public static bool ConnectTo(string host, int port) => ConnectTo(host, port, null);
 
         // With the listing's server id, a server running on this PC is dialled locally (KmhLocalServer).
-        public static bool ConnectTo(string host, int port, string expectedServerId)
+        public static bool ConnectTo(string host, int port, string expectedServerId) => Dial(host, port, expectedServerId);
+
+        private static bool Dial(string host, int port, string expectedServerId)
         {
             if (string.IsNullOrWhiteSpace(host) || port <= 0 || port > 65535) return false;
+            // RWT refuses a dial over a live session only after Ip/Port are overwritten, so check first.
+            if (!MayDial(NetworkState))
+            {
+                Diagnostics.KmhLog.Warn($"RWT connect refused: this game is still {NetworkState} - leave the current server first.");
+                return false;
+            }
             try
             {
                 TCPNetwork.Network.Ip = Features.Global.KmhLocalServer.DialHost(host, port, expectedServerId).Trim();
@@ -176,6 +189,10 @@ namespace KMHPatch
                 return false;
             }
         }
+
+        // An unreadable state dials as before, so a build whose session enum moved can still join.
+        internal static bool MayDial(string networkState)
+            => string.IsNullOrEmpty(networkState) || string.Equals(networkState, "Disconnected", StringComparison.Ordinal);
 
         // Disconnected, Connecting or Connected, as RWT's own session reports it.
         public static string NetworkState
@@ -222,39 +239,6 @@ namespace KMHPatch
                 _loginPrompt = login == null ? null : AccessTools.Method(login, "PromptCreateAccount", Type.EmptyTypes);
             }
             catch { }
-        }
-
-        private static bool       _changeVersionResolved;
-        private static MethodInfo _changeVersion;
-
-        // RWT's version downloader is absent before 26.7.25.1, so the browser offers a switch only when it exists.
-        private static MethodInfo ChangeVersionMethod()
-        {
-            if (!_changeVersionResolved)
-            {
-                _changeVersionResolved = true;
-                try
-                {
-                    Type t = ResolveType("RTClient", "VersionManager", "RTClient.Managers.VersionManager");
-                    _changeVersion = t == null ? null : AccessTools.Method(t, "ChangeVersion", new[] { typeof(string) });
-                }
-                catch { }
-            }
-            return _changeVersion;
-        }
-
-        public static bool CanChangeRwtVersion => ChangeVersionMethod() != null;
-
-        public static bool ChangeRwtVersion(string version)
-        {
-            MethodInfo m = ChangeVersionMethod();
-            if (m == null || string.IsNullOrWhiteSpace(version)) return false;
-            try { m.Invoke(null, new object[] { version.Trim() }); return true; }
-            catch (Exception ex)
-            {
-                Diagnostics.KmhLog.Warn($"RWT version switch failed: {ex.Message}");
-                return false;
-            }
         }
 
         // Known full names first, then any matching simple name under nsRoot: RWT moves dialogs between namespaces.

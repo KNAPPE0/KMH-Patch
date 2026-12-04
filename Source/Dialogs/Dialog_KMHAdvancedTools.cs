@@ -26,21 +26,7 @@ namespace KMHPatch.Dialogs
 
         protected override void DrawContents(Rect rect)
         {
-            float y = DialogLayout.DrawTitle(rect, "Advanced & tools");
-            DialogLayout.DrawSectionDivider(rect, ref y);
-
-            Rect box   = new Rect(0f, y, rect.width, DialogLayout.BodyHeight(rect, y));
-            float viewW = Mathf.Max(1f, box.width - DialogLayout.ScrollbarReserveWidth);
-
-            KmhStack measure = new KmhStack(viewW, true);
-            Body(measure);
-
-            Rect view = new Rect(0f, 0f, viewW, Mathf.Max(measure.Y + 8f, box.height));
-            Widgets.BeginScrollView(box, ref _scroll, view);
-            Body(new KmhStack(viewW, false));
-            Widgets.EndScrollView();
-
-            if (DialogLayout.DrawCloseButton(rect)) Close();
+            if (KmhStack.Page(rect, "Advanced & tools", ref _scroll, Body)) Close();
         }
 
         private void Body(KmhStack st)
@@ -65,7 +51,7 @@ namespace KMHPatch.Dialogs
 
             // On request only: run during the handshake, its durable flushes froze the game while a socket waited.
             // A developer's tool: it resets client caches, so it is offered only with dev mode or debug logging on.
-            if ((Prefs.DevMode || Diagnostics.KmhLog.DebugEnabled) && Tool(st, KMHTextures.Log, "Run Colony Nexus self-test",
+            if ((Prefs.DevMode || Diagnostics.KmhLog.DebugEnabled) && Diagnostics.KmhSelfTest.MayRunNow && Tool(st, KMHTextures.Log, "Run Colony Nexus self-test",
                     "Checks Colony Nexus's own logic and writes the result to its log. Takes a moment and talks to nothing."))
                 Diagnostics.KmhSelfTest.RunOnRequest();
 
@@ -97,7 +83,7 @@ namespace KMHPatch.Dialogs
                 if (!string.IsNullOrEmpty(KmhDispatcher.LastReceivedKind))
                 {
                     System.TimeSpan since = System.DateTime.UtcNow - KmhDispatcher.LastReceivedAt;
-                    st.Label($"<color=#A9AFB9>Last Colony Nexus packet: '{KmhDispatcher.LastReceivedKind}' " +
+                    st.Label($"<color=#A9AFB9>Last Colony Nexus packet: '{KmhDisplayText.InertLine(KmhDispatcher.LastReceivedKind, 64)}' " +
                              $"({(int)since.TotalSeconds}s ago, {KmhDispatcher.ReceivedCount} total this session)</color>");
                 }
             }

@@ -15,6 +15,8 @@ namespace KMHPatch.Features.Chat
         private static readonly Dictionary<string, long> _lastReadId = new Dictionary<string, long>(StringComparer.Ordinal);
         private static readonly Dictionary<string, long> _maxSeenId  = new Dictionary<string, long>(StringComparer.Ordinal);
         private static readonly Dictionary<string, int>  _unreadByChannel = new Dictionary<string, int>(StringComparer.Ordinal);
+        private static readonly HashSet<string> _snapshotSeen = new HashSet<string>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, long> _firstLive = new Dictionary<string, long>(StringComparer.Ordinal);
         private static volatile int _totalUnread;   // read lock-free by the per-frame tab glow
 
         private static long _generation;
@@ -34,14 +36,22 @@ namespace KMHPatch.Features.Chat
                 if (messages != null) foreach (ChatMessage m in messages) if (m != null) list.Add(MakeInert(m));
                 list.Sort((a, b) => a.Id.CompareTo(b.Id));
                 // An unchanged poll must not bump the generation (full relayout); Updated still fires for the badge.
-                if (!(_byChannel.TryGetValue(channel, out List<ChatMessage> had) && SameLines(had, list)))
+                // The first snapshot, not the first line: a live line that beat it must not make the whole history unread.
+                bool firstContact = _snapshotSeen.Add(channel);
+                if (firstContact || !(_byChannel.TryGetValue(channel, out List<ChatMessage> had) && SameLines(had, list)))
                 {
-                    bool firstContact = had == null;
                     _byChannel[channel] = list;
                     long top = list.Count > 0 ? list[list.Count - 1].Id : 0;
                     if (top > Get(_maxSeenId, channel)) _maxSeenId[channel] = top;
-                    // Only the very first sight of a channel counts as seen, or a refresh acknowledges what was never read.
-                    if (firstContact) _lastReadId[channel] = top;
+                    // Only the very first sight of a channel counts as seen, or a refresh acknowledges what was never read;
+                    // lines that arrived live before it stay unread, the history older than them does not.
+                    if (firstContact)
+                    {
+                        long firstLive = Get(_firstLive, channel), seen = firstLive > 0 ? 0 : top;
+                        _firstLive.Remove(channel);
+                        if (firstLive > 0) foreach (ChatMessage m in list) if (m.Id < firstLive && m.Id > seen) seen = m.Id;
+                        _lastReadId[channel] = Math.Max(Get(_lastReadId, channel), seen);
+                    }
                     _generation++;
                     RecomputeUnreadLocked();
                 }
@@ -85,17 +95,19 @@ namespace KMHPatch.Features.Chat
             lock (_lock)
             {
                 List<ChatMessage> list = Ring(m.Channel);
-                foreach (ChatMessage e in list) if (e.Id == m.Id) return;
+                // Lines are kept sorted by id, so only one older than the newest can be a redelivery.
                 bool inOrder = list.Count == 0 || list[list.Count - 1].Id < m.Id;
+                if (!inOrder) foreach (ChatMessage e in list) if (e.Id == m.Id) return;
                 list.Add(m);
                 if (!inOrder) list.Sort((a, b) => a.Id.CompareTo(b.Id));
                 // Global Chat only ever appends, and an open panel lays out every line a channel holds.
                 if (list.Count > MaxPerChannel) list.RemoveRange(0, list.Count - MaxPerChannel);
                 if (m.Id > Get(_maxSeenId, m.Channel)) _maxSeenId[m.Channel] = m.Id;
+                if (notify && !_snapshotSeen.Contains(m.Channel) && !_firstLive.ContainsKey(m.Channel)) _firstLive[m.Channel] = m.Id;
                 // The first history load is backlog, seen the way a first snapshot is; only later lines are unread.
                 if (!notify && m.Id > Get(_lastReadId, m.Channel)) _lastReadId[m.Channel] = m.Id;
                 _generation++;
-                RecomputeUnreadLocked();
+                RecountChannelLocked(m.Channel);
             }
             KmhCacheEvents.Raise(Updated, "Chat");
             if (!notify) return;
@@ -121,11 +133,6 @@ namespace KMHPatch.Features.Chat
         public static List<ChatMessage> Recent(string channel)
         {
             lock (_lock) return _byChannel.TryGetValue(channel ?? "", out List<ChatMessage> l) ? new List<ChatMessage>(l) : new List<ChatMessage>();
-        }
-
-        public static bool HasChannel(string channel)
-        {
-            lock (_lock) return _byChannel.ContainsKey(channel ?? "");
         }
 
         public static List<string> Channels()
@@ -162,6 +169,17 @@ namespace KMHPatch.Features.Chat
                 total += n;
             }
             _totalUnread = total;
+        }
+
+        // An append changes one channel's count, so a history load does not recount every channel per line.
+        private static void RecountChannelLocked(string channel)
+        {
+            long lastRead = Get(_lastReadId, channel);
+            int n = 0;
+            if (_byChannel.TryGetValue(channel, out List<ChatMessage> l)) foreach (ChatMessage m in l) if (m.Id > lastRead) n++;
+            int had = _unreadByChannel.TryGetValue(channel, out int h) ? h : 0;
+            _unreadByChannel[channel] = n;
+            _totalUnread = _totalUnread - had + n;
         }
 
         public static void MarkRead(string channel)
@@ -202,7 +220,7 @@ namespace KMHPatch.Features.Chat
 
         internal static void Clear()
         {
-            lock (_lock) { _byChannel.Clear(); _lastReadId.Clear(); _maxSeenId.Clear(); _unreadByChannel.Clear(); _totalUnread = 0; _generation++; }
+            lock (_lock) { _byChannel.Clear(); _lastReadId.Clear(); _maxSeenId.Clear(); _unreadByChannel.Clear(); _snapshotSeen.Clear(); _firstLive.Clear(); _totalUnread = 0; _generation++; }
         }
 
         // Server chat stays: it belongs to the session, which unlinking does not affect.

@@ -20,8 +20,10 @@ namespace KMHPatch.Features.Guilds
             KmhDispatcher.RegisterHandler(KmhProtocol.Kind.GuildInvitablesSnapshot,  OnInvitablesSnapshot);
         }
 
+        // Null until this server answers, so an empty answer is not read as "still loading"; dropped on a server switch.
         public static System.Collections.Generic.List<InvitablePlayerDto> Invitables { get; private set; }
-            = new System.Collections.Generic.List<InvitablePlayerDto>();
+
+        internal static void ForgetInvitables() => Invitables = null;
 
         public static bool RequestInvitables()
             => KmhDispatcher.Send(KmhProtocol.Kind.GuildInvitablesRequest, null);
@@ -112,10 +114,8 @@ namespace KMHPatch.Features.Guilds
                 return false;
             }
             // The server reads the tile only when the create-needs-a-hall rule is on, and ignores it otherwise.
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.GuildCreate, new { name = name, hall_tile = Treasury.EconomyCtx.CurrentTile() });
-            if (sent) KmhNotifications.Positive($"Creating guild {UI.KmhDisplayText.GuildName(name)}…");
-            else      KmhNotifications.NotConnected();
-            return sent;
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.GuildCreate, new { name = name, hall_tile = Treasury.EconomyCtx.CurrentTile() }),
+                                              $"Creating guild {UI.KmhDisplayText.GuildName(name)}…");
         }
 
         public static bool TryBuyPerk(string perkKey)
@@ -152,14 +152,8 @@ namespace KMHPatch.Features.Guilds
         public static bool TryWithdrawFromGuild(int amount)
         {
             if (amount <= 0) { KmhNotifications.Rejected("Enter a positive amount"); return false; }
-            string key = $"guild.withdraw|{amount}";
-            if (SubProtocol.KmhOpId.IsInFlight(key))
-            { KmhNotifications.Neutral("Withdraw already sent - waiting for the server."); return false; }
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.GuildWithdraw,
-                Treasury.EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object>
-                    { { "amount", amount } }), SubProtocol.KmhOpId.For(key));
-            if (!sent) { SubProtocol.KmhOpId.Settled(key); KmhNotifications.NotConnected(); }
-            return sent;
+            return SendOnce($"guild.withdraw|{amount}", KmhProtocol.Kind.GuildWithdraw,
+                Treasury.EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object> { { "amount", amount } }));
         }
 
         // The goods are delivered to the colony, like a treasury withdrawal; the server checks rank, cap and stock.
@@ -173,14 +167,8 @@ namespace KMHPatch.Features.Guilds
         {
             if (string.IsNullOrEmpty(value)) { KmhNotifications.Rejected("Item is missing"); return false; }
             if (qty <= 0) { KmhNotifications.Rejected("Quantity must be greater than 0"); return false; }
-            string key = $"guild.withdraw_item|{value}|{qty}";
-            if (SubProtocol.KmhOpId.IsInFlight(key))
-            { KmhNotifications.Neutral("Withdraw already sent - waiting for the server."); return false; }
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.GuildWithdrawItem,
-                Treasury.EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object>
-                    { { field, value }, { "qty", qty } }), SubProtocol.KmhOpId.For(key));
-            if (!sent) { SubProtocol.KmhOpId.Settled(key); KmhNotifications.NotConnected(); }
-            return sent;
+            return SendOnce($"guild.withdraw_item|{value}|{qty}", KmhProtocol.Kind.GuildWithdrawItem,
+                Treasury.EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object> { { field, value }, { "qty", qty } }));
         }
 
         public static bool TryTransferOwner(string username)
@@ -191,10 +179,7 @@ namespace KMHPatch.Features.Guilds
 
         public static bool TrySetMotd(string motd)
         {
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.GuildSetMotd, new { motd = motd ?? "" });
-            if (sent) KmhNotifications.Positive("MOTD update sent");
-            else      KmhNotifications.NotConnected();
-            return sent;
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.GuildSetMotd, new { motd = motd ?? "" }), "MOTD update sent");
         }
 
         public static bool TryProposeAlliance(string otherGuild)
@@ -225,17 +210,19 @@ namespace KMHPatch.Features.Guilds
                 return false;
             }
             // Sent as the typed DTO, so the wire shape matches the snapshot's settings sub-object byte for byte.
-            bool sent = KmhDispatcher.Send(KmhProtocol.Kind.GuildSaveSettings, settings);
-            if (sent) KmhNotifications.Positive("Settings save sent");
-            else      KmhNotifications.NotConnected();
-            return sent;
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.GuildSaveSettings, settings), "Settings save sent");
         }
 
         private static bool Send(string kind, object data, string opId = null)
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(kind, data, opId));
+
+        // One action key in flight at a time, settled again when the send never left.
+        private static bool SendOnce(string key, string kind, object data)
         {
-            bool sent = KmhDispatcher.Send(kind, data, opId);
-            if (!sent) KmhNotifications.NotConnected();
-            return sent;
+            if (SubProtocol.KmhOpId.IsInFlight(key)) { KmhNotifications.Neutral("Withdraw already sent - waiting for the server."); return false; }
+            if (Send(kind, data, SubProtocol.KmhOpId.For(key))) return true;
+            SubProtocol.KmhOpId.Settled(key);
+            return false;
         }
 
         private static bool SendAllianceAction(string kind, string otherGuild, string flashOnSent)
@@ -245,10 +232,7 @@ namespace KMHPatch.Features.Guilds
                 KmhNotifications.Rejected("Other guild name is required");
                 return false;
             }
-            bool sent = KmhDispatcher.Send(kind, new { other_guild = otherGuild });
-            if (sent) KmhNotifications.Positive(flashOnSent);
-            else      KmhNotifications.NotConnected();
-            return sent;
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(kind, new { other_guild = otherGuild }), flashOnSent);
         }
 
         private static bool SendMemberAction(string kind, string username, string flashOnSent)
@@ -258,10 +242,7 @@ namespace KMHPatch.Features.Guilds
                 KmhNotifications.Rejected("Username is empty");
                 return false;
             }
-            bool sent = KmhDispatcher.Send(kind, new { username = username });
-            if (sent) KmhNotifications.Positive(flashOnSent);
-            else      KmhNotifications.NotConnected();
-            return sent;
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(kind, new { username = username }), flashOnSent);
         }
 
         private static void OnSnapshot(KmhEnvelope env)

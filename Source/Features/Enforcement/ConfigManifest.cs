@@ -93,7 +93,12 @@ namespace KMHPatch.Features.Enforcement
         }
 
         // Owner-editable mods are left out entirely, not shipped and skipped at apply where a skip could be forgotten.
-        public static ConfigManifest Build(string configRoot, Func<string, bool> isSafe = null)
+        public static ConfigManifest Build(string configRoot, Func<string, bool> isSafe = null) => Build(configRoot, isSafe, hashed: true);
+
+        // The same files and sizes without reading them, for a preview that shows only counts and sizes.
+        public static ConfigManifest Sizes(string configRoot, Func<string, bool> isSafe = null) => Build(configRoot, isSafe, hashed: false);
+
+        private static ConfigManifest Build(string configRoot, Func<string, bool> isSafe, bool hashed)
         {
             ConfigManifest m = new ConfigManifest();
             if (string.IsNullOrEmpty(configRoot) || !Directory.Exists(configRoot)) return m;
@@ -116,13 +121,13 @@ namespace KMHPatch.Features.Enforcement
                 {
                     var info = new FileInfo(full);
                     if (info.Length > MaxFileBytes) continue;
-                    m.Entries.Add(new ConfigManifestEntry { Path = name, Size = info.Length, Hash = HashFile(full) });
+                    m.Entries.Add(new ConfigManifestEntry { Path = name, Size = info.Length, Hash = hashed ? HashFile(full) : "" });
                     m.TotalBytes += info.Length;
                 }
                 catch { /* an unreadable file is not part of the set; the rest still publish */ }
             }
 
-            m.Hash = HashOf(m.Entries);
+            m.Hash = hashed ? HashOf(m.Entries) : "";
             return m;
         }
 

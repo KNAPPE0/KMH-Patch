@@ -14,7 +14,18 @@ namespace KMHPatch.Features.Chat
         private readonly string _channel;
         private Vector2 _scroll;
         private string  _input = "";
-        private int _lastCount;
+        private string _countedChannel;
+        private long   _countedTop;
+
+        private static long TopId(List<ChatMessage> msgs) => msgs.Count > 0 ? msgs[msgs.Count - 1].Id : 0;
+
+        // Lines are sorted by id, so the new ones are a run at the end.
+        internal static int NewerThan(List<ChatMessage> msgs, long seenTop)
+        {
+            int n = 0;
+            for (int i = msgs.Count - 1; i >= 0 && msgs[i].Id > seenTop; i--) n++;
+            return n;
+        }
         // Media finishing its download moves every offset below it, so the view pins to a MESSAGE, not a pixel row.
         private long  _anchorId;
         private float _anchorOffset;
@@ -120,12 +131,12 @@ namespace KMHPatch.Features.Chat
         private List<ChatMessage> _measured = new List<ChatMessage>();
         private string _measuredChannel = "";
         private long   _measuredGeneration = -1;
-        private long   _measuredUiGeneration = -1;
         private bool   _measuredDiscordTag;
         private float  _measuredWidth = -1f;
 
-        // Line() renders linked names, staff badges and a setting too, and none of those bumps the chat generation.
-        private static long UiInputsGeneration => KmhCacheEvents.Generation;
+        // Line() renders linked names, staff badges and the theme too, none of which bumps the chat generation;
+        // the shared generation would relayout the whole log for every treasury or world push.
+        private (object, object, int, (int, bool, string, string, string, string, string), string) _measuredNames;
         private float[] _heights = new float[0];
         private float[] _imageH  = new float[0];
         private float[] _tops    = new float[0];
@@ -137,10 +148,10 @@ namespace KMHPatch.Features.Chat
         {
             float viewW = Mathf.Max(1f, box.width - DialogLayout.ScrollbarReserveWidth);
             long generation = ChatCache.Generation;
-            long uiGeneration = UiInputsGeneration;
+            var names = LinkedAccounts.LinkedAccountsCache.NamesKey;
             bool discordTag = KMHPatchMod.Settings?.ShowDiscordTag ?? true;
             bool stale = generation != _measuredGeneration
-                      || uiGeneration != _measuredUiGeneration
+                      || !names.Equals(_measuredNames)
                       || discordTag != _measuredDiscordTag
                       || !string.Equals(_measuredChannel, _channel, StringComparison.Ordinal)
                       || !Mathf.Approximately(_measuredWidth, viewW);
@@ -149,7 +160,7 @@ namespace KMHPatch.Features.Chat
             {
                 _measured = ChatCache.Recent(_channel);
                 _measuredChannel = _channel; _measuredGeneration = generation; _measuredWidth = viewW;
-                _measuredUiGeneration = uiGeneration; _measuredDiscordTag = discordTag;
+                _measuredNames = names; _measuredDiscordTag = discordTag;
                 if (_heights.Length < _measured.Count)
                 {
                     _heights = new float[_measured.Count];
@@ -182,8 +193,10 @@ namespace KMHPatch.Features.Chat
             Rect view = new Rect(0f, 0f, viewW, Mathf.Max(total, box.height));
             float maxScroll = Mathf.Max(0f, total - box.height);
 
-            int added = Mathf.Max(0, msgs.Count - _lastCount);
-            _lastCount = msgs.Count;
+            // Counted by id, not by length: a channel at its line cap stays the same length as new lines arrive.
+            if (_countedChannel != _channel) { _countedChannel = _channel; _countedTop = TopId(msgs); }
+            int added = NewerThan(msgs, _countedTop);
+            _countedTop = System.Math.Max(_countedTop, TopId(msgs));
 
             if (_pinnedBottom)
             {
@@ -312,12 +325,12 @@ namespace KMHPatch.Features.Chat
             // A Discord line relayed by a server names that server, so the relay is never taken for Colony Nexus's own.
             string place = m.FromDiscord ? m.RelayedBy ?? "" : m.Origin ?? "";
             string from = global && place.Length > 0 && place != "global" && place != "discord"
-                ? $" <color=#7F8794>· {(place.Length > 24 ? place.Substring(0, 23) + "…" : place)}</color>" : "";
+                ? $" <color=#7F8794>· {UI.KmhDisplayText.Inert(place, 24)}</color>" : "";
 
             string shown = ChatMediaLabel.DisplayBody(m.Body, m.ImageUrl, out bool compacted);
             if (compacted) shown = $"<color=#A9AFB9>[</color>{shown}<color=#A9AFB9>]</color>";
 
-            string atMe = ChatMentions.MentionsMe(m.Body, KmhSession.Me)
+            string atMe = ChatMentions.MentionsMe(m.Body, ChatMentions.SelfIn(m.Channel))
                 ? $"<color={UI.KmhTheme.Hex(UI.KmhTheme.Accent)}><b>@</b></color> " : "";
 
             return $"<color=#A9AFB9>{t}</color>  {atMe}{src}{badge}<color={nameHex}><b>{who}</b></color>{from}: "
@@ -428,7 +441,8 @@ namespace KMHPatch.Features.Chat
             if (failed != null)
             {
                 // An expired Discord signature answers 404 for ever: ask for a fresh url ONCE, then say so plainly.
-                if (!string.IsNullOrEmpty(m.MediaRef))
+                // A fresh link that failed too is shown as the failure below, not as another wait.
+                if (!string.IsNullOrEmpty(m.MediaRef) && ChatMediaRefreshClient.FreshUrlFor(m.MediaRef).Length == 0)
                 {
                     string gone = ChatMediaRefreshClient.GoneReasonFor(m.MediaRef);
                     if (gone != null)
@@ -511,8 +525,9 @@ namespace KMHPatch.Features.Chat
         }
 
         // Twitch and Vimeo are recognised as pages but only YouTube plays, so the rest must not offer a dead button.
+        // Both, or a server without video tools offers a button whose every click fails.
         internal static bool CanPlayHere(string watchUrl)
-            => ChatYouTube.Available && ChatYouTube.VideoIdOf(watchUrl).Length > 0;
+            => ChatYouTube.Available && ChatVideoServer.Available && ChatYouTube.VideoIdOf(watchUrl).Length > 0;
 
         private static void DrawWatchRow(Rect rect, string watchUrl)
         {
