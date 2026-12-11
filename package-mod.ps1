@@ -187,7 +187,7 @@ Remove-IfExists $Stage
 Remove-IfExists (Join-Path $PSScriptRoot "Releases\KMHPatch")
 New-Item -ItemType Directory -Path $Stage -Force | Out-Null
 
-foreach ($item in @("About", "1.6", "1.7", "Textures", "Languages", "LoadFolders.xml", "LICENSE", "PRIVACY.md", "SECURITY.md")) {
+foreach ($item in @("About", "1.6", "1.7", "Textures", "Languages", "LoadFolders.xml", "LICENSE", "REUSE-MANIFEST.md", "PRIVACY.md", "SECURITY.md")) {
     $src = Join-Path $PSScriptRoot $item
     if (Test-Path $src) {
         Write-Host "[mod] Staging $item"
@@ -231,7 +231,7 @@ try {
     $top = Split-Path $Stage -Leaf
     foreach ($required in @("$top/About/About.xml", "$top/LoadFolders.xml", "$top/1.6/Assemblies/KMHPatch.dll",
                             "$top/Languages/English/Keyed/KMH.xml", "$top/Languages/German/Keyed/KMH.xml",
-                            "$top/Languages/Spanish/Keyed/KMH.xml", "$top/PRIVACY.md")) {
+                            "$top/Languages/Spanish/Keyed/KMH.xml", "$top/PRIVACY.md", "$top/LICENSE", "$top/REUSE-MANIFEST.md")) {
         if (-not ($modCheck.Entries | Where-Object { $_.FullName -eq $required })) {
             throw "Mod zip is missing $required - the archive layout is wrong and RimWorld will not load the mod."
         }

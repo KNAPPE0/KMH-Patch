@@ -198,6 +198,18 @@ namespace KMHPatch.Diagnostics
                 return (ok, $"code={code} down={down} bare={bare} | {local} | {other}");
             });
 
+            Check("join ticket: Global's per-address limit waits its Retry-After without a word to the holding server", () =>
+            {
+                var busy = KmhJoinTicketClient.AfterRefusal(new GlobalHttp.Result { Status = 429, ErrorCode = "KMH-SEC-501", RetryAfter = TimeSpan.FromSeconds(41) });
+                var bare = KmhJoinTicketClient.AfterRefusal(new GlobalHttp.Result { Status = 429 });
+                var down = KmhJoinTicketClient.AfterRefusal(new GlobalHttp.Result { Status = 0 });
+                var no = KmhJoinTicketClient.AfterRefusal(new GlobalHttp.Result { Status = 403, ErrorCode = "KMH-PLY-999" });
+                var calls = KmhIlReader.CallsMadeBy("KMHPatch.Features.Global.KmhJoinTicketClient", "RunAsync");
+                bool ok = !busy.tell && busy.wait == TimeSpan.FromSeconds(41) && !bare.tell && bare.wait == TimeSpan.Zero
+                          && down.tell && no.tell && no.wait == TimeSpan.Zero && calls.Contains("AfterRefusal");
+                return (ok, $"429 tell={busy.tell} wait={busy.wait.TotalSeconds}s; bare 429 tell={bare.tell}; down tell={down.tell}; 403 tell={no.tell}; RunAsync calls AfterRefusal={calls.Contains("AfterRefusal")}");
+            });
+
             Check("join ticket: the server hears only which kind of unverified, never an address", () =>
             {
                 string got = string.Join(",", new[]
@@ -209,6 +221,13 @@ namespace KMHPatch.Diagnostics
                     KmhJoinTicketClient.ServerClass("KMH-PLY-999", "127.0.0.1:1"),
                 });
                 return (got == "signed_out,local_address,other_address,unconfirmed,unconfirmed", got);
+            });
+
+            Check("join ticket: the signed-out notice is queued past the hello, so it follows the ack and is not dropped", () =>
+            {
+                List<string> calls = KmhIlReader.CallsMadeBy("KMHPatch.Features.Global.KmhJoinTicketClient", "TellServer");
+                bool ok = calls.Contains("Later") && !calls.Contains("Post");
+                return (ok, ok ? "queued with KmhMainThread.Later" : "TellServer calls: " + string.Join(", ", calls));
             });
 
             Check("join ticket: a refusal is retried on a growing delay, and a sign-in mid-session presents at once", () =>
@@ -425,6 +444,101 @@ namespace KMHPatch.Diagnostics
                     Features.Account.KmhAccountStore.RootOverrideForTest = root;
                     Features.Account.KmhAccountStore.ResetForTest();
                     Features.Account.KmhDiscordLinkClient.Reset();
+                }
+            });
+
+            // Linked in game, the server heard nothing until the next join; confirming now asks it straight away.
+            Check("discord account page: confirming a Discord link asks the server in play to offer it, and a refused confirm asks nothing", () =>
+            {
+                bool http = GlobalHttp.SuppressForTest;
+                string root = Features.Account.KmhAccountStore.RootOverrideForTest;
+                Func<System.Net.Http.HttpRequestMessage, System.Net.Http.HttpResponseMessage> prior = GlobalHttp.RespondForTest;
+                Action after = Features.Account.KmhDiscordLinkClient.AfterLinked;
+                int status = 200, asked = 0;
+                try
+                {
+                    GlobalHttp.SuppressForTest = true;
+                    Features.Account.KmhAccountStore.RootOverrideForTest = System.IO.Path.Combine(
+                        System.IO.Path.GetTempPath(), "kmh-dsc-again-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                    Features.Account.KmhAccountStore.ResetForTest();
+                    Features.Account.KmhAccountStore.Save(GlobalHttp.BaseUrl, "test-token", new string('f', 32), "me");
+                    GlobalHttp.RespondForTest = req => new System.Net.Http.HttpResponseMessage((System.Net.HttpStatusCode)status)
+                        { Content = new System.Net.Http.StringContent(status == 200
+                            ? "{\"linked\":true,\"discord_id\":\"123456789012345678\",\"username\":\"selftest\"}" : "{}", System.Text.Encoding.UTF8, "application/json") };
+                    Features.Account.KmhDiscordLinkClient.AfterLinked = () => asked++;
+                    // An older link waits for one confirmation too, through ConfirmExisting rather than Confirm.
+                    int Confirmed(bool older)
+                    {
+                        Features.Account.KmhDiscordLinkClient.Reset();
+                        Features.Account.KmhDiscordLinkClient.Apply(Newtonsoft.Json.Linq.JObject.Parse(older
+                            ? "{\"linked\":true,\"needs_reconfirm\":true,\"discord_id\":\"123456789012345678\",\"username\":\"selftest\"}"
+                            : "{\"linked\":false,\"pending\":{\"discord_id\":\"123456789012345678\",\"username\":\"selftest\",\"expires_at\":"
+                              + DateTimeOffset.UtcNow.AddMinutes(10).ToUnixTimeSeconds() + "}}"));
+                        int before = asked;
+                        if (older) Features.Account.KmhDiscordLinkClient.ConfirmExisting(); else Features.Account.KmhDiscordLinkClient.Confirm();
+                        for (int i = 0; i < 300 && Features.Account.KmhDiscordLinkClient.Busy; i++) System.Threading.Thread.Sleep(10);
+                        KmhMainThread.PumpForTest();
+                        return asked - before;
+                    }
+                    int linked = Confirmed(false), reconfirmed = Confirmed(true);
+                    status = 409;
+                    int refused = Confirmed(false), refusedOlder = Confirmed(true);
+                    return (linked == 1 && reconfirmed == 1 && refused == 0 && refusedOlder == 0,
+                            $"asked after a confirm={linked}, a reconfirm={reconfirmed} (want 1 each); after refused ones={refused},{refusedOlder} (want 0)");
+                }
+                finally
+                {
+                    Features.Account.KmhDiscordLinkClient.AfterLinked = after;
+                    GlobalHttp.RespondForTest = prior;
+                    GlobalHttp.SuppressForTest = http;
+                    Features.Account.KmhAccountStore.RootOverrideForTest = root;
+                    Features.Account.KmhAccountStore.ResetForTest();
+                    Features.Account.KmhDiscordLinkClient.Reset();
+                }
+            });
+
+            Check("join ticket: after a Discord link, a fresh ticket goes only to the server that verified this session, and its refusal keeps the session verified", () =>
+            {
+                var had = Features.Global.KmhJoinTicketClient.SaveForTest();
+                bool hadSent = Features.Global.KmhJoinTicketClient.TicketSentForTest;
+                string hadNonce = Features.Global.KmhJoinTicketClient.SessionNonce, hadServer = SubProtocol.KmhDispatcher.ServerId;
+                var sent = new List<string>();
+                const string Srv = "selftest-again", Nonce = "n0nce-again-0123456789";
+                Newtonsoft.Json.Linq.JObject Ticket(string server, string nonce)
+                    => Newtonsoft.Json.Linq.JObject.Parse($"{{\"version\":2,\"server_id\":\"{server}\",\"session_nonce\":\"{nonce}\"}}");
+                Features.Global.KmhJoinTicketClient.SendAgainForTest = t => sent.Add((string)t["server_id"]);
+                Features.Global.KmhJoinTicketClient.FreshTicketForTest = s => System.Threading.Tasks.Task.FromResult(Ticket(s, Nonce));
+                try
+                {
+                    int session = SubProtocol.KmhDispatcher.SessionGeneration;
+                    SubProtocol.KmhDispatcher.ServerId = Srv;
+                    Features.Global.KmhJoinTicketClient.SessionNonce = Nonce;
+                    Features.Global.KmhJoinTicketClient.RestoreForTest((session, false, Srv));
+                    bool unverified = Features.Global.KmhJoinTicketClient.PresentAgainForDiscord();
+                    Features.Global.KmhJoinTicketClient.RestoreForTest((session, true, "another-server"));
+                    bool elsewhere = Features.Global.KmhJoinTicketClient.PresentAgainForDiscord();
+                    Features.Global.KmhJoinTicketClient.RestoreForTest((session, true, Srv));
+                    bool here = Features.Global.KmhJoinTicketClient.PresentAgainForDiscord();
+                    for (int i = 0; i < 200 && sent.Count == 0; i++) { KmhMainThread.PumpForTest(); System.Threading.Thread.Sleep(10); }
+                    bool reached = sent.Count == 1 && sent[0] == Srv;
+                    bool otherNonce = !Features.Global.KmhJoinTicketClient.SendAgain(session, Srv, Ticket(Srv, "another-nonce-0000000"));
+                    bool oldSession = !Features.Global.KmhJoinTicketClient.SendAgain(session - 1, Srv, Ticket(Srv, Nonce));
+                    Features.Global.KmhJoinTicketClient.TicketSentForTest = true;
+                    Features.Global.KmhJoinTicketClient.SendAgain(session, Srv, Ticket(Srv, Nonce));
+                    Features.Global.KmhJoinTicketClient.ApplyVerdict(false, false, "selftest refusal", "");
+                    bool kept = Features.Global.KmhJoinTicketClient.ApprovableServer(session) == Srv;
+                    bool ok = !unverified && !elsewhere && here && reached && otherNonce && oldSession && kept;
+                    return (ok, $"unverified={unverified} otherServer={elsewhere} (want false); verifiedHere={here} sent={string.Join(",", sent)}; "
+                              + $"otherNonceRefused={otherNonce} oldSessionRefused={oldSession}; verifiedAfterRefusal={kept}");
+                }
+                finally
+                {
+                    Features.Global.KmhJoinTicketClient.SendAgainForTest = null;
+                    Features.Global.KmhJoinTicketClient.FreshTicketForTest = null;
+                    Features.Global.KmhJoinTicketClient.TicketSentForTest = hadSent;
+                    Features.Global.KmhJoinTicketClient.SessionNonce = hadNonce;
+                    Features.Global.KmhJoinTicketClient.RestoreForTest(had);
+                    SubProtocol.KmhDispatcher.ServerId = hadServer;
                 }
             });
 
@@ -689,6 +803,43 @@ namespace KMHPatch.Diagnostics
                 }
                 finally
                 {
+                    ws.WindowOfType<Features.Comms.Dialog_KMHComms>()?.Close(false);
+                    Features.Comms.KmhChatHotkey.RestoreForTest(saved);
+                }
+            });
+
+            Check("chat key: whatever Keyboard config binds it to, a key or a mouse button, opens and closes chat, and the old binding stops", () =>
+            {
+                Verse.KeyBindingDef def = Features.Comms.KmhChatHotkey.Binding;
+                Verse.WindowStack ws = Verse.Find.WindowStack;
+                if (def == null || !Verse.KeyPrefs.KeyPrefsData.keyPrefs.TryGetValue(def, out Verse.KeyBindingData data)) return (false, "the KMH_OpenChat binding did not load");
+                if (ws == null || ws.IsOpen<Features.Comms.Dialog_KMHComms>() || ws.IsOpen<Features.Comms.Dialog_KMHChatPopout>())
+                    return (false, KmhSelfTestResult.SkipPrefix + "needs a window stack with no chat window open");
+                UnityEngine.KeyCode a0 = data.keyBindingA, b0 = data.keyBindingB;
+                UnityEngine.Event e0 = UnityEngine.Event.current;
+                var saved = Features.Comms.KmhChatHotkey.SaveForTest();
+                bool Press(UnityEngine.Event ev)
+                {
+                    UnityEngine.Event.current = ev;
+                    Features.Comms.KmhChatHotkey.OnLowPriorityShortcuts();
+                    return ws.IsOpen<Features.Comms.Dialog_KMHComms>();
+                }
+                try
+                {
+                    Features.Comms.KmhChatHotkey.LastOpened = Features.Comms.KmhChatHotkey.Surface.Hub;
+                    data.keyBindingA = UnityEngine.KeyCode.Mouse4; data.keyBindingB = UnityEngine.KeyCode.None;
+                    bool mouseOpens = Press(new UnityEngine.Event { type = UnityEngine.EventType.MouseDown, button = 4 });
+                    data.keyBindingA = UnityEngine.KeyCode.F12;
+                    bool oldIgnored = Press(new UnityEngine.Event { type = UnityEngine.EventType.MouseDown, button = 4 });
+                    bool keyCloses = !Press(new UnityEngine.Event { type = UnityEngine.EventType.KeyDown, keyCode = UnityEngine.KeyCode.F12 });
+                    bool defaultIgnored = !Press(new UnityEngine.Event { type = UnityEngine.EventType.KeyDown, keyCode = def.defaultKeyCodeA });
+                    return (mouseOpens && oldIgnored && keyCloses && defaultIgnored,
+                            $"bound to Mouse4, its press opened chat={mouseOpens}; rebound to F12, Mouse4 changed nothing={oldIgnored}, F12 closed it={keyCloses}, the default key did nothing={defaultIgnored}");
+                }
+                finally
+                {
+                    data.keyBindingA = a0; data.keyBindingB = b0;
+                    UnityEngine.Event.current = e0;
                     ws.WindowOfType<Features.Comms.Dialog_KMHComms>()?.Close(false);
                     Features.Comms.KmhChatHotkey.RestoreForTest(saved);
                 }

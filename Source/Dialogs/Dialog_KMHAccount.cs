@@ -80,7 +80,7 @@ namespace KMHPatch.Dialogs
             _scroll.y = KmhScroll.Clamp(_scroll.y, viewH, content.height);
             Widgets.BeginScrollView(content, ref _scroll, viewRect);
 
-            Listing_Standard listing = new Listing_Standard();
+            Listing_Standard listing = DialogLayout.OneColumnListing();
             listing.Begin(viewRect);
 
             float measured = viewH;
@@ -94,7 +94,7 @@ namespace KMHPatch.Dialogs
                 listing.Label($"<color=#9AA4B2>Directory: {DirectoryLabel()}</color>");
                 listing.GapLine(10f);
 
-                // All links before the settings: under the privacy rows Discord fell off the bottom of the window.
+                // All links before the settings.
                 DrawUsername(listing);
                 DrawSteam(listing);
                 DrawServerVerification(listing);
@@ -692,7 +692,7 @@ namespace KMHPatch.Dialogs
         internal static string DiscordName(string username)
         {
             string u = KmhDisplayText.Inert(username ?? "", 64);
-            if (u.Length == 0) return KmhText.Get("KMH_Account_DiscordUnknownName", "unknown username");
+            if (u.Length == 0) return KmhText.Get("KMH_Account_DiscordUnknownName", "account");
             return u.IndexOf('#') >= 0 ? u : "@" + u;
         }
 

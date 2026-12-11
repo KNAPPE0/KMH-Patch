@@ -33,6 +33,7 @@ namespace KMHPatch.Patches
             "report status",
             "error offer",
             "join hydration",
+            "world packets",
             "site markers",
             "roads",
         };
@@ -61,9 +62,13 @@ namespace KMHPatch.Patches
             Features.Reports.KmhMyReports.Tick,
             Features.Reports.KmhErrorOffer.Tick,
             SubProtocol.KmhHandshakeHandler.RetryPendingHydration,
-            // Both reconciles check for a world themselves, so there is nothing to gate here.
-            () => Features.Sites.WorldComponent_KMHSiteMarkers.TryReconcile(0.5f),
-            () => Features.Roadworks.WorldComponent_KMHRoads.TryReconcile(0.5f),
+            Patch_RwtWorldHold.Pump,
+            Patch_RwtTransfers.Pump,
+            Patch_RwtSaves.Pump,
+            Patch_RwtSettlementIcon.Preload,
+            // Both check for a world themselves; neither may change it while a load or generation runs on another thread.
+            () => { if (!LongEventHandler.AnyEventNowOrWaiting) Features.Sites.WorldComponent_KMHSiteMarkers.TryReconcile(0.5f); },
+            () => { if (!LongEventHandler.AnyEventNowOrWaiting) Features.Roadworks.WorldComponent_KMHRoads.TryReconcile(0.5f); },
         };
 
         private static readonly long[] Timings = new long[Steps.Length];

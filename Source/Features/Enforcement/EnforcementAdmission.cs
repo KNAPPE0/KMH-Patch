@@ -31,14 +31,18 @@ namespace KMHPatch.Features.Enforcement
 
         internal static void Reset()
         {
-            Pending = Verified = false;
+            Pending = Verified = IdentityHeld = false;
             Id = _serverId = _hash = null;
             _generation = 0;
         }
 
+        // Held for sign-in only: no settings to verify, so the join ticket is what releases it and only control messages go.
+        internal static bool IdentityHeld { get; private set; }
+
         internal static bool Begin(KmhEnvelope env)
         {
-            if (!env.GetBool("admission_required")) return true;
+            if (!env.GetBool("admission_required")) { IdentityHeld = false; return true; }
+            if (!env.GetBool("enforcement_enabled") && env.GetBool("identity_required")) { IdentityHeld = true; return true; }
             if (!(env.GetString("capabilities") ?? "").Split(',').Contains(Capability)
                 || !env.GetBool("enforcement_enabled")
                 || string.IsNullOrEmpty(env.GetString("admission_id")) || string.IsNullOrEmpty(env.GetString("server_id")))
@@ -60,7 +64,8 @@ namespace KMHPatch.Features.Enforcement
             || kind == KmhProtocol.Kind.Ping || kind == KmhProtocol.Kind.Pong
             || kind == KmhProtocol.Kind.EnforcementSnapshot || kind == KmhProtocol.Kind.EnforcementSnapshotRequest
             || kind == KmhProtocol.Kind.EnforcementProfileRequest || kind == KmhProtocol.Kind.EnforcementProfileBegin
-            || kind == KmhProtocol.Kind.EnforcementProfileChunk || kind == KmhProtocol.Kind.EnforcementProfileEnd;
+            || kind == KmhProtocol.Kind.EnforcementProfileChunk || kind == KmhProtocol.Kind.EnforcementProfileEnd
+            || kind == KmhProtocol.Kind.JoinTicket || kind == KmhProtocol.Kind.JoinVerified;
 
         internal static object Bind(object data)
         {
@@ -93,7 +98,7 @@ namespace KMHPatch.Features.Enforcement
         internal static bool ReceiveGlobalData()
         {
             if (Pending && !Verified) { Fail("Server data arrived before config verification."); return false; }
-            Pending = false;
+            Pending = IdentityHeld = false;
             return true;
         }
 

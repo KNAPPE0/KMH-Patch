@@ -88,4 +88,40 @@ namespace KMHPatch.Patches
             __result *= RwtSyncedSites.WorkSiteScale(all, own);
         }
     }
+
+    // RWT records each new quest site and every other player gets a lootable copy of it, rebuilt at each of their logins.
+    // A quest site stays on its own world; its removal is still reported, so records made before this are cleared.
+    internal static class Patch_RwtPrivateQuestSites
+    {
+        internal static bool Applied { get; private set; }
+        internal static int KeptPrivate { get; private set; }
+
+        public static void TryApply(Harmony harmony)
+        {
+            try
+            {
+                string ns = RwtCompat.ClientNsRoot;
+                Type add = RwtCompat.ResolveType(ns, "Patch_WorldObjectsHolder_Add", ns + ".Patches.Patch_WorldObjectsHolder_Add");
+                System.Reflection.MethodInfo post = add == null ? null : AccessTools.Method(add, "DoPost");
+                if (post == null || post.GetParameters().Length != 1 || post.GetParameters()[0].ParameterType != typeof(WorldObject))
+                {
+                    Diagnostics.KmhLog.Info("Quest sites: this RWT build reports no new world objects - nothing to keep private.");
+                    return;
+                }
+                harmony.Patch(post, prefix: new HarmonyMethod(typeof(Patch_RwtPrivateQuestSites).GetMethod(nameof(KeepPrivate), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)));
+                Applied = true;
+                Diagnostics.KmhLog.Info("Quest sites: your new quest sites are not sent to the server, so no other player gets a copy to loot.");
+            }
+            catch (Exception ex) { Diagnostics.KmhLog.Warn($"Quest sites setup threw: {ex.Message}"); }
+        }
+
+        private static bool KeepPrivate(WorldObject __0)
+        {
+            if (!IsPrivate(__0)) return true;
+            KeptPrivate++;
+            return false;
+        }
+
+        internal static bool IsPrivate(WorldObject o) => o is Site site && RwtSyncedSites.IsOwn(site);
+    }
 }

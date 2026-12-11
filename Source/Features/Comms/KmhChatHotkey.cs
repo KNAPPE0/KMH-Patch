@@ -25,12 +25,20 @@ namespace KMHPatch.Features.Comms
         internal static void OnLowPriorityShortcuts()
         {
             Event e = Event.current;
-            if (e == null || e.type != EventType.KeyDown) return;
             KeyBindingDef def = Binding;
-            if (def == null || !def.KeyDownEvent) return;
+            if (e == null || def == null || !Pressed(def, e)) return;
             e.Use();
             Activate();
         }
+
+        // 1.7's Keyboard config also binds mouse buttons; 1.6's KeyDownEvent reads keys only, so a button is matched here.
+        private static bool Pressed(KeyBindingDef def, Event e)
+            => e.type == EventType.KeyDown ? def.KeyDownEvent
+             : e.type == EventType.MouseDown && e.button >= 0 && e.button <= 6 && IsBound(def, KeyCode.Mouse0 + e.button);
+
+        private static bool IsBound(KeyBindingDef def, KeyCode key)
+            => KeyPrefs.KeyPrefsData.GetBoundKeyCode(def, KeyPrefs.BindingSlot.A) == key
+            || KeyPrefs.KeyPrefsData.GetBoundKeyCode(def, KeyPrefs.BindingSlot.B) == key;
 
         internal enum Step { CloseHub, FocusPopout, OpenPopout, OpenHub }
 

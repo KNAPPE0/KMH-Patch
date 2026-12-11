@@ -73,7 +73,7 @@ namespace KMHPatch.Tabs
                     _viewHeight = _measuredHeight;
 
                 // Measured rather than assumed: the connection block is 1-4 lines and wraps at narrow widths.
-                Listing_Standard header = new Listing_Standard();
+                Listing_Standard header = DialogLayout.OneColumnListing();
                 header.Begin(rect);
                 DrawBrandRow(header.GetRect(TitleRowH));
                 header.Gap(6f);
@@ -122,7 +122,7 @@ namespace KMHPatch.Tabs
 
             Widgets.BeginScrollView(rect, ref _scroll, viewRect);
 
-            Listing_Standard listing = new Listing_Standard();
+            Listing_Standard listing = DialogLayout.OneColumnListing();
             listing.Begin(viewRect);
 
             float measured = viewH;

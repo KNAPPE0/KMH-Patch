@@ -42,18 +42,39 @@ namespace KMHPatch.Features.Global
         {
             bool ok = env?.GetBool("ok") ?? false;
             string reason = env?.GetString("reason") ?? "";
-            KmhMainThread.Post(() =>
+            bool refused = !ok && (env?.GetBool("refused") ?? false);
+            string resume = ok ? env?.GetString("resume") ?? "" : "";
+            KmhMainThread.Post(() => ApplyVerdict(ok, refused, reason, resume));
+        }
+
+        internal static void ApplyVerdict(bool ok, bool refused, string reason, string resume)
+        {
+            // Final: the server is closing this connection because the sign-in was not confirmed.
+            if (refused)
             {
-                // An older server answers a no-ticket notice as a failed ticket; only a ticket actually sent has a verdict.
-                if (!_ticketSent) return;
-                Verified = ok;
-                VerifiedV2ServerId = ok ? _sentV2For : "";
-                if (ok) { Problem = ""; ServerRefusal = ""; _failures = 0; _nextTryUtc = DateTime.MaxValue; return; }
-                Problem = ServerRefused;
-                ServerRefusal = reason;
-                Failed();
-                if (reason.Length > 0) KmhLog.Debug($"Global: this server did not verify the join ticket - {reason}");
-            });
+                KMHPatch.Notifications.KmhNotifications.AfterLeaving(UI.KmhText.Get("KMH_Join_SignInRefused",
+                    "This server did not admit you: {0}.",
+                    UI.KmhDisplayText.InertLine(reason.Length > 0 ? reason : "?", 200)));
+                return;
+            }
+            // An older server answers a no-ticket notice as a failed ticket; only a ticket actually sent has a verdict.
+            if (!_ticketSent) return;
+            // A later ticket of an admitted session that is refused leaves the session as the first one verified it.
+            bool again = _again;
+            _again = false;
+            if (again && !ok) { KmhLog.Debug($"Global: the server did not take a fresh join ticket - {reason}"); return; }
+            Verified = ok;
+            VerifiedV2ServerId = ok ? _sentV2For : "";
+            if (ok)
+            {
+                Problem = ""; ServerRefusal = ""; _failures = 0; _nextTryUtc = DateTime.MaxValue;
+                if (resume.Length > 0) KmhAccountStore.SetResumeKey(_serverId, resume);
+                return;
+            }
+            Problem = ServerRefused;
+            ServerRefusal = reason;
+            Failed();
+            if (reason.Length > 0) KmhLog.Debug($"Global: this server did not verify the join ticket - {reason}");
         }
 
         // The server is told which kind of unverified this is, so it never asks a signed-in player to sign in.
@@ -62,6 +83,8 @@ namespace KMHPatch.Features.Global
             if (string.IsNullOrEmpty(serverId)) return;
             int session = KmhDispatcher.SessionGeneration;
             if (session != _session || !string.Equals(serverId, _serverId, StringComparison.Ordinal)) BeginSession(session, serverId);
+            // Every later hello of the session asks again; a ticket sent and not refused already answers them all.
+            else if (_ticketSent && Problem.Length == 0) return;
             // Read now, from the connection itself: the server id is only what the far end claimed to be.
             Dialled = Catalog.CatalogPushGuard.CurrentEndpoint();
             string token = KmhAccountStore.TokenFor(GlobalHttp.BaseUrl);
@@ -81,31 +104,90 @@ namespace KMHPatch.Features.Global
                 catch (Exception ex)
                 {
                     KmhLog.Debug($"Global: join ticket request failed ({ex.GetType().Name})");
-                    KmhMainThread.Post(() => { if (session == _session) { Problem = Unreachable; Failed(); } });
+                    KmhMainThread.Post(() =>
+                    {
+                        if (session != _session) return;
+                        Problem = Unreachable;
+                        Failed();
+                        // A server holding the join for a sign-in hears now, not at its timeout.
+                        TellServer(session, serverId, ServerClass(Unreachable, dialled));
+                    });
                 }
                 finally { Interlocked.CompareExchange(ref _runningFor, -1, session); }
             });
         }
 
-        private static async Task RunAsync(string serverId, string dialled, int session, string token)
+        // Every ticket of a session is asked for here, so a later one is bound exactly like the first.
+        private static async Task<GlobalHttp.Result> RequestTicketAsync(string serverId, string dialled, string token)
         {
             // Bound to the endpoint actually dialled, so a server claiming another's id gets nothing to replay there.
-            string json = RequestBody(serverId, dialled);
+            string json = RequestBody(serverId, await LanLiteralAsync(dialled).ConfigureAwait(false));
             // Bound to the running Steam account so a credential copied onto another account cannot mint a ticket.
             ulong steam = Account.KmhSteamPersona.SteamId64();
             string path = "/api/v1/player/join-ticket" + (steam > 0 ? "?steam_id=" + steam : "");
-            GlobalHttp.Result r = await GlobalHttp.PostAsync(path, json, token,
-                                                             CancellationToken.None).ConfigureAwait(false);
+            return await GlobalHttp.PostAsync(path, json, token, CancellationToken.None).ConfigureAwait(false);
+        }
+
+        internal static Func<string, Task<JObject>> FreshTicketForTest;
+        internal static Action<JObject> SendAgainForTest;
+        // Set while a later ticket of this session is out, so its refusal cannot undo the first verdict.
+        private static bool _again;
+
+        // A Discord linked during a game reaches the server only in a ticket: a fresh one lets it ask now, not at the next join.
+        public static bool PresentAgainForDiscord()
+        {
+            int session = KmhDispatcher.SessionGeneration;
+            string server = ApprovableServer(session);
+            if (server.Length == 0 || server != KmhDispatcher.ServerId) return false;
+            if (Interlocked.CompareExchange(ref _runningFor, session, -1) != -1) return false;
+            string dialled = Dialled;
+            Task.Run(async () =>
+            {
+                try
+                {
+                    JObject ticket = await (FreshTicketForTest ?? (s => FreshTicketAsync(s, dialled)))(server).ConfigureAwait(false);
+                    if (ticket != null) KmhMainThread.Post(() => SendAgain(session, server, ticket));
+                }
+                catch (Exception ex) { KmhLog.Debug($"Global: no fresh join ticket after the Discord link ({ex.GetType().Name})"); }
+                finally { Interlocked.CompareExchange(ref _runningFor, -1, session); }
+            });
+            return true;
+        }
+
+        private static async Task<JObject> FreshTicketAsync(string serverId, string dialled)
+        {
+            string token = KmhAccountStore.TokenFor(GlobalHttp.BaseUrl);
+            if (token.Length == 0) return null;
+            GlobalHttp.Result r = await RequestTicketAsync(serverId, dialled, token).ConfigureAwait(false);
+            if (r.Ok && r.Body != null) return r.Body;
+            KmhLog.Debug($"Global: no fresh join ticket after the Discord link ({RefusalCode(r)})");
+            return null;
+        }
+
+        // Only to the session and server that verified the first, and only a v2 ticket bound to this session.
+        internal static bool SendAgain(int session, string server, JObject ticket)
+        {
+            if (ApprovableServer(session) != server || KmhDispatcher.ServerId != server || !IsV2TicketFor(ticket, server, SessionNonce)) return false;
+            _again = true;
+            if (SendAgainForTest != null) SendAgainForTest(ticket);
+            else KmhDispatcher.Send(KmhProtocol.Kind.JoinTicket, new { ticket, unverified = "" });
+            return true;
+        }
+
+        private static async Task RunAsync(string serverId, string dialled, int session, string token)
+        {
+            GlobalHttp.Result r = await RequestTicketAsync(serverId, dialled, token).ConfigureAwait(false);
             if (!r.Ok || r.Body == null)
             {
                 string code = RefusalCode(r);
+                (bool tell, TimeSpan wait) next = AfterRefusal(r);
                 KmhLog.Debug($"Global: no join ticket ({code})");
                 KmhMainThread.Post(() =>
                 {
                     if (!StillSameSession(session, serverId, _session, _serverId)) return;
                     Problem = code;
-                    Failed();
-                    TellServer(session, serverId, ServerClass(code, dialled));
+                    Failed(next.wait);
+                    if (next.tell) TellServer(session, serverId, ServerClass(code, dialled));
                 });
                 return;
             }
@@ -143,10 +225,14 @@ namespace KMHPatch.Features.Global
             return TimeSpan.FromSeconds(s);
         }
 
-        private static void Failed()
+        // Global's per-address limit is no verdict: players sharing an address wait as told while the server holds the join.
+        internal static (bool tell, TimeSpan wait) AfterRefusal(GlobalHttp.Result r)
+            => r != null && r.RateLimited ? (false, r.RetryAfter) : (true, TimeSpan.Zero);
+
+        private static void Failed(TimeSpan wait = default)
         {
             _failures++;
-            _nextTryUtc = DateTime.UtcNow + Backoff(_failures);
+            _nextTryUtc = DateTime.UtcNow + (wait > TimeSpan.Zero ? wait : Backoff(_failures));
         }
 
         internal static string RefusalCode(GlobalHttp.Result r)
@@ -164,13 +250,39 @@ namespace KMHPatch.Features.Global
             return "unconfirmed";
         }
 
-        // Posted, so a notice made while the hello is still being handled follows the ack rather than racing it.
+        // Queued even on the main thread: run inside the hello, it went before the ack and was dropped.
+        // The key goes only to the server that issued it, and only where that server may admit on its own record.
         private static void TellServer(int session, string serverId, string unverified)
-            => KmhMainThread.Post(() =>
+            => KmhMainThread.Later(() =>
             {
                 if (!StillSameSession(session, serverId, KmhDispatcher.SessionGeneration, KmhDispatcher.ServerId)) return;
-                KmhDispatcher.Send(KmhProtocol.Kind.JoinTicket, new { ticket = (object)null, unverified });
+                string resume = unverified == "local_address" || unverified == "unconfirmed" ? KmhAccountStore.ResumeKeyFor(serverId) : "";
+                KmhDispatcher.Send(KmhProtocol.Kind.JoinTicket, new { ticket = (object)null, unverified, resume });
             });
+
+        // A LAN name (box.lan, localhost) as the literal address it reached: Global accepts a local address only as a literal.
+        internal static async Task<string> LanLiteralAsync(string dialled, Func<string, Task<System.Net.IPAddress[]>> resolve = null)
+        {
+            string e = (dialled ?? "").Trim();
+            int colon = e.LastIndexOf(':');
+            if (colon <= 0 || colon == e.Length - 1) return dialled;
+            string host = e.Substring(0, colon).Trim('[', ']'), port = e.Substring(colon + 1);
+            if (System.Net.IPAddress.TryParse(host, out _)) return dialled;
+            System.Net.IPAddress[] found;
+            try
+            {
+                Task<System.Net.IPAddress[]> lookup = (resolve ?? System.Net.Dns.GetHostAddressesAsync)(host);
+                found = await Task.WhenAny(lookup, Task.Delay(3000)).ConfigureAwait(false) == lookup ? await lookup.ConfigureAwait(false) : null;
+            }
+            catch (Exception) { found = null; }
+            foreach (System.Net.IPAddress ip in found ?? Array.Empty<System.Net.IPAddress>())
+            {
+                System.Net.IPAddress a = ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
+                string literal = a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? "[" + a + "]" : a.ToString();
+                if (IsLocalAddress(literal + ":" + port)) return literal + ":" + port;
+            }
+            return dialled;
+        }
 
         internal static string ProblemText(string problem, string serverRefusal, string dialled, string publicEndpoint)
         {
@@ -245,7 +357,7 @@ namespace KMHPatch.Features.Global
             _session = session; _serverId = serverId ?? "";
             Verified = false; Problem = ""; ServerRefusal = ""; Dialled = "";
             _ticketSent = false; _failures = 0; _nextTryUtc = DateTime.MaxValue;
-            _sentV2For = ""; VerifiedV2ServerId = "";
+            _sentV2For = ""; VerifiedV2ServerId = ""; _again = false;
         }
 
         // Read from the ticket Global signed, not from the request: a v1 ticket, or one for another server or session, is none.
@@ -258,6 +370,7 @@ namespace KMHPatch.Features.Global
         // The server this session may approve at Global, or empty: verified now, by a v2 ticket of this very session.
         public static string ApprovableServer(int session) => Verified && session == _session ? VerifiedV2ServerId : "";
 
+        internal static bool TicketSentForTest { get => _ticketSent; set => _ticketSent = value; }
         internal static (int, bool, string) SaveForTest() => (_session, Verified, VerifiedV2ServerId);
         internal static void RestoreForTest((int Session, bool Verified, string Server) s)
         {

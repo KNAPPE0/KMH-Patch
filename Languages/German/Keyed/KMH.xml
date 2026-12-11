@@ -612,11 +612,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Cg_DepositsCountAgainstYour>&lt;color=#9AA4B2&gt;Einzahlungen zählen gegen das tägliche Abhebungslimit deines Rangs, genau wie das Entnehmen von Silber aus dem Tresor.&lt;/color&gt;</KMH_Cg_DepositsCountAgainstYour>
   <KMH_Cg_NoFederatedMovementsRecorded>&lt;color=#9AA4B2&gt;Noch keine verbundenen Bewegungen verzeichnet.&lt;/color&gt;</KMH_Cg_NoFederatedMovementsRecorded>
   <KMH_Steam_KmhAccount>Colony-Nexus-Konto</KMH_Steam_KmhAccount>
-  <KMH_Steam_LinkYourSteamAccount>Verknüpfe dein Steam-Konto mit Colony Nexus, um auf allen unterstützten Colony-Nexus-Servern eine verifizierte Identität zu behalten.</KMH_Steam_LinkYourSteamAccount>
-  <KMH_Steam_YouCanDoThis>&lt;color=#9AA4B2&gt;Du kannst das später unter Konto &amp; Verknüpfungen erledigen.&lt;/color&gt;</KMH_Steam_YouCanDoThis>
-  <KMH_Steam_LinkSteam>Steam verknüpfen</KMH_Steam_LinkSteam>
   <KMH_Steam_NotNow>Jetzt nicht</KMH_Steam_NotNow>
-  <KMH_Steam_DonTAskAgain>Nicht mehr fragen</KMH_Steam_DonTAskAgain>
   <KMH_Username_YourNameOnKmh>&lt;color=#9AA4B2&gt;Dein Name bei Colony Nexus Global - einmalig unter allen Colony-Nexus-Spielern und an dein Konto gebunden. Buchstaben, Ziffern und Unterstriche, 3-24 Zeichen.&lt;/color&gt;</KMH_Username_YourNameOnKmh>
   <KMH_Username_SaveUsername>Benutzernamen speichern</KMH_Username_SaveUsername>
   <KMH_Enf_PublishMyConfigs>Meine Konfigurationen veröffentlichen</KMH_Enf_PublishMyConfigs>
@@ -701,7 +697,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Account_DiscordUnavailable>Colony Nexus Global ist nicht erreichbar, daher kann deine Discord-Verknüpfung gerade nicht angezeigt oder geändert werden. Sie bleibt unverändert.</KMH_Account_DiscordUnavailable>
   <KMH_Account_DiscordLinking>Wird verknüpft… schließe es in deinem Browser ab. Aktualisiert sich von selbst.</KMH_Account_DiscordLinking>
   <KMH_Account_DiscordLinkedAs>Verknüpft als &lt;b&gt;{0}&lt;/b&gt; (ID {1})</KMH_Account_DiscordLinkedAs>
-  <KMH_Account_DiscordUnknownName>unbekannter Benutzername</KMH_Account_DiscordUnknownName>
+  <KMH_Account_DiscordUnknownName>ohne Benutzernamen</KMH_Account_DiscordUnknownName>
   <KMH_Account_DiscordReconfirmQuestion>Deine bestehende Verknüpfung bestätigen: Discord &lt;b&gt;{0}&lt;/b&gt; (ID {1})?</KMH_Account_DiscordReconfirmQuestion>
   <KMH_Account_DiscordReconfirmWhy>Verknüpfungen von vor der Bestätigung im Spiel werden nirgends genutzt, bis du sie einmal bestätigst.</KMH_Account_DiscordReconfirmWhy>
   <KMH_Account_DiscordServersNone>Noch kein Server kann dein Discord sehen. Ein Server fragt, wenn du ihm beitrittst.</KMH_Account_DiscordServersNone>
@@ -1028,8 +1024,13 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
 
   <!-- What's New -->
   <KMH_WhatsNew_Title>Neu in {0} v{1}</KMH_WhatsNew_Title>
-  <KMH_WhatsNew_Subtitle>Eine vierte Geschwindigkeit, eine Chat-Taste, eine Discord-Verknüpfung für alle Server und weniger Arbeit für dein Spiel.</KMH_WhatsNew_Subtitle>
-  <KMH_WhatsNew_Update>Gemischte Versionen funktionieren weiter: v1.4.0 spricht weiterhin Protokoll v3, sodass Spieler und Server mit v1.3.1 mitspielen können, während alle aktualisieren.</KMH_WhatsNew_Update>
+  <KMH_WhatsNew_Subtitle>Eine Synchronisations-Korrektur für RimWorld Together: Quest-Orte, Gravschiff-Flüge und Taschenkarten bleiben sicher, dazu alles Neue aus v1.4.0.</KMH_WhatsNew_Subtitle>
+  <KMH_WhatsNew_Update>Gemischte Versionen funktionieren weiter: v1.4.0.1 spricht weiterhin Protokoll v3 und läuft auf jedem Server mit v1.4.0 und v1.3.1; die Speicher- und Neustart-Korrekturen brauchen auch den Server auf v1.4.0.1.</KMH_WhatsNew_Update>
+  <KMH_WhatsNew_1401_Sites>Quest-Orte bleiben: RimWorld Together entfernt beim Anmelden nicht mehr deine Gravkern-Orte, antiken Bauwerke und anderen Quest-Orte, und Quests, die ihren Ort schon verloren haben, werden geschlossen, damit neue kommen können.</KMH_WhatsNew_1401_Sites>
+  <KMH_WhatsNew_1401_Gravship>Gravschiff-Flüge sind sicher: Ein Start kann deine Kolonie nicht mehr ohne Karte und ohne Gravschiff zurücklassen, dein Spiel wird direkt nach jedem Start und jeder Landung gespeichert, und eine Kolonie im Orbit wird nicht mehr für ein Feld auf der Oberfläche gehalten.</KMH_WhatsNew_1401_Gravship>
+  <KMH_WhatsNew_1401_PocketMaps>Antike Lager, Labyrinthe und andere Taschenkarten deiner Kolonie bleiben jetzt beim Beenden erhalten, wie im Einzelspieler.</KMH_WhatsNew_1401_PocketMaps>
+  <KMH_WhatsNew_1401_Sync>Weltänderungen anderer Spieler, die eintreffen, während deine Welt lädt, warten jetzt auf sie, statt verloren zu gehen, und das Entfernen durch einen anderen Spieler trifft nur noch die Kopie von RimWorld Together, nie deinen Quest-Ort, deine Karawane oder eine offene Karte.</KMH_WhatsNew_1401_Sync>
+  <KMH_WhatsNew_1401_Saves>Auf einem Server mit v1.4.0.1 gehen Spielstände über 16 MB durch, ein langer Upload trennt dich nicht mehr, vor einem Neustart bittet der Server dein Spiel, zuerst zu speichern, und Marktsilber oder ein gekaufter Gegenstand bleibt erhalten, bis dein Spiel ihn gespeichert hat.</KMH_WhatsNew_1401_Saves>
   <KMH_WhatsNew_FullNotes>Colony-Nexus-Discord / alle Hinweise</KMH_WhatsNew_FullNotes>
   <KMH_WhatsNew_GitHub>Colony Nexus auf GitHub</KMH_WhatsNew_GitHub>
   <KMH_WhatsNew_GotIt>Verstanden</KMH_WhatsNew_GotIt>
@@ -2245,7 +2246,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Settings_VideoVolume>Lautstärke der Chatvideos</KMH_Settings_VideoVolume>
   <KMH_Settings_ColoursHeader>Farben</KMH_Settings_ColoursHeader>
   <KMH_Settings_TagDiscord>Discord-Nachrichten kennzeichnen</KMH_Settings_TagDiscord>
-  <KMH_Settings_TagDiscordTip>Fügt weitergeleiteten Nachrichten ein kompaktes [D] nach dem Discord-Symbol hinzu - [D?], wenn der Absender kein verknüpftes Colony-Nexus-Konto hat und sein Name daher nur ein Discord-Anzeigename ist. Das Symbol selbst wird immer angezeigt.</KMH_Settings_TagDiscordTip>
+  <KMH_Settings_TagDiscordTip>Fügt weitergeleiteten Nachrichten ein kompaktes [D] nach dem Discord-Symbol hinzu. [D?] heißt, dass der Name nur ein Discord-Anzeigename ist: im Chat eines Servers hat der Absender Discord dort mit keinem Spieler verknüpft; im Global-Chat gilt das für jede Zeile, die ein Server aus Discord weiterleitet, weil Colony Nexus nicht prüft, wer sie geschrieben hat. Das Symbol selbst wird immer angezeigt.</KMH_Settings_TagDiscordTip>
   <KMH_Settings_UseServerColours>Farben dieses Servers verwenden</KMH_Settings_UseServerColours>
   <KMH_Settings_UseServerColoursTip>Serverbesitzer können eine kleine Palette für den Colony-Nexus-Akzent und die Chatkanäle festlegen. Schalte das aus, um stattdessen deine eigenen Farben zu verwenden. Farben sind nur Dekoration - Ungelesen-Zähler, Warnungen und das Discord-Symbol sind immer auch als Text beschriftet.</KMH_Settings_UseServerColoursTip>
   <KMH_Settings_ShowingServerColours>Die Farben dieses Servers werden angezeigt (Colony-Nexus-Standard, wo der Besitzer keine festgelegt hat).</KMH_Settings_ShowingServerColours>
@@ -2406,4 +2407,26 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_ChatKey_Category>Colony-Nexus-Tastenkürzel.</KMH_ChatKey_Category>
   <KMH_ChatKey_Bound>Chat-Taste: {0}</KMH_ChatKey_Bound>
   <KMH_ChatKey_Unbound>Keine Chat-Taste festgelegt. Lege eine unter {0} > {1} im Abschnitt Colony Nexus fest.</KMH_ChatKey_Unbound>
+  <KMH_LostSites_Title>Quests geschlossen</KMH_LostSites_Title>
+  <KMH_LostSites_Body>Eine Anmeldung bei RimWorld Together vor Colony Nexus 1.4.0.1 hat den Ort dieser Quests aus deiner Welt entfernt, sodass sie nie enden konnten. Sie sind jetzt geschlossen, damit neue kommen können:</KMH_LostSites_Body>
+  <KMH_Transfer_Back_Title>Dinge zurück</KMH_Transfer_Back_Title>
+  <KMH_Transfer_Back_Body>Ein Geschenk von dir wurde abgelehnt und ist zu dir zurückgekommen.</KMH_Transfer_Back_Body>
+  <KMH_Transfer_Kept_Body>Ein Geschenk, das du abgelehnt hast, konnte nicht zurück, weil der Absender offline oder weg ist. Du behältst es.</KMH_Transfer_Kept_Body>
+  <KMH_Transfer_Recovered_Body>Eine Übergabe ist nicht durchgegangen. Deine Dinge sind zurück.</KMH_Transfer_Recovered_Body>
+  <KMH_Transfer_Accepted_Body>Du hast ein Geschenk angenommen.</KMH_Transfer_Accepted_Body>
+  <KMH_Transfer_Arrived_Body>Dinge, die in deinem Spielstand gewartet haben, während du keine Kolonie hattest, sind angekommen.</KMH_Transfer_Arrived_Body>
+  <KMH_Transfer_Held_Title>Dinge aufbewahrt</KMH_Transfer_Held_Title>
+  <KMH_Transfer_Held_Body>Du hast keine Kolonie und keine Karawane, in die sie können. Sie warten in deinem Spielstand und kommen bei deiner nächsten Kolonie an.</KMH_Transfer_Held_Body>
+  <KMH_Transfer_PodsBack_Title>Geschenkkapseln zurück</KMH_Transfer_PodsBack_Title>
+  <KMH_Transfer_PodsBack_Body>Deine Geschenkkapseln kamen an, während eine andere Übergabe offen war, und konnten nicht übergeben werden. Ihr Inhalt ist zu dir zurückgekommen.</KMH_Transfer_PodsBack_Body>
+  <KMH_Transfer_NoColony>Du brauchst eine Kolonie, um mit anderen Spielern zu handeln. Deine Dinge wurden zurückgelegt.</KMH_Transfer_NoColony>
+  <KMH_Transfer_CallOff>Übergabe abbrechen</KMH_Transfer_CallOff>
+  <KMH_Transfer_Returning>Geschenk wird zurückgeschickt...</KMH_Transfer_Returning>
+  <KMH_SaveAhead_Title>Deine Kopie war weiter</KMH_SaveAhead_Title>
+  <KMH_SaveAhead_Body>Die Kopie dieser Kolonie auf deinem Computer war {0} Spieltag(e) weiter als die des Servers, die RimWorld Together stattdessen geladen hat. Deine Kopie liegt hier:
+
+{1}
+
+Frag den Serverbetreiber, wenn du sie zurück haben willst.</KMH_SaveAhead_Body>
+  <KMH_WorldHold_Missed>{0} Weltänderung(en) anderer Spieler kamen an, während deine Welt lud, und konnten nicht alle behalten werden. Tritt dem Server erneut bei, um sie zu sehen.</KMH_WorldHold_Missed>
 </LanguageData>

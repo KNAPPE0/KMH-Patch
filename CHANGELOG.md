@@ -3,6 +3,126 @@
 All notable changes to the KMH: Colony Nexus client mod (called KMH Patch before v1.3.1). Versions follow the
 KMH build number shared with the Colony Nexus Server Addon.
 
+## v1.4.0.1
+
+Steam sign-in for Colony Nexus servers, and RimWorld Together synchronization fixes for v1.4.0 (build rel-307, the same
+build as the v1.4.0.1 server addon). It still speaks protocol v3 and plays on v1.4.0 and v1.3.1 servers once you are
+signed in. The save, restart and transfer fixes need the server addon on v1.4.0.1 too. No new settings. Saves stay
+compatible both ways.
+
+### Steam sign-in
+
+- **Colony Nexus servers now admit only players signed in with Steam.** Sign in once under Account & links and Colony
+  Nexus keeps you signed in on this PC. Until then, joining a Colony Nexus server, the server browser, Global chat and
+  friends stay locked, and the account window asks you to sign in. Single-player RimWorld and RimWorld Together's own
+  features are not affected.
+- **A v1.4.0.1 server admits only this release.** It refuses an older client with a message asking you to update.
+- **Players who share an internet address can all join.** Colony Nexus Global confirms only so many joins a minute
+  from one address. A game it asks to wait now waits the time Global names and asks again while the server holds the
+  join, instead of being turned away at once.
+- **While you play on a Colony Nexus server, your game confirms your session to Colony Nexus Global**, so player counts
+  and rankings show real players. It cannot be turned off; hiding your online status from friends hides your social
+  activity only. [PRIVACY.md](PRIVACY.md) lists what is sent and how long it is kept.
+
+### Lost progression
+
+- **A gravship takeoff could lose the whole colony ("No tile").**
+  - RimWorld Together's quit drops every map that is not a home, pocket maps included (ancient stockpiles,
+    labyrinths), and leaves each one's world entry behind with no map.
+  - The next takeoff or abandon from that colony then failed halfway in RimWorld: the colony map was gone and the
+    gravship never left.
+  - Now a removed pocket map takes its world entry with it, and RimWorld Together's quit keeps the pocket maps of your
+    own colonies, as its autosaves already did.
+  - Entries already left in a save are cleared when it loads.
+  - A takeoff that still fails while leaving the old map goes on anyway.
+- **Quest sites were deleted at every login.**
+  - RimWorld Together's login sweep removed every surface world object the server had no record of:
+    - Gravcore sites, which could block the Gravcore quest line for good;
+    - ancient structures, peace talks, escape ships and work sites;
+    - on servers with world-object sync off, every quest site.
+  - It also removed places where you had a map open, losing the colonists on them, and objects in orbit.
+  - The sweep now keeps your quest sites, open maps and everything off the surface.
+  - Quests that an earlier login already stripped of their site are closed the way the quest closes itself when its
+    site is lost, and a letter lists them.
+- **Another player's removal hit the wrong object.**
+  - RimWorld Together applied it to the first object on that tile number: your quest site, a caravan or an open map.
+  - It now takes only RimWorld Together's own copy.
+  - A colony removed while you raid or visit it keeps its map until you leave.
+- **No save after a gravship move.**
+  - Takeoffs and landings are now saved at once. A crash or drop right after one no longer puts the colony back where
+    it was while the server lists it elsewhere.
+  - A landing on a map you already hold is now registered.
+- **Orbit colonies were listed as surface tiles.** RimWorld Together sends tile numbers without their layer, so a
+  colony in orbit was registered, and targeted by aid and events, at the surface tile with the same number. Orbit
+  colonies now stay out of the surface registry.
+- **Modded settlements (for example RimCities cities) were deleted at every login.** The sweep keeps them now, unless
+  RimWorld Together's own record for that tile names another faction.
+- **Your quest sites are private.** A new quest site is no longer sent to the server, so other players no longer get a
+  lootable copy of it.
+
+### Transfers
+
+- **A reply could act on the wrong transfer.** RimWorld Together applied any accept, reject or counter-offer to
+  whatever transfer was open. Each reply must now match the things it answers; a counter-offer to a trade you did not
+  open is refused, and its things go back.
+- **Gifts were destroyed** when they arrived while another transfer was open, with auto-reject on, or when you
+  declined them. They are now held and offered when you are free, sent back to the sender when declined, or placed
+  without a listing when they come back to you.
+- **Gift pods lost things:** every other stack was skipped, pods that arrived while a transfer was open were cleared,
+  and pods saved in flight lost their contents on arrival. All three are fixed.
+- A caravan pawn sent in a trade no longer takes the caravan's cargo with it; without a colony, a send is refused and
+  your things are put back; a refused request puts your things back; an unanswered request can be called off after
+  30 s.
+- **A crash right after receiving a gift could lose it.** The client confirmed the gift before the save that held it,
+  and the server then dropped its copy. It now confirms only after that save is uploaded, and saves at once when a
+  gift comes back or is declined. A gift delivered twice is recognised and kept once.
+- **Market silver and purchases could be lost or doubled by a crash.** Collected silver and a bought item now tell the
+  server once they are placed and the game saves at once; a v1.4.0.1 server keeps either until that save arrives.
+
+### Saves
+
+- When the server's copy replaces a colony that was further along on this computer, the local one is kept in
+  `SaveData/ColonyNexus/SaveBackups` (3 kept) and a letter says where.
+- A new colony and a returning site worker are saved at once.
+- "Connection lost. Save game?" Yes now saves before leaving for the menu.
+
+### Synchronization
+
+- **World changes no longer get lost while your world loads.** Changes from other players that arrive then
+  (RimWorld 1.7 loads on another thread) now wait and are applied once it has loaded. Before, they were applied
+  mid-load or overwritten by the login snapshot.
+- Colony Nexus site markers and roads no longer change the world while a load or world generation runs.
+- **Large saves no longer lock you out.** Packets up to 64 MiB are read from a v1.4.0.1 server; RimWorld Together
+  stops at 16 MiB.
+- **A save that takes more than a minute to upload no longer drops you.** The game reads nothing while it sends, and
+  RimWorld Together closed the link after 60 s without a packet; the clock is now reset after a long upload.
+- A connection lost mid-packet now ends the session after 90 s instead of hanging.
+- RimWorld Together re-runs its login sweep once per world object. A kept object is now logged once per login, not
+  hundreds of times.
+- The hold for world changes is bounded (20,000 packets, 128 MiB), and changes held from an earlier connection are
+  dropped instead of replayed. If the bound is reached, a message after the load says how many changes were missed.
+- Settlement icons load on the main thread, and a settlement with an unset icon is shown instead of hidden.
+- RimWorld Together's handshake refusal window opens on the main thread.
+
+### Other
+
+- **Windows taller than their frame hid their last rows.** RimWorld's list layout put what no longer fit into a second
+  column outside the window, and the window then measured itself as fitting, so it never scrolled. On Account & links
+  this hid the Confirm and That's not me buttons for an older Discord link, and the privacy settings below them.
+  Account & links, About, the username window, Guild federation and the Colony Nexus tab now scroll instead.
+- **The chat shortcut ignored a mouse button.** RimWorld 1.7's Keyboard config can bind it to one, but Colony Nexus
+  listened for keys only. A mouse button bound to it works on 1.6 too, where the game's own shortcuts read only keys.
+- **Discord linked during a game was offered on that server only at the next join.** The server you are playing on
+  now asks right away whether to use it, as it does when you join.
+- **In Global chat, [D?] said the sender had not linked Discord.** A line a server relays from Discord into Global chat
+  is always marked [D?], linked sender or not, because Colony Nexus does not check who wrote it, and a name that looks
+  like staff or the studio shows as "Discord member". The tooltip and the [D] setting now say so; in a server's own
+  chat, [D?] still means the sender has not linked Discord to a player there.
+- A Discord link with no username on record reads "Discord account (id ...)" instead of "Discord unknown username".
+- PRIVACY.md now says that a Discord link made with a code on a server shows that Discord name to everyone there, and
+  to anyone asking its Discord bot with `!kmh-whois`.
+- What's New describes the hotfix, in English, German and Spanish.
+
 ## v1.4.0
 
 A client update for v1.3.1 (build rel-293, the same build as the v1.4.0 server addon), with new features, performance work and fixes. It still speaks protocol

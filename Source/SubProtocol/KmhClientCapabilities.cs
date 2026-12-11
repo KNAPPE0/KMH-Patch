@@ -11,7 +11,24 @@ namespace KMHPatch.SubProtocol
         // Session start requests every snapshot (KmhRefresh.All), so the server need not push the same ones at the ack.
         public const string SelfHydrates = "self_hydrates";
 
+        // The client reads RWT packets past RWT's 16 MiB cap, so the server may keep a save that large for it.
+        public const string LargePackets = "large_packets";
+
+        // The client acknowledges RWT gifts it holds, places or returns, and asks for undelivered ones when its game is up.
+        public const string RwtTransfers = "rwt_transfers";
+
+        // Declared only when the market hooks applied; otherwise the server would undo a placed delivery.
+        public const string RwtMarket = "rwt_market";
+
         // Sent verbatim; a server that does not know a token simply never asks for it.
-        public static readonly List<string> All = new List<string> { DurableNotifications, Features.Enforcement.EnforcementAdmission.Capability, SelfHydrates };
+        public static List<string> All
+        {
+            get
+            {
+                var all = new List<string> { DurableNotifications, Features.Enforcement.EnforcementAdmission.Capability, SelfHydrates, LargePackets, RwtTransfers };
+                if (Patches.Patch_RwtMarket.Applied) all.Add(RwtMarket);
+                return all;
+            }
+        }
     }
 }

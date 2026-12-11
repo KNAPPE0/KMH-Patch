@@ -101,6 +101,7 @@
   <KMH_Browser_Tile_Tip_Offline>Colony Nexus Global cannot be reached right now, so this list is whatever was last saved. Servers you have joined before are still in Recent, and direct connect still works.</KMH_Browser_Tile_Tip_Offline>
   <KMH_Browser_Tile_Tip_Connecting>Asking Colony Nexus Global which servers are up…</KMH_Browser_Tile_Tip_Connecting>
 
+  <KMH_Browser_Join_SignIn>Sign in to Colony Nexus with Steam first: Colony Nexus servers admit signed-in players only.</KMH_Browser_Join_SignIn>
   <KMH_Browser_Join_NoAddress>This server has not published a connection address.</KMH_Browser_Join_NoAddress>
   <KMH_Browser_Join_Failed>RimWorld Together would not start the connection: it is probably still connected to, or leaving, another server. Wait a moment, then press Join again.</KMH_Browser_Join_Failed>
 
@@ -631,11 +632,10 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Cg_DepositsCountAgainstYour>&lt;color=#9AA4B2&gt;Deposits count against your rank's daily withdraw cap, the same as taking silver out of the vault.&lt;/color&gt;</KMH_Cg_DepositsCountAgainstYour>
   <KMH_Cg_NoFederatedMovementsRecorded>&lt;color=#9AA4B2&gt;No federated movements recorded yet.&lt;/color&gt;</KMH_Cg_NoFederatedMovementsRecorded>
   <KMH_Steam_KmhAccount>Colony Nexus account</KMH_Steam_KmhAccount>
-  <KMH_Steam_LinkYourSteamAccount>Link your Steam account to Colony Nexus to keep one verified identity across supported Colony Nexus servers.</KMH_Steam_LinkYourSteamAccount>
-  <KMH_Steam_YouCanDoThis>&lt;color=#9AA4B2&gt;You can do this later from Account &amp; links.&lt;/color&gt;</KMH_Steam_YouCanDoThis>
-  <KMH_Steam_LinkSteam>Link Steam</KMH_Steam_LinkSteam>
+  <KMH_Steam_SignInRequired>Colony Nexus servers admit only players signed in with Steam. Sign in once and Colony Nexus keeps you signed in on this PC.</KMH_Steam_SignInRequired>
+  <KMH_Steam_AnySteamAccount>&lt;color=#9AA4B2&gt;A GOG or standalone copy of RimWorld signs in with any Steam account in your browser. Single-player and RimWorld Together are not affected.&lt;/color&gt;</KMH_Steam_AnySteamAccount>
+  <KMH_Steam_SignIn>Sign in with Steam</KMH_Steam_SignIn>
   <KMH_Steam_NotNow>Not now</KMH_Steam_NotNow>
-  <KMH_Steam_DonTAskAgain>Don't ask again</KMH_Steam_DonTAskAgain>
   <KMH_Username_YourNameOnKmh>&lt;color=#9AA4B2&gt;Your name on Colony Nexus Global - unique across every Colony Nexus player, and it travels with your account. Letters, numbers and underscores, 3-24 characters.&lt;/color&gt;</KMH_Username_YourNameOnKmh>
   <KMH_Username_SaveUsername>Save username</KMH_Username_SaveUsername>
   <KMH_Enf_PublishMyConfigs>Publish my configs</KMH_Enf_PublishMyConfigs>
@@ -720,7 +720,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Account_DiscordUnavailable>Colony Nexus Global cannot be reached, so your Discord link cannot be shown or changed right now. It is unchanged.</KMH_Account_DiscordUnavailable>
   <KMH_Account_DiscordLinking>Linking… finish in your browser. This updates on its own. If the browser says the link expired or failed, press Cancel and connect again.</KMH_Account_DiscordLinking>
   <KMH_Account_DiscordLinkedAs>Linked as &lt;b&gt;{0}&lt;/b&gt; (id {1})</KMH_Account_DiscordLinkedAs>
-  <KMH_Account_DiscordUnknownName>unknown username</KMH_Account_DiscordUnknownName>
+  <KMH_Account_DiscordUnknownName>account</KMH_Account_DiscordUnknownName>
   <KMH_Account_DiscordReconfirmQuestion>Confirm your existing link: Discord &lt;b&gt;{0}&lt;/b&gt; (id {1})?</KMH_Account_DiscordReconfirmQuestion>
   <KMH_Account_DiscordReconfirmWhy>Links made before Colony Nexus asked in game are not used anywhere until you confirm them once.</KMH_Account_DiscordReconfirmWhy>
   <KMH_Account_DiscordServersNone>No server can see your Discord yet. A server asks when you join it.</KMH_Account_DiscordServersNone>
@@ -1047,8 +1047,17 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
 
   <!-- What's New -->
   <KMH_WhatsNew_Title>What's new in {0} v{1}</KMH_WhatsNew_Title>
-  <KMH_WhatsNew_Subtitle>A fourth speed, a chat key, one Discord link for every server, and less work for your game.</KMH_WhatsNew_Subtitle>
-  <KMH_WhatsNew_Update>Mixed versions keep working: v1.4.0 still speaks protocol v3, so v1.3.1 players and servers can play alongside it while everyone updates.</KMH_WhatsNew_Update>
+  <KMH_WhatsNew_Subtitle_Auth>Steam sign-in is now required on Colony Nexus servers, so player counts and rankings show real players. Also included: the v1.4.0.1 sync fixes and everything new in v1.4.0.</KMH_WhatsNew_Subtitle_Auth>
+  <KMH_WhatsNew_Update_Auth>Colony Nexus v1.4.0.1 with sign-in still speaks protocol v3, but servers on it admit only players signed in with Steam on this same release; an older client is asked to update.</KMH_WhatsNew_Update_Auth>
+  <KMH_WhatsNew_Auth_SignIn>Colony Nexus servers now admit only players signed in with Steam. Sign in once under Account &amp; links and Colony Nexus keeps you signed in on this PC. Single-player RimWorld is not affected.</KMH_WhatsNew_Auth_SignIn>
+  <KMH_WhatsNew_Auth_Session>While you play on a Colony Nexus server, your game confirms your session to Colony Nexus Global, so player counts and rankings show real players. Hiding your online status from friends does not turn this off; PRIVACY.md lists what is sent.</KMH_WhatsNew_Auth_Session>
+  <KMH_WhatsNew_Subtitle>A RimWorld Together sync hotfix: quest sites, gravship moves and pocket maps stay safe, plus everything new in v1.4.0.</KMH_WhatsNew_Subtitle>
+  <KMH_WhatsNew_Update>Mixed versions keep working: v1.4.0.1 still speaks protocol v3 and plays on every v1.4.0 and v1.3.1 server; the save and restart fixes need the server on v1.4.0.1 too.</KMH_WhatsNew_Update>
+  <KMH_WhatsNew_1401_Sites>Quest sites stay: RimWorld Together no longer removes your Gravcore sites, ancient structures and other quest locations when you log in, and quests that already lost their site are closed so new ones can come.</KMH_WhatsNew_1401_Sites>
+  <KMH_WhatsNew_1401_Gravship>Gravship moves are safe: a takeoff can no longer leave your colony with no map and no gravship, your game is saved right after each takeoff and landing, and a colony in orbit is no longer mistaken for a surface tile.</KMH_WhatsNew_1401_Gravship>
+  <KMH_WhatsNew_1401_PocketMaps>Ancient stockpiles, labyrinths and other pocket maps of your colony now stay when you quit, as they do in single player.</KMH_WhatsNew_1401_PocketMaps>
+  <KMH_WhatsNew_1401_Sync>World changes from other players that arrive while your world loads now wait for it instead of being lost, and another player's removal only takes RimWorld Together's own copy, never your quest site, caravan or open map.</KMH_WhatsNew_1401_Sync>
+  <KMH_WhatsNew_1401_Saves>On a v1.4.0.1 server, saves over 16 MB go through, a long upload no longer drops you, a server restart asks your game to save first, and market silver or a bought item is kept until your game has saved it.</KMH_WhatsNew_1401_Saves>
   <KMH_WhatsNew_FullNotes>Colony Nexus Discord / full notes</KMH_WhatsNew_FullNotes>
   <KMH_WhatsNew_GitHub>Colony Nexus on GitHub</KMH_WhatsNew_GitHub>
   <KMH_WhatsNew_GotIt>Got it</KMH_WhatsNew_GotIt>
@@ -1362,6 +1371,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Join_LocalAddress>You connected through a local address ({0}). Global can only confirm your identity when you connect through the server's public address ({1}).</KMH_Join_LocalAddress>
   <KMH_Join_OtherAddress>You connected through {0}, which is not the address this server registered with Colony Nexus Global ({1}), so Global cannot confirm your identity on this connection.</KMH_Join_OtherAddress>
   <KMH_Join_Unreachable>Colony Nexus Global could not be reached, so your identity on this server is not confirmed yet. Colony Nexus tries again on its own.</KMH_Join_Unreachable>
+  <KMH_Join_SignInRefused>This server did not admit you: {0}.</KMH_Join_SignInRefused>
   <KMH_Join_ServerRefused>This server did not accept your Colony Nexus Global ticket ({0}). Colony Nexus tries again on its own.</KMH_Join_ServerRefused>
   <KMH_Join_Refused>You are signed in, but Colony Nexus Global did not confirm your identity on this server ({0}). Colony Nexus tries again on its own.</KMH_Join_Refused>
   <KMH_Account_ThisServer>&lt;b&gt;This server&lt;/b&gt;</KMH_Account_ThisServer>
@@ -2264,7 +2274,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Settings_VideoVolume>Chat video volume</KMH_Settings_VideoVolume>
   <KMH_Settings_ColoursHeader>Colours</KMH_Settings_ColoursHeader>
   <KMH_Settings_TagDiscord>Tag Discord messages</KMH_Settings_TagDiscord>
-  <KMH_Settings_TagDiscordTip>Adds a compact [D] after the Discord mark on relayed messages - [D?] when the sender has no linked Colony Nexus account, so their name is only a Discord display name. The mark itself always shows.</KMH_Settings_TagDiscordTip>
+  <KMH_Settings_TagDiscordTip>Adds a compact [D] after the Discord mark on relayed messages. [D?] means the name is only a Discord display name: in a server's chat, the sender has not linked Discord to a player there; in Global chat, every line a server relays from Discord, because Colony Nexus does not check who wrote it. The mark itself always shows.</KMH_Settings_TagDiscordTip>
   <KMH_Settings_UseServerColours>Use this server's colours</KMH_Settings_UseServerColours>
   <KMH_Settings_UseServerColoursTip>Server owners can set a small palette for the Colony Nexus accent and chat channels. Turn this off to use your own colours instead. Colours are decoration only - unread counts, warnings and the Discord mark are always labelled in text as well.</KMH_Settings_UseServerColoursTip>
   <KMH_Settings_ShowingServerColours>Showing this server's colours (Colony Nexus defaults where the owner set none).</KMH_Settings_ShowingServerColours>
@@ -2425,4 +2435,26 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_ChatKey_Category>Colony Nexus shortcuts.</KMH_ChatKey_Category>
   <KMH_ChatKey_Bound>Chat shortcut: {0}</KMH_ChatKey_Bound>
   <KMH_ChatKey_Unbound>No chat shortcut is set. Assign one under {0} > {1}, in the Colony Nexus section.</KMH_ChatKey_Unbound>
+  <KMH_LostSites_Title>Quests closed</KMH_LostSites_Title>
+  <KMH_LostSites_Body>A RimWorld Together login before Colony Nexus 1.4.0.1 removed the site of these quests from your world, so they could never finish. They are now closed, which lets new ones come:</KMH_LostSites_Body>
+  <KMH_Transfer_Back_Title>Things returned</KMH_Transfer_Back_Title>
+  <KMH_Transfer_Back_Body>A gift you sent was declined and came back to you.</KMH_Transfer_Back_Body>
+  <KMH_Transfer_Kept_Body>A gift you declined could not go back, because its sender is offline or gone. You keep it.</KMH_Transfer_Kept_Body>
+  <KMH_Transfer_Recovered_Body>A transfer did not go through. Your things are back.</KMH_Transfer_Recovered_Body>
+  <KMH_Transfer_Accepted_Body>You accepted a gift.</KMH_Transfer_Accepted_Body>
+  <KMH_Transfer_Arrived_Body>Things held in your save while you had no colony have arrived.</KMH_Transfer_Arrived_Body>
+  <KMH_Transfer_Held_Title>Things held</KMH_Transfer_Held_Title>
+  <KMH_Transfer_Held_Body>You have no colony or caravan to put them in, so they wait in your save and arrive at your next colony.</KMH_Transfer_Held_Body>
+  <KMH_Transfer_PodsBack_Title>Gift pods came back</KMH_Transfer_PodsBack_Title>
+  <KMH_Transfer_PodsBack_Body>Your gift pods arrived while another transfer was open, so they could not be handed over. Their contents came back to you.</KMH_Transfer_PodsBack_Body>
+  <KMH_Transfer_NoColony>You need a colony to trade with other players. Your things were put back.</KMH_Transfer_NoColony>
+  <KMH_Transfer_CallOff>Call off the transfer</KMH_Transfer_CallOff>
+  <KMH_Transfer_Returning>Returning a gift...</KMH_Transfer_Returning>
+  <KMH_SaveAhead_Title>Your copy was further along</KMH_SaveAhead_Title>
+  <KMH_SaveAhead_Body>The copy of this colony on your computer was {0} in-game day(s) further along than the server's, which RimWorld Together loaded instead. Your copy is kept at:
+
+{1}
+
+Ask the server owner if you want it restored.</KMH_SaveAhead_Body>
+  <KMH_WorldHold_Missed>{0} world change(s) from other players arrived while your world was loading and could not all be kept. Rejoin the server to see them.</KMH_WorldHold_Missed>
 </LanguageData>

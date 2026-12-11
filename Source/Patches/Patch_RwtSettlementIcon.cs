@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Reflection;
+using System.Threading;
 using HarmonyLib;
 using KMHPatch.Diagnostics;
 
@@ -12,7 +13,9 @@ namespace KMHPatch.Patches
         private static PropertyInfo _iconId;
         private static FieldInfo _icons;
         private static MethodInfo _loadIcons;
-        private static bool _loadTried;
+        private static volatile bool _loadTried;
+        private static readonly object _loadLock = new object();
+        internal const int LoaderWaitMs = 10000;
 
         public static void TryApply(Harmony harmony)
         {
@@ -48,10 +51,8 @@ namespace KMHPatch.Patches
                 // RWT fills the list on its first menu frame; a join straight after a restart can beat it, leaving it empty.
                 if (count == 0 && !_loadTried && _loadIcons != null)
                 {
-                    _loadTried = true;
-                    _loadIcons.Invoke(null, null);
+                    LoadOnMainThread();
                     count = IconCount();
-                    KmhLog.Info($"Settlement icons: RWT had not loaded its icons before the world arrived; loaded {count} now.");
                 }
                 if (count == 0) return;
                 int id = (int)_iconId.GetValue(__0);
@@ -62,6 +63,36 @@ namespace KMHPatch.Patches
         }
 
         internal static int SafeIconIndex(int id, int count) => id >= 0 && id < count ? id : 0;
+
+        // Textures load only on Unity's main thread; a load running on RimWorld's loading thread waits for it instead.
+        private static void LoadOnMainThread()
+        {
+            if (!KmhMainThread.OffMainThread) { Load(); return; }
+            using (var done = new ManualResetEventSlim(false))
+            {
+                KmhMainThread.Later(() => { try { Load(); } finally { try { done.Set(); } catch (ObjectDisposedException) { } } });
+                if (!done.Wait(LoaderWaitMs)) KmhLog.Warn($"Settlement icons: the main thread did not load RWT's icons within {LoaderWaitMs / 1000}s; settlements spawned meanwhile may be hidden until the next login.");
+            }
+        }
+
+        private static void Load()
+        {
+            lock (_loadLock)
+            {
+                if (_loadTried || _loadIcons == null) return;
+                _loadTried = true;
+                _loadIcons.Invoke(null, null);
+                KmhLog.Info($"Settlement icons: RWT had not loaded its icons before the world arrived; loaded {IconCount()} now.");
+            }
+        }
+
+        // Called every frame on the main thread: a session with no icons yet gets them before any world packet needs one.
+        internal static void Preload()
+        {
+            if (_loadTried || _loadIcons == null || _icons == null || RwtCompat.NetworkState != "Connected") return;
+            if (IconCount() == 0) Load();
+            else _loadTried = true;
+        }
 
         private static int IconCount() => (_icons?.GetValue(null) as ICollection)?.Count ?? 0;
 

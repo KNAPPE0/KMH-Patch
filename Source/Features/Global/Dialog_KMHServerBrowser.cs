@@ -655,7 +655,7 @@ namespace KMHPatch.Features.Global
             Widgets.BeginScrollView(inner, ref _detailScroll, view);
 
             // A Listing that runs past its rect starts a second column off to the right, hiding whole sections.
-            Listing_Standard list = new Listing_Standard { maxOneColumn = true };
+            Listing_Standard list = DialogLayout.OneColumnListing();
             list.Begin(new Rect(0f, 0f, width, 99999f));
             Text.Font = GameFont.Medium;
             list.Label(OfficialMark(card) + card.Name, tooltip: card.Official ? OfficialTip() : null);
@@ -928,7 +928,7 @@ namespace KMHPatch.Features.Global
                 return false;
             }
 
-            if (RwtAccountMissing()) return false;
+            if (RwtAccountMissing() || SignInMissing()) return false;
 
             // Recorded before connecting, so a server that refuses at the door is still in Recent to try again.
             Features.Servers.SeenServersStore.Record(card.ServerId, card.Name, card.JoinEndpoint,
@@ -939,6 +939,16 @@ namespace KMHPatch.Features.Global
                     "RimWorld Together would not start the connection: it is probably still connected to, or leaving, another server. Wait a moment, then press Join again."), MessageTypeDefOf.RejectInput, false);
                 return false;
             }
+            return true;
+        }
+
+        // A Colony Nexus server refuses a player who is not signed in, so the join waits for the sign-in instead.
+        private static bool SignInMissing()
+        {
+            if (Features.Account.KmhAccountStore.TokenFor(Features.Global.GlobalHttp.BaseUrl).Length > 0) return false;
+            Messages.Message(KmhText.Get("KMH_Browser_Join_SignIn",
+                "Sign in to Colony Nexus with Steam first: Colony Nexus servers admit signed-in players only."), MessageTypeDefOf.RejectInput, false);
+            Dialogs.Dialog_KMHAccount.Open(startLink: true);
             return true;
         }
 

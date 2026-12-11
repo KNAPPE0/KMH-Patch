@@ -195,9 +195,12 @@ namespace KMHPatch.Features.Account
                 ClearPending();
                 if (r.Body != null && r.Body["linked"] != null) Apply(r.Body);
                 else await StatusAsync(false, ct).ConfigureAwait(false);
-                if (Linked) Outcome = DiscordLinkOutcome.Linked;
+                if (Linked) { Outcome = DiscordLinkOutcome.Linked; KmhMainThread.Post(AfterLinked); }
             });
         }
+
+        // Linked during a game: the server there asks now whether to use it, rather than at the next join.
+        internal static Action AfterLinked = () => Global.KmhJoinTicketClient.PresentAgainForDiscord();
 
         internal static string ConfirmBody(string discordId)
             => new JObject { ["discord_id"] = discordId ?? "" }.ToString(Newtonsoft.Json.Formatting.None);
@@ -315,7 +318,7 @@ namespace KMHPatch.Features.Account
                 if (!r.Ok) { Failed(r); return; }
                 if (r.Body != null && r.Body["linked"] != null) Apply(r.Body);
                 else await StatusAsync(false, ct).ConfigureAwait(false);
-                if (Linked && State == DiscordLinkState.Ready) Outcome = DiscordLinkOutcome.Linked;
+                if (Linked && State == DiscordLinkState.Ready) { Outcome = DiscordLinkOutcome.Linked; KmhMainThread.Post(AfterLinked); }
             });
         }
 

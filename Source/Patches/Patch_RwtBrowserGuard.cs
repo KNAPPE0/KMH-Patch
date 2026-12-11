@@ -59,7 +59,7 @@ namespace KMHPatch.Patches
                 harmony.Patch(askCode, prefix: Hook(nameof(BeforeRequest)));
                 harmony.Patch(gotListing, prefix: Hook(nameof(BeforeAnswer)), finalizer: Hook(nameof(AfterAnswer)));
                 harmony.Patch(gotCode, prefix: Hook(nameof(BeforeAnswer)), finalizer: Hook(nameof(AfterAnswer)));
-                harmony.Patch(deny, postfix: Hook(nameof(AfterDeny)));
+                harmony.Patch(deny, prefix: new HarmonyMethod(typeof(Patch_RwtBrowserGuard).GetMethod(nameof(DenyOnMainThread), Hidden)) { priority = Priority.First }, postfix: Hook(nameof(AfterDeny)));
                 harmony.Patch(drawWait, postfix: Hook(nameof(AfterDrawWait)));
                 RwtBrowserGuard.Dispatch = action => MainThreadManager.Instance.Enqueue(action);
                 RwtBrowserGuard.Failed = ShowFailure;
@@ -101,7 +101,23 @@ namespace KMHPatch.Patches
             return __exception;
         }
 
-        private static void AfterDeny(ServerClient client) => RwtBrowserGuard.Denied(client?.Listener);
+        // RWT runs the handshake on its network thread, and its deny pushes a window from there.
+        private static bool DenyOnMainThread(MethodBase __originalMethod, object[] __args)
+        {
+            if (!KmhMainThread.OffMainThread) return true;
+            object[] args = (object[])__args?.Clone();
+            KmhMainThread.Later(() =>
+            {
+                try { __originalMethod.Invoke(null, args); }
+                catch (Exception ex) { KmhLog.Warn($"RWT handshake: showing the refusal threw {(ex.InnerException ?? ex).Message}"); }
+            });
+            return false;
+        }
+
+        private static void AfterDeny(ServerClient client, bool __runOriginal)
+        {
+            if (__runOriginal) RwtBrowserGuard.Denied(client?.Listener);
+        }
 
         private static void AfterDrawWait(Window __instance, Rect rect)
         {

@@ -63,7 +63,7 @@ namespace KMHPatch.Dialogs
             // Mutations elsewhere and reconnects change this unseen, so it re-asks on a timer.
             if (Time.realtimeSinceStartup >= _nextRefreshRealtime) Refresh();
 
-            Listing_Standard listing = new Listing_Standard();
+            Listing_Standard listing = DialogLayout.OneColumnListing();
             listing.Begin(inRect);
 
             Text.Font = GameFont.Medium;

@@ -21,7 +21,7 @@ namespace KMHPatch.Dialogs
 
         protected override void DrawContents(Rect inRect)
         {
-            Listing_Standard listing = new Listing_Standard();
+            Listing_Standard listing = DialogLayout.OneColumnListing();
             listing.Begin(inRect);
 
             Text.Font = GameFont.Medium;
@@ -29,12 +29,12 @@ namespace KMHPatch.Dialogs
             Text.Font = GameFont.Small;
 
             listing.Gap(8f);
-            listing.Label(KmhText.Get("KMH_Steam_LinkYourSteamAccount", "Link your Steam account to Colony Nexus to keep one verified identity across supported Colony Nexus servers."));
+            listing.Label(KmhText.Get("KMH_Steam_SignInRequired", "Colony Nexus servers admit only players signed in with Steam. Sign in once and Colony Nexus keeps you signed in on this PC."));
             listing.Gap(4f);
-            listing.Label(KmhText.Get("KMH_Steam_YouCanDoThis", "<color=#9AA4B2>You can do this later from Account & links.</color>"));
+            listing.Label(KmhText.Get("KMH_Steam_AnySteamAccount", "<color=#9AA4B2>A GOG or standalone copy of RimWorld signs in with any Steam account in your browser. Single-player and RimWorld Together are not affected.</color>"));
 
             listing.Gap(14f);
-            if (listing.ButtonText(KmhText.Get("KMH_Steam_LinkSteam", "Link Steam")))
+            if (listing.ButtonText(KmhText.Get("KMH_Steam_SignIn", "Sign in with Steam")))
             {
                 KmhAccountPrompt.SuppressForSession();
                 Close();
@@ -45,13 +45,6 @@ namespace KMHPatch.Dialogs
             if (listing.ButtonText(KmhText.Get("KMH_Steam_NotNow", "Not now")))
             {
                 KmhAccountPrompt.SuppressForSession();
-                Close();
-            }
-
-            listing.Gap(6f);
-            if (listing.ButtonText(KmhText.Get("KMH_Steam_DonTAskAgain", "Don't ask again")))
-            {
-                KmhAccountPrompt.SuppressForever();
                 Close();
             }
 

@@ -2920,6 +2920,58 @@ namespace KMHPatch.Diagnostics
             r.Add(("category dropdowns show the value, not a redundant prefix",
                    prefixFree && DialogLayout.DropdownLabel("Misc").EndsWith("▼"),
                    DialogLayout.DropdownLabel("Misc")));
+
+            // The game's listing hides what overflows in a column off to the right, and the window then measures itself as fitting.
+            System.Reflection.MethodInfo oneColumn = typeof(DialogLayout).GetMethod(nameof(DialogLayout.OneColumnListing),
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+            float Fill(Verse.Listing_Standard l)
+            {
+                HarmonyLib.Traverse.Create(l).Field("listingRect").SetValue(new UnityEngine.Rect(0f, 0f, 300f, 100f));
+                l.GetRect(80f); l.GetRect(80f);
+                return l.CurHeight;
+            }
+            float kept = Fill(DialogLayout.OneColumnListing());
+            float game = Fill((Verse.Listing_Standard)Activator.CreateInstance(typeof(Verse.Listing_Standard)));
+            Type[] types;
+            try { types = typeof(DialogLayout).Assembly.GetTypes(); }
+            catch (System.Reflection.ReflectionTypeLoadException ex) { types = ex.Types; }
+            List<string> direct = new List<string>();
+            const System.Reflection.BindingFlags Every = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static
+                | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            foreach (Type t in types)
+            {
+                if (t == null) continue;
+                List<System.Reflection.MethodBase> bodies = new List<System.Reflection.MethodBase>();
+                try { bodies.AddRange(t.GetMethods(Every)); bodies.AddRange(t.GetConstructors(Every)); } catch { continue; }
+                foreach (System.Reflection.MethodBase m in bodies)
+                    if (m != oneColumn && BuildsListing(m)) direct.Add(t.Name + "." + m.Name);
+            }
+            bool scanSees = oneColumn != null && BuildsListing(oneColumn);
+            r.Add(("a window taller than its frame scrolls: every listing stays in one column",
+                   kept == 160f && scanSees && direct.Count == 0,
+                   $"one-column height {kept} (the game's own {game}); scan sees the helper {scanSees}; built directly: {string.Join(", ", direct)}"));
+        }
+
+        // newobj of any Verse.Listing, read from the method's own IL.
+        private static bool BuildsListing(System.Reflection.MethodBase m)
+        {
+            byte[] il;
+            try { il = m.GetMethodBody()?.GetILAsByteArray(); } catch { return false; }
+            if (il == null) return false;
+            Type[] typeArgs = m.DeclaringType != null && m.DeclaringType.IsGenericType ? m.DeclaringType.GetGenericArguments() : null;
+            Type[] methodArgs = m.IsGenericMethod ? m.GetGenericArguments() : null;
+            for (int i = 0; i + 4 < il.Length; i++)
+            {
+                if (il[i] != 0x73) continue;
+                int token = il[i + 1] | (il[i + 2] << 8) | (il[i + 3] << 16) | (il[i + 4] << 24);
+                try
+                {
+                    if (m.Module.ResolveMethod(token, typeArgs, methodArgs) is System.Reflection.ConstructorInfo c
+                        && typeof(Verse.Listing).IsAssignableFrom(c.DeclaringType)) return true;
+                }
+                catch { }
+            }
+            return false;
         }
 
         private static string ShortName(string typeName)
@@ -5871,6 +5923,17 @@ namespace KMHPatch.Diagnostics
             Features.Account.KmhAccountStore.ResetForTest();
             r.Add(("friends: presence is not reported at all without a linked account", quiet,
                    quiet ? "silent while unlinked" : "PRESENCE WAS REPORTED WITHOUT A CREDENTIAL"));
+
+            var here = new Features.Friends.KmhPresenceReporter.Challenge("c1", "srv-a");
+            string Shape(string server, Features.Friends.KmhPresenceReporter.Challenge c, bool clocks, bool social = true)
+                => Features.Friends.KmhPresenceReporter.Body(server, c, clocks, 1234, 5.5f, social).ToString(Newtonsoft.Json.Formatting.None);
+            string shapes = string.Join(" | ", Shape("srv-a", here, true), Shape("srv-b", here, true), Shape("srv-a", here, false),
+                                                Shape("srv-a", null, true), Shape("", here, true), Shape("srv-a", here, true, false));
+            bool proof = shapes == "{\"server_id\":\"srv-a\",\"proof\":{\"challenge\":\"c1\",\"ticks\":1234,\"played\":5.5}} | "
+                                 + "{\"server_id\":\"srv-b\"} | {\"server_id\":\"srv-a\"} | {\"server_id\":\"srv-a\"} | {} | "
+                                 + "{\"server_id\":\"srv-a\",\"social\":false,\"proof\":{\"challenge\":\"c1\",\"ticks\":1234,\"played\":5.5}}";
+            r.Add(("friends: a report answers Global's challenge with the game's clocks only for the server it was given for, with online status off too",
+                   proof, shapes));
         }
 
         // Never render a player as more visible than Global said, nor widen an answer this build does not understand.
@@ -6430,7 +6493,7 @@ namespace KMHPatch.Diagnostics
                 string modern = Dialogs.Dialog_KMHAccount.DiscordName(Features.Account.KmhDiscordLinkClient.SanitizeUsername(J("some.one_2")));
                 string hidden = Dialogs.Dialog_KMHAccount.DiscordName(Features.Account.KmhDiscordLinkClient.SanitizeUsername(J("ab" + (char)0x200B + "cd")));
                 string blank = Dialogs.Dialog_KMHAccount.DiscordName(Features.Account.KmhDiscordLinkClient.SanitizeUsername(J("  ")));
-                string unknown = UI.KmhText.Get("KMH_Account_DiscordUnknownName", "unknown username");
+                string unknown = UI.KmhText.Get("KMH_Account_DiscordUnknownName", "account");
                 bool names = oldStyle == "name#1234" && modern == "@some.one_2" && hidden == unknown && blank == unknown;
                 r.Add(("discord link: a username shows as received, and an unprintable one as unknown, never as the display name",
                        names, $"old='{oldStyle}' modern='{modern}' hidden='{hidden}' blank='{blank}'"));

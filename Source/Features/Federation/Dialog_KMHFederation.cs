@@ -153,7 +153,7 @@ namespace KMHPatch.Features.Federation
             _scroll.y = KmhScroll.Clamp(_scroll.y, viewH, box.height);
 
             Widgets.BeginScrollView(box, ref _scroll, viewRect);
-            Listing_Standard l = new Listing_Standard();
+            Listing_Standard l = DialogLayout.OneColumnListing();
             l.Begin(viewRect);
             float measured = viewH;
             try
@@ -299,7 +299,7 @@ namespace KMHPatch.Features.Federation
             Widgets.DrawMenuSection(r);
             Widgets.DrawBoxSolid(new Rect(r.x, r.y, 3f, r.height), stripe);
             Rect inner = new Rect(r.x + 12f, r.y + 6f, Mathf.Max(1f, r.width - 18f), Mathf.Max(1f, r.height - 12f));
-            var b = new Listing_Standard();
+            var b = DialogLayout.OneColumnListing();
             b.Begin(inner);
             float used;
             try

@@ -7,52 +7,89 @@
     <li>1.6</li>
     <li>1.7</li>
   </supportedVersions>
-  <modVersion>1.4.0</modVersion>
+  <modVersion>1.4.0.1</modVersion>
 
-  <description>KMH: Colony Nexus is a community feature pack for the official RimWorld Together mod
+  <description>A living, player-driven world for RimWorld Together. Everyone keeps their own colony on a shared server, and Colony Nexus connects them: an economy, guilds, shared projects, chat and server-wide events in one tab. Nobody plays on your map; you share the world around it.
 
-Works on RimWorld 1.6 and 1.7. On 1.7 it needs RimWorld Together's own 1.7 release (26.10.20.1 or newer).
+Its server features need a server running the Colony Nexus Server Addon and stay inactive elsewhere, so you can leave it enabled. 1.4.0 changes: see CHANGELOG.md in this mod's folder.
 
-It adds an in-game Colony Nexus tab with:
+Server options: owners can switch each system on or off and tune it. Items marked (optional) stay off until the owner sets them up.
 
-Trade and wealth
-- a player marketplace (buy/sell, search, guild-only listings)
-- timed auctions and a want-to-buy board
-- treasury vaults, personal and guild
-- off-map wealth counts toward RimWorld's raid scaling, so parking value in Colony Nexus is not a safe haven (the server decides whether this is on)
+FOR PLAYERS
+-- Economy and trading --
+- Treasury: a personal vault for silver and goods. Deposit from your stockpiles, withdraw by caravan or drop pod; gear keeps its quality. Deposits complete when your game saves.
+- Marketplace: sell publicly or to your guild only; search and buy with treasury silver. Goods sit in escrow until sold.
+- Auctions: timed bidding with buyout and anti-snipe; outbid silver is refunded.
+- Want Board: post what you need with the silver set aside; others fill it, even partly.
+- Raid balance: wealth kept in Colony Nexus counts toward your raids (owner setting).
+Owners set taxes, fees, limits and how vaults are reached: from anywhere, from your colony or by caravan.
 
-Work and territory
-- custom production sites with workers and reward routing
-- site archetypes - Farmland, Quarry, Woodland, Ranch, Roadworks or Custom - each using the colonist skill that fits
-- site buildings and storage, plus site condition and repair
-- Roadworks: plan a route on the world map, get a quote before you commit, and build Trail, Road or Highway
-- Frontier Operations: derelict and contested locations you can claim for yourself or your guild
+-- Guilds --
+Ranks with their own permissions, a shared vault with daily limits per rank, perks (lower tax, cheaper sites, more workers, faster worker XP) and alliances: allies see each other's guild-only listings and use each other's guild sites.
+Guild Federation (optional): guilds on different servers form one federation with renown, weekly objectives and bonuses of up to 3%. No silver or items move between servers. Needs a server connected to Colony Nexus Global and a linked account.
 
-People
-- guilds with ranks, buyable perks, alliances, and a shared vault
-- Guild Federation: guilds on different servers join one federation with renown, weekly objectives and small local bonuses - nothing moves between servers
-- a Communications hub: server chat, guild chat and direct messages in one window
-- player mail with silver, item and full-condition gear attachments - recallable while unread, and returned if never claimed
-- per-channel notification levels and player blocking
-- a reputation system with quest-trust scoring
+-- Sites, Roadworks and the Frontier --
+- Sites: claim a world tile, pick an archetype (Farmland, Quarry, Woodland, Ranch, Roadworks or Custom) and its output. Your colonists work there and gain real skills; better workers produce more. Add buildings and send output to your treasury, the market or your colony.
+- Roadworks: plan a route on the world map, see the quote, then build Trail, Road or Highway, paying only for new segments.
+- The Frontier: everyone helps restore derelict outposts; the top contributor claims one for themselves or their guild.
 
-World and records
-- a quest board: deliver, bounty, hunt, build, escort, defend, and custom quests
-- server-wide events and co-op/competitive global quests (Living World)
-- Server Standings: player, guild, colony, colonist, trade, battle, site and Frontier records with profiles and a season archive
-- leaderboards in game and on the Colony Nexus website, with images to share
-- a server browser with Prepare and Join: it sets up the server's mods and RimWorld Together version, then joins
-- an optional Discord bridge
+-- A living world --
+- Events: tax holidays, market booms and crashes, double worker XP, stipends, and weather such as auroras, eclipses, cold snaps and heat waves.
+- World quests: shared server goals, rewards split by contribution. Owners choose the events and can run competitive quests.
+- Quest board: deliver, bounty, escort, defend, hunt, build and custom contracts, bounties held in escrow.
+- Reputation: your contract record earns a Trusted, Neutral or Unreliable badge.
 
-Colony Nexus only activates when you connect to a Colony Nexus server. Features the server has not enabled stay hidden.
+-- Communication --
+- Chat: server, guild and private channels with history and unread counts.
+- Mail: reach anyone, online or not, with silver, items or gear attached; unopened attachments are returned and can be recalled.
+- Block players, choose how each channel notifies you, and get letters about what happened while away.
 
-Privacy: PRIVACY.md in this mod's folder says what is shared, with whom, and how to turn it off.
+-- Standings and records --
+22 leaderboards (players, guilds, colonies, colonists, trade, contracts, battles, sites, reputation), player and colonist profiles and Colonist Records. Seasons end when the owner starts a new one; past seasons go to the Season Archive. Some colony figures are reported by your own game.
 
-Client mod (this): https://github.com/KNAPPE0/KMH-Patch
+-- Colony Nexus Global --
+- Server browser: in game or at global.knappe0.games: official and community lists, favourites, mod lists, double-click to join.
+- Prepare and join: subscribes to a server's mods, sets the load order and RimWorld Together version, restarts and joins; your own mod list can be restored.
+- Account: sign in through Steam to play on Colony Nexus servers, with a username, friends, Global Chat and messages across servers. Steam friends who also play can find you unless you turn that off.
+- Online leaderboards (optional): servers can publish their boards to the website.
+
+-- Discord --
+Link Discord once and approve each server that may use it. Servers with a Discord bot (optional) can bridge chat, take trades from Discord and post live boards. Discord status shows your colony's activity; you can switch it off.
+
+-- Mod sync and Config Enforcement (optional) --
+Owners can publish their mod settings as a server profile. You review and approve the changes; your own settings are backed up and can be restored.
+
+FOR SERVER OWNERS
+- Install: the Windows setup program (no admin rights needed, except for the optional Windows service), guided Linux setup or Docker (preview). Packages for 64-bit Windows and Linux.
+- Private by default: a new server is not listed on Colony Nexus Global and does not report to it until you turn that on.
+- Configure: switch systems on or off and tune taxes, limits, events and rewards in one config folder, mostly without a restart.
+- Moderate: kmh doctor suggests a fix for each problem it finds; staff roles, chat moderation, account freezes, deposit limits, a reports inbox, and bans through the Discord bot.
+- Recover: backups at start and every 6 hours, restore points, integrity checks and an append-only ledger. If stored data looks damaged, value transfers pause instead of overwriting it.
+- Extend: an SDK for extensions.
+Download: https://github.com/KNAPPE0/KMH-Server-Addon/releases/latest
+Setup guide: https://github.com/KNAPPE0/KMH-Server-Addon/blob/Production/SETUP.txt
+Docker guide: https://github.com/KNAPPE0/KMH-Server-Addon/blob/Production/DOCKER.md
+
+-- Performance and privacy --
+In testing, 1.4.0 used about a third less server CPU time and wrote about half as much to disk as 1.3.1, and joins on RimWorld 1.7 took 10-19% less time. Colony Nexus has no ads or analytics. Playing on its servers needs a Steam sign-in, and linking Discord is optional. PRIVACY.md in this mod's folder describes what is shared, with whom and how to turn it off. Please report security issues privately on GitHub.
+
+REQUIREMENTS
+- Tested on RimWorld 1.7 with RimWorld Together 26.11.21.1, 26.11.2.1 or 26.10.20.1, and RimWorld 1.6 with 26.10.15.1. Use the same RimWorld Together release as the server.
+- Requires Harmony and RimWorld Together. Load order: Harmony, Core, DLCs, RimWorld Together, KMH: Colony Nexus.
+- Account linking and Prepare and join need RimWorld on Steam.
+- Tested with v1.3.1.x servers and players; a newer server asks you to update.
+
+LOOKING AHEAD
+Colony Nexus 1.4.0 is one of the last major releases built on RimWorld Together. Future development is moving toward the Worldweave Engine.
+
+LINKS
+Colony Nexus Global: https://global.knappe0.games
+Community Discord: https://discord.gg/gDwmsy7VVy
+Client mod: https://github.com/KNAPPE0/KMH-Patch
 Server addon: https://github.com/KNAPPE0/KMH-Server-Addon
 
 Developed by KNAPPE0 &amp; Esa — World Splice Studios.
-This mod is not official and is not endorsed by Ludeon.
+RimWorld Together and Harmony are separate mods by their own authors, not included. Colony Nexus is source-available, not open source: re-uploading, modifying or redistributing it needs written permission (LICENSE in this mod's folder). The RimWorld Together fixes listed in REUSE-MANIFEST.md may be reused in non-commercial projects with credit to KNAPPE0 &amp; Esa — World Splice Studios (LICENSE section 10, v1.4.0.1 only). Third-party components keep their own licences. Not official and not endorsed by Ludeon.
   </description>
 
   <modDependencies>

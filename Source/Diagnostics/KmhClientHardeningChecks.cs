@@ -74,6 +74,15 @@ namespace KMHPatch.Diagnostics
                 Guard(r, "deposit durability", () => DepositDurability(r, scratch));
                 Guard(r, "phase f", () => PhaseFClient(r));
                 Guard(r, "synced sites", () => SyncedSites(r));
+                Guard(r, "world sweep", () => WorldSweep(r));
+                Guard(r, "world hold", () => WorldHold(r));
+                Guard(r, "large packets", () => LargePackets(r));
+                Guard(r, "rwt transfers", () => RwtTransfers(r));
+                Guard(r, "world hold bounds", () => WorldHoldBounds(r));
+                Guard(r, "rwt market", () => RwtMarket(r));
+                Guard(r, "gravship takeoff", () => GravshipTakeoff(r));
+                Guard(r, "private quest sites", () => PrivateQuestSites(r));
+                Guard(r, "rwt saves", () => RwtSaves(r, scratch));
                 Guard(r, "api relink", () => ApiRelinkRehydrates(r));
 #if RWT_RT
                 Guard(r, "rwt browser", () => RwtBrowser(r));
@@ -122,6 +131,499 @@ namespace KMHPatch.Diagnostics
             r.Add(("work sites: other players' copies no longer make the player's own work-site quests rarer",
                    Math.Abs(none5 - 10f) < 0.01f && Math.Abs(same - 1f) < 0.001f && Math.Abs(equal - 1f) < 0.001f, $"5 copies {none5}, all own {same}, 4 own of 5 {equal}"));
         }
+
+        // RWT's login sweep must keep the player's own quest sites and mapped places, and nothing that is RWT's or another player's.
+        private static void WorldSweep(List<(string, bool, string)> r)
+        {
+            const string keep = "world sweep: quest sites, quest-held settlements, open maps and anything off the surface survive RWT's login sweep; untagged sites, NPC settlements and RWT's copies do not";
+            if (Verse.Find.World == null || Verse.Find.QuestManager == null) { r.Add(KmhSelfTestResult.Skipped(keep, "needs a loaded game")); return; }
+            RimWorld.Planet.WorldObject Make(RimWorld.WorldObjectDef def, string tag)
+            {
+                RimWorld.Planet.WorldObject o = RimWorld.Planet.WorldObjectMaker.MakeWorldObject(def);
+                if (tag != null) o.questTags = new List<string> { tag };
+                return o;
+            }
+            var quests = new List<RimWorld.Quest>();
+            var site = Make(RimWorld.WorldObjectDefOf.Site, "Quest9001.site");
+            var plain = Make(RimWorld.WorldObjectDefOf.Site, null);
+            var heldSite = Make(RimWorld.WorldObjectDefOf.Site, null);
+            var town = Make(RimWorld.WorldObjectDefOf.Settlement, "Quest9001.site");
+            var tradeTown = Make(RimWorld.WorldObjectDefOf.Settlement, "Quest9002.settlement");
+            RimWorld.WorldObjectDef claimDef = Verse.DefDatabase<RimWorld.WorldObjectDef>.GetNamedSilentFail("ClaimableSite");
+            var claim = claimDef == null ? null : Make(claimDef, "Quest9001.site");
+            RimWorld.WorldObjectDef rtDef = Verse.DefDatabase<RimWorld.WorldObjectDef>.GetNamedSilentFail("RTSite");
+            var rt = rtDef == null ? null : Make(rtDef, "Quest9001.site");
+            RimWorld.Planet.PlanetLayer orbitLayer = System.Linq.Enumerable.FirstOrDefault(Verse.Find.WorldGrid.PlanetLayers.Values, l => l.Def != RimWorld.PlanetLayerDefOf.Surface);
+            var orbital = Make(RimWorld.WorldObjectDefOf.Site, null);
+            if (orbitLayer != null) orbital.Tile = new RimWorld.Planet.PlanetTile(0, orbitLayer);
+            var held = new RimWorld.Quest { id = 9002 };
+            held.AddPart(new RimWorld.QuestPart_SpawnWorldObject { worldObject = heldSite });
+            HarmonyLib.AccessTools.Field(typeof(RimWorld.Quest), "acceptanceTick").SetValue(held, 1);
+            var none = KMHPatch.Patches.Patch_RwtWorldSweep.Holds.From(quests);
+            var open = KMHPatch.Patches.Patch_RwtWorldSweep.Holds.From(new List<RimWorld.Quest> { held });
+            Func<RimWorld.Planet.WorldObject, KMHPatch.Patches.Patch_RwtWorldSweep.Holds, bool> kept = (o, h) => KMHPatch.Patches.Patch_RwtWorldSweep.OwnReason(o, h) != null;
+            RimWorld.Planet.MapParent home = Verse.Find.CurrentMap?.Parent;
+            bool tagged = kept(site, none) && (claim == null || kept(claim, none));
+            bool untagged = !kept(plain, none) && !kept(plain, open);
+            bool byQuest = kept(heldSite, open) && !kept(heldSite, none);
+            bool npc = !kept(town, open) && kept(tradeTown, open) && !kept(tradeTown, none);
+            bool copy = rt == null || !kept(rt, none);
+            bool offSurface = orbitLayer == null || kept(orbital, none);
+            bool mapped = home == null || KMHPatch.Patches.Patch_RwtWorldSweep.OwnReason(home, none) == "a map is open there";
+            r.Add((keep, tagged && untagged && byQuest && npc && copy && offSurface && mapped,
+                   $"quest site {tagged}, untagged {untagged}, held by an open quest {byQuest}, settlements only while an open quest holds them {npc}, RWT copy {copy}, off the surface {offSurface} (orbit layer {(orbitLayer != null)}), open map {mapped} (ClaimableSite {(claim != null)}, RTSite {(rt != null)})"));
+
+            Type g = typeof(KMHPatch.Patches.Patch_RwtWorldSweep);
+            MethodInfo enter = g.GetMethod("Enter", Hidden), leave = g.GetMethod("Leave", Hidden), keepOwn = g.GetMethod("KeepOwn", Hidden);
+            bool Ask(RimWorld.Planet.WorldObject o) => (bool)keepOwn.Invoke(null, new object[] { o, null });
+            bool outside = Ask(site);
+            enter.Invoke(null, null);
+            bool inside, insidePlain;
+            try { inside = Ask(site); insidePlain = Ask(plain); }
+            finally { leave.Invoke(null, new object[] { null }); }
+            bool after = Ask(site);
+            r.Add(("world sweep: a removal is refused only inside RWT's sweep; the game's own removals and anything after the sweep go through",
+                   outside && !inside && insidePlain && after, $"outside {outside}, inside refused {!inside}, untagged inside {insidePlain}, after {after}"));
+
+            RimWorld.Quest Lost(int id)
+            {
+                var q = new RimWorld.Quest { id = id };
+                var s = new RimWorld.QuestPart_SpawnWorldObject { worldObject = null };
+                HarmonyLib.AccessTools.Field(typeof(RimWorld.QuestPart_SpawnWorldObject), "spawned").SetValue(s, true);
+                q.AddPart(s);
+                HarmonyLib.AccessTools.Field(typeof(RimWorld.Quest), "acceptanceTick").SetValue(q, 1);
+                return q;
+            }
+            var lost = Lost(9003);
+            lost.AddPart(new RimWorld.QuestPart_QuestEnd { inSignal = "Quest9003.site.MapRemoved", outcome = RimWorld.QuestEndOutcome.Unknown });
+            var noExit = Lost(9004);
+            var chained = Lost(9005);
+            chained.AddPart(new RimWorld.QuestPart_Pass { inSignal = "Quest9005.target.Destroyed", outSignal = "Quest9005.lost" });
+            chained.AddPart(new RimWorld.QuestPart_Pass { inSignal = "Quest9005.lost", outSignal = "Quest9005.won" });
+            chained.AddPart(new RimWorld.QuestPart_QuestEnd { inSignal = "Quest9005.won", outcome = RimWorld.QuestEndOutcome.Success });
+            var present = Lost(9006);
+            ((RimWorld.QuestPart_SpawnWorldObject)present.PartsListForReading[0]).worldObject = heldSite;
+            var empty = new HashSet<string>();
+            bool found = KMHPatch.Patches.Patch_RwtWorldSweep.LostItsSite(lost, o => false) && KMHPatch.Patches.Patch_RwtWorldSweep.SiteGoneExit(lost, empty) != null;
+            bool tagAlive = KMHPatch.Patches.Patch_RwtWorldSweep.SiteGoneExit(lost, new HashSet<string> { "Quest9003.site" }) == null;
+            bool siteHere = !KMHPatch.Patches.Patch_RwtWorldSweep.LostItsSite(present, o => o == heldSite) && KMHPatch.Patches.Patch_RwtWorldSweep.LostItsSite(present, o => false);
+            bool noOwnEnd = KMHPatch.Patches.Patch_RwtWorldSweep.SiteGoneExit(noExit, empty) == null;
+            bool throughPass = KMHPatch.Patches.Patch_RwtWorldSweep.SiteGoneExit(chained, empty) == "Quest9005.target.Destroyed";
+            r.Add(("world sweep: only a quest whose site is gone and whose own end covers that site's loss, directly or through a pass step, is closed; a quest with its site, a live tag or no such end is left alone",
+                   found && tagAlive && siteHere && noOwnEnd && throughPass, $"lost and ends {found}, tag still live {tagAlive}, site still here {siteHere}, no own end {noOwnEnd}, through a pass step {throughPass}"));
+
+            const int T = 4242;
+            RimWorld.Planet.PlanetTile surfaceT = new RimWorld.Planet.PlanetTile(T, Verse.Find.WorldGrid.Surface);
+            var mine = Make(RimWorld.WorldObjectDefOf.Site, "Quest9001.site");
+            var copySite = Make(RimWorld.WorldObjectDefOf.Site, null);
+            var copyTown = Make(RimWorld.WorldObjectDefOf.Settlement, null);
+            foreach (var o in new[] { mine, copySite, copyTown }) o.Tile = surfaceT;
+            var onTile = new List<RimWorld.Planet.WorldObject> { mine, copySite, copyTown };
+            bool siteCopy = KMHPatch.Patches.Patch_RwtRelayedRemovals.PickCopy(onTile, T, 1, null) == copySite;
+            bool townCopy = KMHPatch.Patches.Patch_RwtRelayedRemovals.PickCopy(onTile, T, 0, null) == copyTown;
+            bool spared = KMHPatch.Patches.Patch_RwtRelayedRemovals.PickCopy(new List<RimWorld.Planet.WorldObject> { mine, copyTown }, T, 1, null) == null;
+            bool otherTile = KMHPatch.Patches.Patch_RwtRelayedRemovals.PickCopy(onTile, T + 1, 1, null) == null;
+            r.Add(("relayed removals: another player's removal takes RWT's copy of that kind on that tile, never the player's quest site or another kind",
+                   siteCopy && townCopy && spared && otherTile, $"site copy {siteCopy}, settlement copy {townCopy}, own quest site spared {spared}, other tile {otherTile}"));
+
+            RimWorld.Planet.PlanetTile Orbit(int id) => new RimWorld.Planet.PlanetTile(id, orbitLayer);
+            RimWorld.Planet.PlanetTile Ground(int id) => new RimWorld.Planet.PlanetTile(id, Verse.Find.WorldGrid.Surface);
+            bool orbitSkip = orbitLayer == null || KMHPatch.Patches.Patch_RwtGravship.OrbitOnly(7, new[] { Orbit(7) });
+            bool bothKept = orbitLayer == null || !KMHPatch.Patches.Patch_RwtGravship.OrbitOnly(7, new[] { Orbit(7), Ground(7) });
+            bool surfaceSent = !KMHPatch.Patches.Patch_RwtGravship.OrbitOnly(7, new[] { Ground(7) });
+            bool unknownSent = !KMHPatch.Patches.Patch_RwtGravship.OrbitOnly(8, new[] { Ground(7) });
+            r.Add(("gravship sync: a colony number is kept out of RWT's registry only when this player's home with it is off the surface and none on the surface has it",
+                   orbitSkip && bothKept && surfaceSent && unknownSent, $"orbit only {orbitSkip}, orbit and surface {bothKept}, surface {surfaceSent}, no home {unknownSent} (orbit layer {(orbitLayer != null)})"));
+
+            var orphan = RimWorld.Planet.WorldObjectMaker.MakeWorldObject(RimWorld.WorldObjectDefOf.PocketMap) as RimWorld.Planet.PocketMapParent;
+            var live = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(Verse.Find.World.pocketMaps, p => p?.Map != null));
+            var entries = new List<RimWorld.Planet.PocketMapParent>(live) { orphan };
+            var cleared = KMHPatch.Patches.Patch_RwtPocketMaps.ClearOrphans(entries);
+            bool orphanGone = orphan != null && cleared.Count == 1 && cleared[0] == orphan && !entries.Contains(orphan);
+            bool liveKept = entries.Count == live.Count && System.Linq.Enumerable.All(live, entries.Contains);
+            bool homeNotPocket = Verse.Find.CurrentMap == null || !KMHPatch.Patches.Patch_RwtPocketMaps.OwnPocketMap(Verse.Find.CurrentMap);
+            bool ownPocket = System.Linq.Enumerable.All(live, p => KMHPatch.Patches.Patch_RwtPocketMaps.OwnPocketMap(p.Map) == (p.sourceMap?.IsPlayerHome ?? false));
+            r.Add(("pocket maps: an entry left without a map is cleared, live pocket maps stay, and only pocket maps of the player's homes count as theirs",
+                   orphanGone && liveKept && homeNotPocket && ownPocket, $"orphan cleared {orphanGone}, live kept {liveKept} ({live.Count} live), home map not a pocket map {homeNotPocket}, own pocket maps {ownPocket}"));
+
+            Verse.Map Pocket(Verse.Map source)
+            {
+                var entry = RimWorld.Planet.WorldObjectMaker.MakeWorldObject(RimWorld.WorldObjectDefOf.PocketMap) as RimWorld.Planet.PocketMapParent;
+                entry.sourceMap = source;
+                var m = new Verse.Map();
+                m.info.parent = entry;
+                return m;
+            }
+            Type pk = typeof(KMHPatch.Patches.Patch_RwtPocketMaps);
+            Verse.Map gone = Pocket(null);
+            var goneEntry = (RimWorld.Planet.PocketMapParent)gone.Parent;
+            Verse.Find.World.pocketMaps.Add(goneEntry);
+            bool entryLeft;
+            try { pk.GetMethod("DropEntry", Hidden).Invoke(null, new object[] { gone }); }
+            finally { entryLeft = Verse.Find.World.pocketMaps.Remove(goneEntry); }
+            Verse.Map homeMap = Verse.Find.CurrentMap != null && Verse.Find.CurrentMap.IsPlayerHome ? Verse.Find.CurrentMap : null;
+            bool quitKeeps = true;
+            if (homeMap != null)
+            {
+                Verse.Map own = Pocket(homeMap), stray = Pocket(null), foreign = new Verse.Map();
+                object[] quitArgs = { new[] { own, stray, foreign } };
+                pk.GetMethod("KeepOwnPocketMaps", Hidden).Invoke(null, quitArgs);
+                var quitList = (Verse.Map[])quitArgs[0];
+                quitKeeps = quitList.Length == 2 && Array.IndexOf(quitList, own) < 0 && Array.IndexOf(quitList, stray) >= 0 && Array.IndexOf(quitList, foreign) >= 0;
+            }
+            r.Add(("pocket maps: removing a pocket map takes its world entry, and RWT's quit keeps only the pocket maps of the player's homes",
+                   !entryLeft && quitKeeps, $"entry removed with its map {!entryLeft}, quit list keeps own pocket maps {quitKeeps} (home map {(homeMap != null)})"));
+
+#if RWT_RT
+            Func<MethodBase, bool> ours = m => m != null && (HarmonyLib.Harmony.GetPatchInfo(m)?.Owners.Contains(Constants.HarmonyId) ?? false);
+            Type pm = HarmonyLib.AccessTools.TypeByName("RTClient.PacketManagers.PM_WorldObject");
+            Type ps = HarmonyLib.AccessTools.TypeByName("RTClient.PacketManagers.PM_Settlements");
+            bool hooked = KMHPatch.Patches.Patch_RwtWorldSweep.Applied && KMHPatch.Patches.Patch_RwtRelayedRemovals.Applied && KMHPatch.Patches.Patch_RwtGravship.Applied
+                       && ours(HarmonyLib.AccessTools.Method(typeof(RimWorld.Planet.WorldObjectsHolder), "Remove"))
+                       && (pm == null || (ours(HarmonyLib.AccessTools.Method(pm, "ClearAllObjects")) && ours(HarmonyLib.AccessTools.Method(pm, "RemoveWorldObject"))))
+                       && (ps == null || ours(HarmonyLib.AccessTools.Method(ps, "SendNewPlayerSettlement")));
+            Type rm = HarmonyLib.AccessTools.TypeByName("RTClient.Managers.RimworldManager");
+            bool pocketHooked = KMHPatch.Patches.Patch_RwtPocketMaps.Applied && ours(HarmonyLib.AccessTools.Method(typeof(Verse.Game), "DeinitAndRemoveMap"))
+                                && ours(HarmonyLib.AccessTools.Method(typeof(RimWorld.GravshipUtility), "AbandonMap"))
+                                && (rm == null || ours(HarmonyLib.AccessTools.Method(rm, "GetLoadedForeignMaps")));
+            r.Add(("world sweep: the guards are on RWT's login sweep, its relayed removals, its settlement registry, its quit and the gravship takeoff in this build", hooked && pocketHooked,
+                   $"sweep {KMHPatch.Patches.Patch_RwtWorldSweep.Applied}, removals {KMHPatch.Patches.Patch_RwtRelayedRemovals.Applied}, gravship {KMHPatch.Patches.Patch_RwtGravship.Applied}, pocket maps {pocketHooked}, PM_WorldObject {(pm != null)}, RimworldManager {(rm != null)}"));
+#endif
+        }
+
+        private static readonly List<object> _replayed = new List<object>();
+        private static void Replay(object x) => _replayed.Add(x);
+
+        // Changes held while the world loads replay in arrival order, and nothing overtakes a held one.
+        private static void WorldHold(List<(string, bool, string)> r)
+        {
+            Type h = typeof(KMHPatch.Patches.Patch_RwtWorldHold);
+            MethodInfo hold = h.GetMethod("Hold", Hidden), replay = typeof(KmhClientHardeningChecks).GetMethod(nameof(Replay), Hidden);
+            bool Ask(object x) => (bool)hold.Invoke(null, new object[] { replay, null, new[] { x } });
+            _replayed.Clear();
+            bool loadingHeld, settledQueued, passThrough;
+            int waiting;
+            try
+            {
+                KMHPatch.Patches.Patch_RwtWorldHold.ResetForTest();
+                KMHPatch.Patches.Patch_RwtWorldHold.ReadyForTest = () => false;
+                loadingHeld = !Ask(1) && !Ask(2);
+                KMHPatch.Patches.Patch_RwtWorldHold.ReadyForTest = () => true;
+                settledQueued = !Ask(3);
+                waiting = KMHPatch.Patches.Patch_RwtWorldHold.Waiting;
+                KMHPatch.Patches.Patch_RwtWorldHold.Pump();
+                passThrough = Ask(4);
+            }
+            finally { KMHPatch.Patches.Patch_RwtWorldHold.ResetForTest(); }
+            bool inOrder = _replayed.Count == 3 && (int)_replayed[0] == 1 && (int)_replayed[1] == 2 && (int)_replayed[2] == 3;
+            r.Add(("world packets: changes that arrive while the world loads wait, replay in arrival order once it has loaded, and none overtakes a held one",
+                   loadingHeld && settledQueued && waiting == 3 && inOrder && passThrough,
+                   $"held while loading {loadingHeld}, queued behind held ones {settledQueued}, waiting {waiting}, replayed [{string.Join(",", _replayed)}], straight through after {passThrough}"));
+        }
+
+        private static void LargePackets(List<(string, bool, string)> r)
+        {
+            byte[] Head(int length) => BitConverter.GetBytes(length);
+            const int MiB = 1024 * 1024;
+            bool small = !KMHPatch.Patches.Patch_RwtLargePackets.Allows(Head(MiB));
+            bool large = KMHPatch.Patches.Patch_RwtLargePackets.Allows(Head(16 * MiB)) && KMHPatch.Patches.Patch_RwtLargePackets.Allows(Head(64 * MiB - 1));
+            bool capped = !KMHPatch.Patches.Patch_RwtLargePackets.Allows(Head(64 * MiB)) && !KMHPatch.Patches.Patch_RwtLargePackets.Allows(Head(-1));
+            bool malformed = !KMHPatch.Patches.Patch_RwtLargePackets.Allows(null) && !KMHPatch.Patches.Patch_RwtLargePackets.Allows(new byte[2]);
+            int timeout;
+            bool keepAlive;
+            using (var tcp = new System.Net.Sockets.TcpClient())
+            {
+                KMHPatch.Patches.Patch_RwtLargePackets.Arm(tcp);
+                timeout = tcp.ReceiveTimeout;
+                keepAlive = Convert.ToInt32(tcp.Client.GetSocketOption(System.Net.Sockets.SocketOptionLevel.Socket, System.Net.Sockets.SocketOptionName.KeepAlive)) != 0;
+            }
+            r.Add(("large packets: 16 to 64 MiB pass where RimWorld Together stopped, nothing past 64 MiB or malformed does, and a link has keepalive and a read timeout",
+                   small && large && capped && malformed && timeout == KMHPatch.Patches.Patch_RwtLargePackets.DeadLinkMs && keepAlive,
+                   $"under 16 MiB left to RWT {small}, 16-64 MiB {large}, 64 MiB and negative refused {capped}, malformed {malformed}, read timeout {timeout} ms, keepalive {keepAlive}"));
+        }
+
+        private static void RwtTransfers(List<(string, bool, string)> r)
+        {
+            string a = KMHPatch.Patches.KmhManifestHash.Of(new List<string> { "Silver x120", "MealSimple x10 (Zoë)" }, new List<string> { "Ada" });
+            string empty = KMHPatch.Patches.KmhManifestHash.Of(new List<string>(), new List<string>());
+            string moved = KMHPatch.Patches.KmhManifestHash.Of(new List<string> { "Silver x120" }, new List<string> { "MealSimple x10 (Zoë)", "Ada" });
+            r.Add(("transfers: the manifest digest is byte for byte the server's",
+                   a == "97ff9d98d2d325ccac1a145db486301b" && empty == "59a9c6d7704ce9dd1c521fb0a0d56350" && moved == "3bdd0ad04fe649a0a887c12f58fc3f01",
+                   $"two things one pawn {a}, empty {empty}, a thing moved to pawns {moved}"));
+
+            const int Req = KMHPatch.Patches.Patch_RwtTransfers.Request, Acc = KMHPatch.Patches.Patch_RwtTransfers.Accept,
+                      Rej = KMHPatch.Patches.Patch_RwtTransfers.Reject, Counter = KMHPatch.Patches.Patch_RwtTransfers.ReRequest;
+            Func<int, string, string, bool, string> reply = KMHPatch.Patches.Patch_RwtTransfers.ReplyVerdict;
+            const string pass = KMHPatch.Patches.Patch_RwtTransfers.Pass, ignore = KMHPatch.Patches.Patch_RwtTransfers.Ignore, refuse = KMHPatch.Patches.Patch_RwtTransfers.RefuseCounter;
+            bool request = reply(Req, "x", null, false) == pass;
+            bool own = reply(Acc, "h", "h", false) == pass && reply(Rej, "h", "h", false) == pass;
+            bool foreign = reply(Acc, "h", "other", false) == ignore && reply(Rej, "h", null, false) == ignore;
+            bool counterOwn = reply(Counter, null, null, true) == pass;
+            bool counterStray = reply(Counter, null, null, false) == refuse;
+            r.Add(("transfers: a reply reaches only the transfer whose manifest it carries, and a counter-offer only this player's own open trade",
+                   request && own && foreign && counterOwn && counterStray,
+                   $"request {request}, matching reply {own}, foreign or late reply ignored {foreign}, counter to own trade {counterOwn}, stray counter refused back {counterStray}"));
+
+            Func<bool, bool, bool, bool, bool, bool, string> ask = KMHPatch.Patches.Patch_RwtTransfers.RequestVerdict;
+            bool returned = ask(true, false, false, false, true, false) == KMHPatch.Patches.Patch_RwtTransfers.PlaceReturned;
+            bool again = ask(true, false, true, true, false, true) == KMHPatch.Patches.Patch_RwtTransfers.KeepOne;
+            bool held = ask(true, false, true, false, false, false) == KMHPatch.Patches.Patch_RwtTransfers.HoldIt && ask(true, false, false, true, false, false) == KMHPatch.Patches.Patch_RwtTransfers.HoldIt;
+            bool free = ask(true, false, false, false, false, false) == KMHPatch.Patches.Patch_RwtTransfers.ToRwt;
+            bool declined = ask(false, true, true, false, false, false) == KMHPatch.Patches.Patch_RwtTransfers.DeclineTrade && ask(false, true, false, true, false, false) == KMHPatch.Patches.Patch_RwtTransfers.DeclineTrade;
+            bool tradeFree = ask(false, true, false, false, false, false) == KMHPatch.Patches.Patch_RwtTransfers.ToRwt;
+            r.Add(("transfers: a gift is never left to RWT while it would destroy it - a returned one is placed, a repeat kept once, a busy or auto-rejecting colony holds it; a trade then goes back",
+                   returned && again && held && free && declined && tradeFree,
+                   $"returned gift placed {returned}, repeat kept once {again}, held while busy or auto-reject {held}, free gift to RWT {free}, busy trade declined back {declined}, free trade to RWT {tradeFree}"));
+
+            var esc = new KMHPatch.Patches.WorldComponent_KmhTransfers(null);
+            var e = esc.Add(KMHPatch.Patches.WorldComponent_KmhTransfers.Queued, 0, 1, 2, new[] { "Silver x5" }, new string[0]);
+            bool named = e.Hash == KMHPatch.Patches.KmhManifestHash.Of(new List<string> { "Silver x5" }, new List<string>());
+            bool once = esc.Take(KMHPatch.Patches.WorldComponent_KmhTransfers.Queued, e.Hash) == e && esc.Take(KMHPatch.Patches.WorldComponent_KmhTransfers.Queued, e.Hash) == null;
+            for (int i = 0; i < 45; i++) esc.Remember(KMHPatch.Patches.WorldComponent_KmhTransfers.Sent, "s" + i, 0, 1, 2);
+            esc.Remember(KMHPatch.Patches.WorldComponent_KmhTransfers.Sent, "s44", 0, 1, 2);
+            bool newest = esc.Count(KMHPatch.Patches.WorldComponent_KmhTransfers.Sent) == 40 && !esc.Has(KMHPatch.Patches.WorldComponent_KmhTransfers.Sent, "s4")
+                          && esc.Has(KMHPatch.Patches.WorldComponent_KmhTransfers.Sent, "s5") && esc.Has(KMHPatch.Patches.WorldComponent_KmhTransfers.Sent, "s44");
+            r.Add(("transfers: a held gift is named by its manifest and taken once, and the sent list keeps the newest 40 without repeats", named && once && newest,
+                   $"named by manifest {named}, taken once {once}, newest 40 kept {newest} ({esc.Count(KMHPatch.Patches.WorldComponent_KmhTransfers.Sent)})"));
+
+            var acks = new List<string>();
+            KMHPatch.Patches.Patch_RwtTransfers.ResetAcksForTest();
+            KMHPatch.Patches.Patch_RwtTransfers.AckForTest = (h, o) => acks.Add(h + ":" + o);
+            try
+            {
+                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("g1", "placed", save: false);
+                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("g2", "returned", save: false);
+                bool waits = acks.Count == 0 && KMHPatch.Patches.Patch_RwtTransfers.AcksWaiting == 2;
+                KMHPatch.Patches.Patch_RwtTransfers.AfterSaveSent();
+                bool sent = string.Join(",", acks) == "g1:placed,g2:returned" && KMHPatch.Patches.Patch_RwtTransfers.AcksWaiting == 0;
+                KMHPatch.Patches.Patch_RwtTransfers.AfterSaveSent();
+                bool onlyOnce = acks.Count == 2;
+                var seen = new KMHPatch.Patches.WorldComponent_KmhTransfers(null);
+                const string Got = KMHPatch.Patches.WorldComponent_KmhTransfers.Received;
+                seen.Remember(Got, "p", 0, 1, 2, "placed");
+                seen.Remember(Got, "r", 0, 1, 2, "returned");
+                seen.Remember(Got, "old", 0, 1, 2);
+                string Again(string h) => KMHPatch.Patches.Patch_RwtTransfers.RedeliveredOutcome(seen.Lookup(Got, h)?.Note);
+                bool again2 = Again("p") == "placed" && Again("r") == "returned" && Again("old") == "placed" && Again("none") == "held";
+                r.Add(("transfers: a placed or declined gift is confirmed to the server only behind the upload of the save that holds it, and a repeat is answered with how it was settled",
+                       waits && sent && onlyOnce && again2,
+                       $"waits for the save {waits}, sent in order after it {sent}, sent once {onlyOnce}, repeat answered placed/returned/held {again2}"));
+            }
+            finally
+            {
+                KMHPatch.Patches.Patch_RwtTransfers.AckForTest = null;
+                KMHPatch.Patches.Patch_RwtTransfers.ResetAcksForTest();
+            }
+        }
+
+        // A placed payment or purchase is marked before the save that follows; the capability is declared only when hooked.
+        private static void RwtMarket(List<(string, bool, string)> r)
+        {
+            const string name = "rwt market: a placed payment or purchase is marked and saved, nothing when the server cannot hold it, and the capability follows the hooks";
+            Type pkt = HarmonyLib.AccessTools.TypeByName("RTNetwork.Packets.PKT_Market"), entry = HarmonyLib.AccessTools.TypeByName("RTShared.Files.Marketplace.MarketEntry");
+            if (!KMHPatch.Patches.Patch_RwtMarket.Applied || pkt == null || entry == null) { r.Add(KmhSelfTestResult.Skipped(name, "this RWT build's market is not hooked")); return; }
+            var sent = new List<string>();
+            int saves = 0;
+            var caps = KMHPatch.SubProtocol.KmhCapabilities.SaveForTest();
+            var applied = HarmonyLib.AccessTools.Property(typeof(KMHPatch.Patches.Patch_RwtMarket), nameof(KMHPatch.Patches.Patch_RwtMarket.Applied));
+            try
+            {
+                KMHPatch.Patches.Patch_RwtMarket.SendForTest = (kind, data) => { sent.Add(kind + " " + Newtonsoft.Json.JsonConvert.SerializeObject(data)); return true; };
+                KMHPatch.Patches.Patch_RwtMarket.SaveForTest = _ => saves++;
+                object Packet(int pay, string id)
+                {
+                    object p = Activator.CreateInstance(pkt);
+                    HarmonyLib.AccessTools.Property(pkt, "Payment").SetValue(p, pay);
+                    var list = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(entry));
+                    if (id != null)
+                    {
+                        object e = Activator.CreateInstance(entry);
+                        HarmonyLib.AccessTools.Property(entry, "Identifier").SetValue(e, id);
+                        list.Add(e);
+                    }
+                    HarmonyLib.AccessTools.Property(pkt, "Entries").SetValue(p, list);
+                    return p;
+                }
+                KMHPatch.SubProtocol.KmhCapabilities.Apply(KMHPatch.SubProtocol.KmhCapabilities.RwtMarket, true);
+                KMHPatch.Patches.Patch_RwtMarket.AfterPayment(Packet(300, null));
+                KMHPatch.Patches.Patch_RwtMarket.AfterPayment(Packet(0, null));
+                KMHPatch.Patches.Patch_RwtMarket.AfterBuy(Packet(0, "listing-7"));
+                bool marked = sent.Count == 2 && sent[0] == KMHPatch.SubProtocol.KmhProtocol.Kind.RwtMarketPlacing + " {\"k\":\"pay\",\"n\":300}"
+                              && sent[1] == KMHPatch.SubProtocol.KmhProtocol.Kind.RwtMarketPlacing + " {\"k\":\"buy\",\"id\":\"listing-7\"}" && saves == 2;
+                KMHPatch.SubProtocol.KmhCapabilities.Apply("", true);
+                KMHPatch.Patches.Patch_RwtMarket.AfterPayment(Packet(300, null));
+                bool quiet = sent.Count == 2 && saves == 2;
+                bool declared = KMHPatch.SubProtocol.KmhClientCapabilities.All.Contains(KMHPatch.SubProtocol.KmhClientCapabilities.RwtMarket);
+                applied.SetValue(null, false);
+                bool withheld = !KMHPatch.SubProtocol.KmhClientCapabilities.All.Contains(KMHPatch.SubProtocol.KmhClientCapabilities.RwtMarket);
+                applied.SetValue(null, true);
+                bool control = KMHPatch.SubProtocol.KmhDispatcher.IsTransportControlKind(KMHPatch.SubProtocol.KmhProtocol.Kind.RwtMarketPlacing);
+                r.Add((name, marked && quiet && declared && withheld && control, $"marked and saved={marked} [{string.Join(" | ", sent)}], nothing without the server's support={quiet}, declared={declared}, withheld without the hooks={withheld}, rides chat with the fallback off={control}"));
+            }
+            finally
+            {
+                applied.SetValue(null, true);
+                KMHPatch.Patches.Patch_RwtMarket.SendForTest = null;
+                KMHPatch.Patches.Patch_RwtMarket.SaveForTest = null;
+                KMHPatch.SubProtocol.KmhCapabilities.RestoreForTest(caps);
+            }
+        }
+
+        // The hold is bounded, and a change held from an earlier connection is never applied to the next session's world.
+        private static void WorldHoldBounds(List<(string, bool, string)> r)
+        {
+            MethodInfo hold = typeof(KMHPatch.Patches.Patch_RwtWorldHold).GetMethod("Hold", Hidden), replay = typeof(KmhClientHardeningChecks).GetMethod(nameof(Replay), Hidden);
+            bool Ask(object x) => (bool)hold.Invoke(null, new object[] { replay, null, new[] { x } });
+            _replayed.Clear();
+            int byCount, byBytes, missedByCap = -1, missedStale = -1, dropped0 = KMHPatch.Patches.Patch_RwtWorldHold.Dropped;
+            string replayedNow;
+            try
+            {
+                KMHPatch.Patches.Patch_RwtWorldHold.ResetForTest();
+                KMHPatch.Patches.Patch_RwtWorldHold.ReadyForTest = () => false;
+                KMHPatch.Patches.Patch_RwtWorldHold.CountCap = 3;
+                for (int i = 1; i <= 5; i++) Ask(i);
+                byCount = KMHPatch.Patches.Patch_RwtWorldHold.Waiting;
+                KMHPatch.Patches.Patch_RwtWorldHold.MissedForTest = n => missedByCap = n;
+                KMHPatch.Patches.Patch_RwtWorldHold.ReadyForTest = () => true;
+                KMHPatch.Patches.Patch_RwtWorldHold.Pump();
+                _replayed.Clear();
+                KMHPatch.Patches.Patch_RwtWorldHold.ResetForTest();
+                KMHPatch.Patches.Patch_RwtWorldHold.ReadyForTest = () => false;
+                KMHPatch.Patches.Patch_RwtWorldHold.BytesCap = 25;
+                for (int i = 0; i < 3; i++) Ask(new byte[10]);
+                byBytes = KMHPatch.Patches.Patch_RwtWorldHold.Waiting;
+                KMHPatch.Patches.Patch_RwtWorldHold.ResetForTest();
+                object before = new object(), now = new object();
+                KMHPatch.Patches.Patch_RwtWorldHold.ReadyForTest = () => false;
+                KMHPatch.Patches.Patch_RwtWorldHold.LinkForTest = () => before;
+                Ask(7);
+                KMHPatch.Patches.Patch_RwtWorldHold.LinkForTest = () => now;
+                Ask(8);
+                KMHPatch.Patches.Patch_RwtWorldHold.MissedForTest = n => missedStale = n;
+                KMHPatch.Patches.Patch_RwtWorldHold.ReadyForTest = () => true;
+                KMHPatch.Patches.Patch_RwtWorldHold.Pump();
+                replayedNow = string.Join(",", _replayed);
+            }
+            finally { KMHPatch.Patches.Patch_RwtWorldHold.ResetForTest(); }
+            int dropped = KMHPatch.Patches.Patch_RwtWorldHold.Dropped - dropped0;
+            bool idle = !KMHPatch.Patches.Patch_RwtWorldHold.LoadThreadRunning() || Verse.LongEventHandler.AnyEventNowOrWaiting;
+            r.Add(("world packets: the hold keeps at most its count and byte caps, dropping the oldest and telling the player how many, and a change held from an earlier connection is dropped, not replayed",
+                   byCount == 3 && missedByCap == 2 && byBytes == 2 && replayedNow == "8" && missedStale == -1 && dropped == 4 && idle,
+                   $"after 5 with a cap of 3: {byCount}, player told of {missedByCap}; after 30 bytes with a cap of 25: {byBytes}; replayed [{replayedNow}], told of a stale drop {missedStale != -1}; dropped {dropped} of 4; no load thread while idle {idle}"));
+        }
+
+        // Only RWT's own abandon report or 1.7's null pocket-map read, after the old map is gone, lets a failed takeoff go on.
+        private static void GravshipTakeoff(List<(string, bool, string)> r)
+        {
+            string ns = KMHPatch.RwtCompat.ClientNsRoot;
+            Func<Type, string, string, bool> known = KMHPatch.Patches.Patch_RwtGravship.KnownFault;
+            bool rwt = known(typeof(InvalidOperationException), "   at " + ns + ".PacketManagers.PM_Settlements.AbandonSettlement(Int32 tile)\n   at RimWorld.GravshipUtility.AbandonMap(Map map)", ns);
+            bool pocket = known(typeof(NullReferenceException), "   at Verse.Game.DeinitAndRemoveMap(Map map, Boolean notifyPlayer)\n   at RimWorld.Planet.MapParent.Abandon(Boolean wasGravshipLaunch)", ns);
+            bool modNre = !known(typeof(NullReferenceException), "   at SomeMod.Patch.MapRemoved(Map map)\n   at Verse.Game.DeinitAndRemoveMap(Map map, Boolean notifyPlayer)", ns);
+            bool otherType = !known(typeof(InvalidOperationException), "   at Verse.Game.DeinitAndRemoveMap(Map map, Boolean notifyPlayer)", ns);
+            bool lookalike = !known(typeof(Exception), "   at Not" + ns + ".Thing.Do()", ns);
+            bool noStack = !known(typeof(NullReferenceException), null, ns);
+            bool liveMap = Verse.Find.CurrentMap == null || !KMHPatch.Patches.Patch_RwtGravship.TakeoffCanGoOn(Verse.Find.CurrentMap);
+            bool noShip = Verse.Find.World == null || !KMHPatch.Patches.Patch_RwtGravship.TakeoffCanGoOn(null);
+            bool ran = false, flyingMapKept = false, flyingMapGone = false;
+            var controller = Verse.Find.World?.GetComponent<Verse.WorldComponent_GravshipController>();
+            FieldInfo ship = HarmonyLib.AccessTools.Field(typeof(Verse.WorldComponent_GravshipController), "gravship");
+            FieldInfo landing = HarmonyLib.AccessTools.Field(typeof(Verse.WorldComponent_GravshipController), "landingTile");
+            if (controller != null && ship != null && landing != null && Verse.Find.CurrentMap != null)
+            {
+                object ship0 = ship.GetValue(controller), landing0 = landing.GetValue(controller);
+                try
+                {
+                    ship.SetValue(controller, System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(ship.FieldType));
+                    landing.SetValue(controller, Verse.Find.CurrentMap.Tile);
+                    flyingMapKept = !KMHPatch.Patches.Patch_RwtGravship.TakeoffCanGoOn(Verse.Find.CurrentMap);
+                    flyingMapGone = KMHPatch.Patches.Patch_RwtGravship.TakeoffCanGoOn(null);
+                    ran = true;
+                }
+                finally { ship.SetValue(controller, ship0); landing.SetValue(controller, landing0); }
+            }
+            bool inFlight = Verse.Find.World == null || (ran && flyingMapKept && flyingMapGone);
+            MethodInfo keep = typeof(KMHPatch.Patches.Patch_RwtGravship).GetMethod("KeepTakeoffGoing", Hidden);
+            var unknown = new InvalidOperationException("selftest");
+            bool rethrown = ReferenceEquals(keep.Invoke(null, new object[] { unknown, Verse.Find.CurrentMap }), unknown) && keep.Invoke(null, new object[] { null, null }) == null;
+            r.Add(("gravship: a failed takeoff goes on only for RWT's report or the null pocket-map read in DeinitAndRemoveMap itself, once the old map is gone and a gravship is in flight; anything else is RimWorld's",
+                   rwt && pocket && modNre && otherType && lookalike && noStack && liveMap && noShip && inFlight && rethrown,
+                   $"RWT frame {rwt}, pocket-map read {pocket}, a mod's NRE refused {modNre}, other type refused {otherType}, look-alike namespace refused {lookalike}, no stack refused {noStack}, map still there refused {liveMap}, no gravship refused {noShip}, in flight: map still there refused {flyingMapKept}, map gone goes on {flyingMapGone} (ran {ran}), unknown rethrown {rethrown}"));
+        }
+
+        // The player's quest sites stay off the server; settlements and untagged sites are reported as before.
+        private static void PrivateQuestSites(List<(string, bool, string)> r)
+        {
+            const string name = "quest sites: a new quest site of the player's is not sent to the server; a settlement or an untagged site still is";
+            if (Verse.Find.World == null) { r.Add(KmhSelfTestResult.Skipped(name, "needs a loaded game")); return; }
+            var mine = (RimWorld.Planet.Site)RimWorld.Planet.WorldObjectMaker.MakeWorldObject(RimWorld.WorldObjectDefOf.Site);
+            mine.questTags = new List<string> { "Quest1.site" };
+            var plain = (RimWorld.Planet.Site)RimWorld.Planet.WorldObjectMaker.MakeWorldObject(RimWorld.WorldObjectDefOf.Site);
+            var town = RimWorld.Planet.WorldObjectMaker.MakeWorldObject(RimWorld.WorldObjectDefOf.Settlement);
+            town.questTags = new List<string> { "Quest2.settlement" };
+            MethodInfo pre = typeof(KMHPatch.Patches.Patch_RwtPrivateQuestSites).GetMethod("KeepPrivate", Hidden);
+            bool Sent(RimWorld.Planet.WorldObject o) => (bool)pre.Invoke(null, new object[] { o });
+            bool rule = !Sent(mine) && Sent(plain) && Sent(town) && Sent(null);
+            bool hooked = true;
+#if RWT_RT
+            Type add = HarmonyLib.AccessTools.TypeByName("RTClient.Patches.Patch_WorldObjectsHolder_Add");
+            MethodInfo post = add == null ? null : HarmonyLib.AccessTools.Method(add, "DoPost");
+            hooked = KMHPatch.Patches.Patch_RwtPrivateQuestSites.Applied && post != null
+                     && (HarmonyLib.Harmony.GetPatchInfo(post)?.Prefixes is var ps1 && ps1 != null && System.Linq.Enumerable.Any(ps1, p => p.PatchMethod == pre));
+#endif
+            r.Add((name, rule && hooked, $"own quest site kept back {!Sent(mine)}, untagged site sent {Sent(plain)}, quest-tagged settlement sent {Sent(town)}, on RWT's report {hooked}"));
+
+            const string modded = "world sweep: a modded settlement RWT never records survives its login sweep, unless a record on its tile names another faction";
+            RimWorld.Faction npc = System.Linq.Enumerable.FirstOrDefault(Verse.Find.FactionManager.AllFactionsListForReading, f => !f.IsPlayer && f.def.canSiege);
+            if (npc == null) { r.Add(KmhSelfTestResult.Skipped(modded, "needs a non-player faction")); return; }
+            var city = RimWorld.Planet.WorldObjectMaker.MakeWorldObject(RimWorld.WorldObjectDefOf.Settlement);
+            city.def = new RimWorld.WorldObjectDef { defName = "KmhSelfTestCity", worldObjectClass = typeof(RimWorld.Planet.Settlement) };
+            city.SetFaction(npc);
+            city.Tile = new RimWorld.Planet.PlanetTile(4243, Verse.Find.WorldGrid.Surface);
+            var vanilla = RimWorld.Planet.WorldObjectMaker.MakeWorldObject(RimWorld.WorldObjectDefOf.Settlement);
+            vanilla.SetFaction(npc);
+            vanilla.Tile = city.Tile;
+            var holds = KMHPatch.Patches.Patch_RwtWorldSweep.Holds.From(new List<RimWorld.Quest>());
+            Func<RimWorld.Planet.WorldObject, bool> kept = o => KMHPatch.Patches.Patch_RwtWorldSweep.OwnReason(o, holds) != null;
+            holds.SettlementRecords = new Dictionary<int, string>();
+            bool noRecord = kept(city);
+            holds.SettlementRecords = new Dictionary<int, string> { [4243] = npc.def.defName };
+            bool sameFaction = kept(city) && !kept(vanilla);
+            holds.SettlementRecords = new Dictionary<int, string> { [4243] = "KmhSelfTestOtherFaction" };
+            bool otherFaction = !kept(city);
+            r.Add((modded, noRecord && sameFaction && otherFaction,
+                   $"no record kept {noRecord}, record of its faction kept and a vanilla settlement not {sameFaction}, record of another faction left to RWT {otherFaction}"));
+        }
+
+        private static void RwtSaves(List<(string, bool, string)> r, string scratch)
+        {
+            Func<long, long, bool> ahead = KMHPatch.Patches.Patch_RwtSaves.LocalWasAhead;
+            bool rule = ahead(200, 100) && !ahead(100, 100) && !ahead(100, 200) && !ahead(0, 50) && !ahead(100, -1);
+            string plain = Path.Combine(scratch, "plain.rws"), straddle = Path.Combine(scratch, "straddle.rws");
+            File.WriteAllText(plain, "<savegame><game><tickManager><ticksGame>123456</ticksGame></tickManager></game></savegame>");
+            File.WriteAllText(straddle, new string('x', (1 << 16) - 6) + "<ticksGame>777</ticksGame>");
+            long a = KMHPatch.Patches.Patch_RwtSaves.TicksIn(plain), b = KMHPatch.Patches.Patch_RwtSaves.TicksIn(straddle), c = KMHPatch.Patches.Patch_RwtSaves.TicksIn(Path.Combine(scratch, "missing.rws"));
+            r.Add(("saves: this computer's copy is kept only when both are read and it is strictly further along, and the tick is read across a buffer edge",
+                   rule && a == 123456 && b == 777 && c == -1, $"rule {rule}, ticks {a}, across the edge {b}, missing {c}"));
+
+#if RWT_RT
+            Type handshake = HarmonyLib.AccessTools.TypeByName("RTClient.PacketManagers.PM_Handshake");
+            MethodInfo deny = handshake == null ? null : HarmonyLib.AccessTools.Method(handshake, "OnHandshakeDeny");
+            MethodInfo onMain = typeof(KMHPatch.Patches.Patch_RwtBrowserGuard).GetMethod("DenyOnMainThread", Hidden);
+            bool hooked = deny != null && (HarmonyLib.Harmony.GetPatchInfo(deny)?.Prefixes is var ps2 && ps2 != null && System.Linq.Enumerable.Any(ps2, p => p.PatchMethod == onMain));
+            MethodInfo noop = typeof(KmhClientHardeningChecks).GetMethod(nameof(NoOp), Hidden);
+            bool here = (bool)onMain.Invoke(null, new object[] { noop, new object[0] });
+            bool away = true;
+            var t = new Thread(() => away = (bool)onMain.Invoke(null, new object[] { noop, new object[0] }));
+            t.Start();
+            t.Join();
+            r.Add(("handshake: RWT's refusal dialog is shown from the main thread, never from its network thread", hooked && here && !away,
+                   $"on RWT's refusal {hooked}, runs in place on the main thread {here}, handed to the main thread from another {!away}"));
+#endif
+        }
+
+        private static void NoOp() { }
 
         private sealed class TypedHolder { public object x = null; }
 
@@ -222,6 +724,13 @@ namespace KMHPatch.Diagnostics
                              && relayed.StartsWith("[relayed] ") && !relayed.Contains("<") && discord.StartsWith("[D?] ");
                 r.Add(("official: a server's Discord marker must be visible and never styles Global lines; Global toasts say who relayed a name",
                        markers && lines, $"markers {markers}; global '{globalLine}'; server '{serverLine}'; toast names '{relayed}', '{discord}'"));
+
+                // Global marks every relayed Discord line [D?], a linked sender's too, so its tip must not say there is no link.
+                string globalTip = Features.Chat.ChatPanel.DiscordTip(g), serverTip = Features.Chat.ChatPanel.DiscordTip(s);
+                bool tips = globalTip.Contains("does not check who wrote") && !globalTip.Contains("has not linked")
+                            && serverTip.Contains("has not linked their Discord to a player on this server");
+                r.Add(("official: in Global chat a [D?] line says Colony Nexus does not check relayed senders, never that the sender has no link", tips,
+                       $"global '{globalTip}'; server '{serverTip}'"));
             }
             finally { UI.KmhTheme.ApplyServerChatTheme(n1, t1, n2, t2, marker); }
 

@@ -22,7 +22,7 @@ namespace KMHPatch.Features.Enforcement
 
         private static void DrawInner(Rect inRect, Verse.Mod mod)
         {
-            Listing_Standard listing = new Listing_Standard();
+            Listing_Standard listing = KMHPatch.UI.DialogLayout.OneColumnListing();
             listing.Begin(inRect);
 
             if (EnforcementProfileApplier.ModAwaitsRestart(mod?.Content?.FolderName))

@@ -9,10 +9,11 @@ enabled everywhere.
 
 ## RWT version
 
-Colony Nexus v1.4.0 runs on RimWorld 1.7 with RWT **26.11.21.1** (what the Steam
+Colony Nexus v1.4.0.1 runs on RimWorld 1.7 with RWT **26.11.21.1** (what the Steam
 Workshop gives players now), **26.11.2.1** or **26.10.20.1**, and on RimWorld 1.6
-with RWT **26.10.15.1**. Your RWT must be the same release as the server's, and the
-server browser names each server's RimWorld version before you join.
+with RWT **26.10.15.1**. v1.4.0.1 was tested with 26.11.21.1 and 26.10.15.1 only.
+Your RWT must be the same release as the server's, and the server browser names each
+server's RimWorld version before you join.
 
 The mod ships all three client builds and auto-detects which RWT generation
 you're on, so there is nothing to configure. Below 26.5.24.1 RWT moved a core
@@ -25,11 +26,13 @@ API transport (now on by default) is the recommended/required path there.** Make
 sure the server runs Colony Nexus v1.3.1 or newer with its API transport enabled
 (also the default).
 
-v1.4.0 speaks protocol v3, like every v1.3.1 release, so it plays on v1.3.1.x
-servers and v1.3.1.x players can join v1.4.0 servers; a server newer than your copy
-asks you by letter to update. A v1.3.0 or v1.2.x peer on either side is refused
-with both version numbers named, rather than left waiting. Server owners will find
-the server side's upgrade notes in the Server Addon's `SETUP.txt`.
+**Steam sign-in:** a v1.4.0.1 server admits only players signed in with Steam on
+v1.4.0.1, and asks an older copy to update. Sign in once under Account & links;
+Colony Nexus keeps you signed in on this PC. v1.4.0.1 still speaks protocol v3, so
+once you are signed in it also plays on v1.4.0 and v1.3.1.x servers. A v1.3.0 or
+v1.2.x peer on either side is refused with both version numbers named, rather than
+left waiting. Server owners will find the server side's upgrade notes in the Server
+Addon's `SETUP.txt`.
 
 ## What you get
 
@@ -143,8 +146,10 @@ Server Addon's `SETUP.txt` has the details.
 
 ## Privacy and security
 
-Colony Nexus has no advertising, analytics or location tracking. Linking a Steam or
-Discord account is optional, and Discord status, chat images and log sharing can each
+Colony Nexus has no advertising, analytics or location tracking. Playing on a Colony
+Nexus server needs an account signed in with Steam, and your game confirms each session
+to Colony Nexus Global; that check has no switch and is never shown to other players.
+Linking Discord is optional, and Discord status, chat images and log sharing can each
 be turned off in Mod settings. [PRIVACY.md](PRIVACY.md) lists what is shared, with whom
 and for how long. [SECURITY.md](SECURITY.md) says how to report a security problem
 privately.
@@ -165,6 +170,10 @@ forking or redistributing it needs written permission. Extensions that use the
 public SDK are allowed under any licence (LICENSE section 7). Official container
 images may be copied, unmodified, into a registry or cache you run privately to
 host servers for yourself, your household or your own organisation (section 8).
-See [LICENSE](LICENSE).
+
+The RimWorld Together fixes listed in [REUSE-MANIFEST.md](REUSE-MANIFEST.md) may
+be reused, changed and shared in non-commercial projects, crediting KNAPPE0 &
+Esa — World Splice Studios (section 10). That covers only the listed code, only
+as released in v1.4.0.1. See [LICENSE](LICENSE).
 
 Developed by KNAPPE0 & Esa — World Splice Studios.

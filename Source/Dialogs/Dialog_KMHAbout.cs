@@ -31,7 +31,7 @@ namespace KMHPatch.Dialogs
             Rect view = new Rect(0f, 0f, content.width - KMHPatch.UI.DialogLayout.ScrollbarReserveWidth, Mathf.Max(_contentH, content.height));
             Widgets.BeginScrollView(content, ref _scroll, view);
 
-            Listing_Standard listing = new Listing_Standard();
+            Listing_Standard listing = KMHPatch.UI.DialogLayout.OneColumnListing();
             listing.Begin(view);
 
             Text.Font = GameFont.Medium;

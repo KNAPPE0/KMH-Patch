@@ -130,6 +130,16 @@ namespace KMHPatch
             Patch_RwtSettlementIcon.TryApply(HarmonyInstance);
             Patch_RwtSettlementRim.TryApply(HarmonyInstance);
             Patch_RwtMainThreadQueue.TryApply(HarmonyInstance);
+            Patch_RwtWorldSweep.TryApply(HarmonyInstance);
+            Patch_RwtRelayedRemovals.TryApply(HarmonyInstance);
+            Patch_RwtPrivateQuestSites.TryApply(HarmonyInstance);
+            Patch_RwtGravship.TryApply(HarmonyInstance);
+            Patch_RwtPocketMaps.TryApply(HarmonyInstance);
+            Patch_RwtWorldHold.TryApply(HarmonyInstance);
+            Patch_RwtLargePackets.TryApply(HarmonyInstance);
+            Patch_RwtTransfers.TryApply(HarmonyInstance);
+            Patch_RwtMarket.TryApply(HarmonyInstance);
+            Patch_RwtSaves.TryApply(HarmonyInstance);
             Patch_DiscordManager_KmhPresence.Apply(HarmonyInstance);
 #if RWT_RT
             Patch_RwtBrowserGuard.TryApply(HarmonyInstance);
@@ -458,8 +468,9 @@ namespace KMHPatch
 
             st.Checkbox(UI.KmhText.Get("KMH_Settings_TagDiscord", "Tag Discord messages"), ref settings.ShowDiscordTag,
                 UI.KmhText.Get("KMH_Settings_TagDiscordTip",
-                    "Adds a compact [D] after the Discord mark on relayed messages - [D?] when the sender has no linked Colony Nexus " +
-                    "account, so their name is only a Discord display name. The mark itself always shows."));
+                    "Adds a compact [D] after the Discord mark on relayed messages. [D?] means the name is only a Discord display name: " +
+                    "in a server's chat, the sender has not linked Discord to a player there; in Global chat, every line a server relays " +
+                    "from Discord, because Colony Nexus does not check who wrote it. The mark itself always shows."));
             st.Checkbox(UI.KmhText.Get("KMH_Settings_UseServerColours", "Use this server's colours"), ref settings.ThemeUseServer,
                 UI.KmhText.Get("KMH_Settings_UseServerColoursTip",
                     "Server owners can set a small palette for the Colony Nexus accent and chat channels. Turn this off to use your own colours instead. " +

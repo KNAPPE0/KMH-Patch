@@ -27,6 +27,9 @@ namespace KMHPatch.SubProtocol
         public const string DiscordLinks      = "discord_links";
         // Absent on an older server, which has no FourthSpeed switch, so RimWorld's own rule stays in force there.
         public const string FourthSpeed       = "fourth_speed";
+        // Absent on an older server, which keeps no transfer journal, so the client sends it no acknowledgements.
+        public const string RwtTransfers      = "rwt_transfers";
+        public const string RwtMarket         = "rwt_market";
 
         // Capabilities every KMH server has, so they hold even when no manifest is sent.
         private static readonly string[] Baseline = { DecimalPrices };

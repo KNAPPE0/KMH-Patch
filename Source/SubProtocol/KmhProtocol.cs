@@ -9,10 +9,10 @@ namespace KMHPatch.SubProtocol
         public const string BuildVersion = "1.4.0";
 
         // What the player sees (What's New, load log); diverges from BuildVersion on a client-only patch.
-        public const string DisplayVersion = "1.4.0";
+        public const string DisplayVersion = "1.4.0.1";
 
         // Lets a player confirm which client DLL is loaded, since a stale install is the usual "fix not showing" cause.
-        public const string UiBuildTag = "rel-293";
+        public const string UiBuildTag = "rel-307";
 
         // Sent in the hello ack and in reports, so a server names the exact build behind a version.
         public const string ClientBuild = DisplayVersion + "+" + UiBuildTag;
@@ -43,6 +43,9 @@ namespace KMHPatch.SubProtocol
 
             // Payload { delivery_id }: this save durably holds that delivery, so the server may stop owing it.
             public const string DeliveryAck = "kmh.delivery.ack";    // client -> server
+            public const string RwtTransferAck   = "kmh.rwt.transfer.ack";   // client -> server
+            public const string RwtTransferReady = "kmh.rwt.transfer.ready"; // client -> server
+            public const string RwtMarketPlacing = "kmh.rwt.market.placing"; // client -> server, always on the RWT connection
 
             // Batch of notices that piled up while offline; delivered once on login, shown as letters.
             public const string NotifyQueued = "kmh.notify.queued";  // server -> client

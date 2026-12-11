@@ -3,7 +3,7 @@ using Verse;
 
 namespace KMHPatch.Features.Account
 {
-    // Every gate stops nagging: asks once, only when actionable, never while the directory is unreachable.
+    // Sign-in is required, so this asks at every launch until it is done; once per session, never while Global is unreachable.
     internal static class KmhAccountPrompt
     {
         private static bool _suppressedThisSession;
@@ -11,18 +11,9 @@ namespace KMHPatch.Features.Account
 
         public static void SuppressForSession() => _suppressedThisSession = true;
 
-        public static void SuppressForever()
-        {
-            _suppressedThisSession = true;
-            if (KMHPatchMod.Settings == null) return;
-            KMHPatchMod.Settings.AskToLinkSteam = false;
-            KMHPatchMod.Settings.Write();
-        }
-
         public static bool ShouldOffer()
         {
             if (_shown || _suppressedThisSession) return false;
-            if (KMHPatchMod.Settings?.AskToLinkSteam == false) return false;
             if (KmhAccountStore.HasStoredToken(GlobalHttp.BaseUrl)) return false;
 
             KmhGlobalCapabilities.EnsureProbed();

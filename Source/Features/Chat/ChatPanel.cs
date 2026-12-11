@@ -688,11 +688,16 @@ namespace KMHPatch.Features.Chat
             return DiscordTip(m);
         }
 
-        private static string DiscordTip(ChatMessage m)
+        internal static string DiscordTip(ChatMessage m)
         {
+            // In Global chat [D?] marks every relayed line, a linked sender's too, so it must not claim there is no link.
             if (m.UnverifiedSender)
-                return "Relayed from Discord - unverified sender.\n\nThis person has not linked an account, so the name "
-                     + "is only their chosen Discord display name. Do not treat it as proof of who they are.";
+                return ChatChannels.IsGlobal(m.Channel)
+                    ? "Relayed from Discord by a server - unverified sender.\n\nColony Nexus does not check who wrote a line a server relays "
+                    + "from Discord, even when they linked their account, so the name is only what Discord showed; one that looks like "
+                    + "staff or the studio is replaced. Do not treat it as proof of who they are."
+                    : "Relayed from Discord - unverified sender.\n\nThis person has not linked their Discord to a player on this server, so "
+                    + "the name is only their chosen Discord display name. Do not treat it as proof of who they are.";
             // On a server channel the link is the server's own record; only Global's is checked by Colony Nexus.
             return ChatChannels.IsGlobal(m.Channel)
                 ? "Relayed from Discord.\n\nThe sender has a verified Colony Nexus account link, so the name shown is their "

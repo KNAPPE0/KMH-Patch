@@ -69,7 +69,6 @@ namespace KMHPatch
 
         // Blank is the official directory; self-hosters and local test instances point it elsewhere.
         public string GlobalBaseUrl = "";
-        public bool   AskToLinkSteam = true;
 
         // Dials only when the server advertises it; the chat fallback keeps older servers working.
         public bool   UseKmhApiTransport         = true;
@@ -185,7 +184,6 @@ namespace KMHPatch
             // A hand-edited or half-written config must not leave playback silent-forever or deafening.
             if (ChatVideoVolume < 0f || ChatVideoVolume > 1f || float.IsNaN(ChatVideoVolume)) ChatVideoVolume = 0.6f;
             Scribe_Values.Look(ref GlobalBaseUrl,              "GlobalBaseUrl",              defaultValue: "");
-            Scribe_Values.Look(ref AskToLinkSteam,             "AskToLinkSteam",             defaultValue: true);
             Scribe_Values.Look(ref UseKmhApiTransport,         "UseKmhApiTransport",         defaultValue: true);
             Scribe_Values.Look(ref KmhApiPort,                 "KmhApiPort",                 defaultValue: 5099);
             Scribe_Values.Look(ref AllowChatTransportFallback, "AllowChatTransportFallback", defaultValue: true);

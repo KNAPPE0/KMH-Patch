@@ -13,6 +13,10 @@ namespace KMHPatch.UI
         // At least one font line, or a single-line cell has no room to draw.
         public const float RowHeightSingle = 28f;
 
+        // Verse.Listing goes on past its rect in a new column off to the right and restarts CurHeight, so a window sized
+        // from CurHeight never scrolls to what it hid.
+        public static Listing_Standard OneColumnListing() => new Listing_Standard { maxOneColumn = true };
+
         public const float CloseBtnWidth  = 96f;
         public const float CloseBtnHeight = 32f;
         public const float FooterReserve  = 44f;

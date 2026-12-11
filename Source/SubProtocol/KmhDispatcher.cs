@@ -119,7 +119,8 @@ namespace KMHPatch.SubProtocol
         internal static bool IsTransportControlKind(string kind)
             => Features.Enforcement.EnforcementAdmission.IsControl(kind)
             || kind == KmhProtocol.Kind.Hello || kind == KmhProtocol.Kind.HelloAck
-            || kind == KmhProtocol.Kind.Ping  || kind == KmhProtocol.Kind.Pong;
+            || kind == KmhProtocol.Kind.Ping  || kind == KmhProtocol.Kind.Pong
+            || kind == KmhProtocol.Kind.RwtMarketPlacing;
 
         internal static bool ChatMayCarry(string kind)
             => IsTransportControlKind(kind) || KmhApiClient.ChatFallbackAllowed;
@@ -155,7 +156,7 @@ namespace KMHPatch.SubProtocol
 
         private static bool Transmit(string kind, object data, string opId)
         {
-            if (Features.Enforcement.EnforcementAdmission.Pending)
+            if (Features.Enforcement.EnforcementAdmission.Pending || Features.Enforcement.EnforcementAdmission.IdentityHeld)
             {
                 // Logged: a silent drop here makes a failed catalog push look like a transport fault.
                 if (!Features.Enforcement.EnforcementAdmission.IsControl(kind))
@@ -163,7 +164,7 @@ namespace KMHPatch.SubProtocol
                     KmhLog.Debug($"Send '{kind}' held: admission is still pending, so only control messages go.");
                     return false;
                 }
-                data = Features.Enforcement.EnforcementAdmission.Bind(data);
+                if (Features.Enforcement.EnforcementAdmission.Pending) data = Features.Enforcement.EnforcementAdmission.Bind(data);
             }
             // Exempt: it says we are NOT treating the peer as KMH; gating it leaves an enforcing server on a timeout.
             if (!IsKmhServer && kind != KmhProtocol.Kind.Incompatible)
@@ -221,6 +222,25 @@ namespace KMHPatch.SubProtocol
             catch (Exception ex)
             {
                 KmhLog.Warn($"Send '{kind}' failed: {ex.Message}");
+                return false;
+            }
+        }
+
+        // Only RWT's own connection keeps a mark ahead of the save that follows it; the API link is a separate stream.
+        internal static bool SendOnRwtConnection(string kind, object data)
+        {
+            if (SuppressSendForTest) { SuppressedSendCount++; return false; }
+            if (!IsKmhServer || Network.ServerEndpoint == null) return false;
+            try
+            {
+                string wire = new KmhEnvelope(kind, data).Serialize();
+                if (wire.Length > MaxChatEnvelopeBytes) return false;
+                Network.ServerEndpoint.EnqueuePacket(RwtCompat.ChatHeader, new PKT_Chat { Username = KmhProtocol.ClientUsername, Message = wire, IsCommand = false });
+                return true;
+            }
+            catch (Exception ex)
+            {
+                KmhLog.Warn($"Send '{kind}' on the RWT connection failed: {ex.Message}");
                 return false;
             }
         }

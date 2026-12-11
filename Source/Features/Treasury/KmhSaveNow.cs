@@ -47,6 +47,24 @@ namespace KMHPatch.Features.Treasury
             }
         }
 
+        // No cooldown: a short hop's landing must not be skipped for the takeoff save before it.
+        internal static bool SaveForWorldChange(string why)
+        {
+            if (!Available) return false;
+            try
+            {
+                _forceSave.Invoke(null, null);
+                _lastUtc = DateTime.UtcNow;
+                KmhLog.Info($"Saving now: {why} (RimWorld Together's own save, no quit).");
+                return true;
+            }
+            catch (Exception ex)
+            {
+                KmhLog.Warn($"Saving after '{why}' failed ({(ex.InnerException ?? ex).GetType().Name}: {(ex.InnerException ?? ex).Message}).");
+                return false;
+            }
+        }
+
         private static void Resolve()
         {
             if (_resolved) return;

@@ -26,6 +26,38 @@ namespace KMHPatch.Features.Account
             public long   LinkedAtUnix;
             // The Steam account this credential was linked or confirmed as; 0 until known.
             public ulong  SteamId64;
+            // Per server id: the key that server gave this account's game at a verified join, shown back only while Global is out.
+            public System.Collections.Generic.Dictionary<string, string> ResumeKeys;
+        }
+
+        internal const int MaxResumeKeys = 64;
+
+        public static string ResumeKeyFor(string serverId)
+        {
+            if (string.IsNullOrEmpty(serverId)) return "";
+            Record r = Current;
+            lock (_loadLock) return r.ResumeKeys != null && r.ResumeKeys.TryGetValue(serverId, out string k) ? k ?? "" : "";
+        }
+
+        public static void SetResumeKey(string serverId, string key)
+        {
+            if (string.IsNullOrEmpty(serverId) || serverId.Length > 64 || !IsResumeKey(key)) return;
+            Record r = Current;
+            lock (_loadLock)
+            {
+                r.ResumeKeys ??= new System.Collections.Generic.Dictionary<string, string>(StringComparer.Ordinal);
+                if (r.ResumeKeys.TryGetValue(serverId, out string had) && had == key) return;
+                if (!r.ResumeKeys.ContainsKey(serverId) && r.ResumeKeys.Count >= MaxResumeKeys) r.ResumeKeys.Clear();
+                r.ResumeKeys[serverId] = key;
+            }
+            Write();
+        }
+
+        internal static bool IsResumeKey(string key)
+        {
+            if (key == null || key.Length != 64) return false;
+            foreach (char c in key) if (!(c >= '0' && c <= '9' || c >= 'a' && c <= 'f')) return false;
+            return true;
         }
 
         private static Record _cached;
