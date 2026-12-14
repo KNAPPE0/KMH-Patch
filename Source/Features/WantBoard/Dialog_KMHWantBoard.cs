@@ -56,7 +56,7 @@ namespace KMHPatch.Features.WantBoard
             float filterW = Mathf.Clamp(leftW - 80f, 110f, 300f);
 
             _filter = DialogLayout.SearchField(new Rect(0f, y, filterW, 28f), _filter,
-                KmhText.Get("KMH_Auction_FilterHint", "Filter by item or player"));
+                KmhText.Get("KMH_Want_FilterHint", "Filter by item or player"));
             DialogLayout.DrawTightCheckbox(filterW + 16f, y + 4f, KmhText.Get("KMH_Auction_Mine", "Mine"), ref _mineOnly);
 
             float btnY = oneRow ? y : y + 32f;
@@ -67,7 +67,9 @@ namespace KMHPatch.Features.WantBoard
             {
                 WantHandler.RequestSnapshot();
             }
-            if (IconButton.Draw(new Rect(btnX + cell, btnY, cell - 4f, 28f), KMHTextures.Post, postLabel))
+            string off = FeatureOff("wantboard");
+            if (off != null) IconButton.DrawDisabled(new Rect(btnX + cell, btnY, cell - 4f, 28f), KMHTextures.Post, postLabel, off);
+            else if (IconButton.Draw(new Rect(btnX + cell, btnY, cell - 4f, 28f), KMHTextures.Post, postLabel))
                 Dialog_KMHPostWant.Open();
 
             y = btnY + 34f;
@@ -109,7 +111,7 @@ namespace KMHPatch.Features.WantBoard
             // Built only when it shows, so a full list allocates nothing for it.
             string empty = rows.Count > 0 ? null
                 : !WantCache.HasSnapshot
-                ? "<color=#A9AFB9>" + DialogLayout.AwaitingSnapshot(KmhText.Get("KMH_Want_Loading", "Loading wants…"),
+                ? "<color=#A9AFB9>" + DialogLayout.AwaitingSnapshot(LoadingText("wantboard", KmhText.Get("KMH_Want_Loading", "Loading wants…")),
                                                                     KmhText.Get("KMH_Want_FeatureName", "Wants")) + "</color>"
                 : (flt.Length > 0 || _mineOnly) ? "<color=#A9AFB9>" + KmhText.Get("KMH_Want_NoMatch", "No wants match.") + "</color>"
                 : "<color=#A9AFB9>" + KmhText.Get("KMH_Want_Empty", "No open wants. Post one!") + "</color>";
@@ -200,8 +202,10 @@ namespace KMHPatch.Features.WantBoard
                     if (WantMatches(w, p)) have += Math.Max(0, p.StackCount);
             if (have <= 0)
             {
+                int pendingUnits = Treasury.TreasuryCache.PendingItemUnits();
                 Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_Want_DepositFirst", "Deposit {0} to your treasury first to fulfill this want.",
-                    ItemLabels.ResolveLabel(w.ItemDefName)));
+                    ItemLabels.ResolveLabel(w.ItemDefName))
+                    + (pendingUnits > 0 ? " (" + KmhText.Get("KMH_Dash_Pending", "{0} pending", pendingUnits.ToString("N0")) + ")" : ""));
                 return;
             }
             int max = Math.Min(remaining, have);

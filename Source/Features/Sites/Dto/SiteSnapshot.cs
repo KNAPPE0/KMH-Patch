@@ -22,6 +22,8 @@ namespace KMHPatch.Features.Sites.Dto
         [JsonProperty("max_housing_bonus")]    public int MaxHousingBonus     { get; set; } = 4;
         [JsonProperty("production_bonus_pct")] public int ProductionBonusPct  { get; set; } = 10;
         [JsonProperty("max_production_pct")]   public int MaxProductionPct    { get; set; } = 30;
+        // The server's Limits.WorkersPerPlayerPerSite; 0 = none, -1 = a server too old to send it (it still refuses).
+        [JsonProperty("workers_per_player_site")] public int WorkersPerPlayerPerSite { get; set; } = -1;
     }
 
     // Echoes the request back so a late reply can be discarded instead of shown against newer input.
@@ -133,6 +135,19 @@ namespace KMHPatch.Features.Sites.Dto
         [JsonProperty("worker_progress")]   public Dictionary<string, WorkerProgressDto> WorkerProgress
             { get; set; } = new Dictionary<string, WorkerProgressDto>(StringComparer.OrdinalIgnoreCase);
 
+        // The server's WorkerCount: away, blocked and legacy rows stay on the roll but leave their slot free.
+        [JsonIgnore] public int ActiveWorkerCount
+        {
+            get
+            {
+                if (Workers == null || WorkerProgress == null) return 0;
+                int n = 0;
+                foreach (string w in Workers)
+                    if (WorkerProgress.TryGetValue(w, out WorkerProgressDto wp) && wp != null && wp.IsActivePawnWorker) n++;
+                return n;
+            }
+        }
+
         [JsonProperty("owner_destination")] public string OwnerRewardDestination { get; set; } = DestTreasury;
         [JsonProperty("marketplace_unit_price")] public int MarketplaceUnitPrice { get; set; } = 1;
         [JsonProperty("relevant_skill")]    public string RelevantSkillDef { get; set; } = "Crafting";
@@ -190,6 +205,9 @@ namespace KMHPatch.Features.Sites.Dto
         // A legacy account worker stays disabled until a real pawn is assigned.
         [JsonProperty("legacy")]            public bool   Legacy            { get; set; } = false;
         [JsonProperty("blocked_reason")]    public string BlockedReason     { get; set; } = "";
+
+        // Mirrors the server: only a named colonist that is present and unblocked fills one of the site's slots.
+        [JsonIgnore] public bool IsActivePawnWorker => PawnLoadId > 0 && !Legacy && string.IsNullOrEmpty(BlockedReason);
 
         // Mirrors the server: earned XP alone drives real work; the reported pawn skill is shown, never counted.
         [JsonIgnore] public int EarnedLevel

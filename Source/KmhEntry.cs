@@ -66,6 +66,7 @@ namespace KMHPatch
             SafeRun("guilds",       GuildHandler.Register);
             SafeRun("sites",        Features.Sites.SiteHandler.Register);
             SafeRun("roadworks",    Features.Roadworks.RoadworksHandler.Register);
+            SafeRun("questsites",   Features.Sites.KmhQuestSites.Register);
             SafeRun("frontier",     Features.Frontier.FrontierHandler.Register);
             SafeRun("world",        Features.World.WorldHandler.Register);
             SafeRun("auctions",     Features.Auctions.AuctionHandler.Register);

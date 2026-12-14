@@ -48,7 +48,7 @@ namespace KMHPatch.Features.Rwt
         public static async Task<string> DownloadAsync(string url, string destination, long expectedBytes, long maxBytes,
                                                        Func<Uri, bool> allowed, TimeSpan stall, TimeSpan total, CancellationToken ct)
         {
-            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri at) || !allowed(at)) return "the download address is not an official release address";
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri at) || !allowed(at)) return UI.KmhText.Get("KMH_RwtPkg_NotOfficialUrl", "the download address is not an official release address");
             using (CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
                 deadline.CancelAfter(total);
@@ -59,10 +59,10 @@ namespace KMHPatch.Features.Rwt
                     {
                         req.Headers.UserAgent.ParseAdd("ColonyNexus");
                         try { res = await WithinAsync(Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, deadline.Token), stall, deadline.Token).ConfigureAwait(false); }
-                        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return "the download did not answer in time"; }
-                        catch (HttpRequestException ex) { return "the download could not connect: " + (ex.InnerException?.Message ?? ex.Message); }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return NoAnswer; }
+                        catch (HttpRequestException ex) { return UI.KmhText.Get("KMH_RwtPkg_NoConnect", "the download could not connect: {0}", ex.InnerException?.Message ?? ex.Message); }
                     }
-                    if (res == null) return "the download did not answer in time";
+                    if (res == null) return NoAnswer;
                     using (res)
                     {
                         int code = (int)res.StatusCode;
@@ -70,18 +70,18 @@ namespace KMHPatch.Features.Rwt
                         {
                             Uri next = res.Headers.Location == null ? null
                                 : res.Headers.Location.IsAbsoluteUri ? res.Headers.Location : new Uri(at, res.Headers.Location);
-                            if (next == null) return $"the download redirected nowhere (HTTP {code})";
-                            if (!allowed(next)) return "the download redirected away from the official release hosts";
-                            if (hop + 1 >= MaxRedirects) return "the download redirected too many times";
+                            if (next == null) return UI.KmhText.Get("KMH_RwtPkg_RedirectNowhere", "the download redirected nowhere (HTTP {0})", code);
+                            if (!allowed(next)) return UI.KmhText.Get("KMH_RwtPkg_RedirectAway", "the download redirected away from the official release hosts");
+                            if (hop + 1 >= MaxRedirects) return UI.KmhText.Get("KMH_RwtPkg_RedirectTooMany", "the download redirected too many times");
                             at = next;
                             continue;
                         }
-                        if (!res.IsSuccessStatusCode) return $"the download returned HTTP {code}";
+                        if (!res.IsSuccessStatusCode) return UI.KmhText.Get("KMH_RwtPkg_Http", "the download returned HTTP {0}", code);
 
                         long cap = expectedBytes > 0 ? Math.Min(expectedBytes, maxBytes) : maxBytes;
                         long? declared = res.Content.Headers.ContentLength;
-                        if (declared > cap) return $"the download is larger than the release says ({declared} bytes)";
-                        if (expectedBytes > 0 && declared.HasValue && declared != expectedBytes) return "the download is not the size the release lists";
+                        if (declared > cap) return UI.KmhText.Get("KMH_RwtPkg_TooLargeDeclared", "the download is larger than the release says ({0} bytes)", declared);
+                        if (expectedBytes > 0 && declared.HasValue && declared != expectedBytes) return UI.KmhText.Get("KMH_RwtPkg_WrongSize", "the download is not the size the release lists");
 
                         string partial = destination + ".partial";
                         try
@@ -90,7 +90,7 @@ namespace KMHPatch.Features.Rwt
                             using (Stream body = await WithinAsync(res.Content.ReadAsStreamAsync(), stall, deadline.Token).ConfigureAwait(false))
                             using (FileStream fs = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None))
                             {
-                                if (body == null) return "the download did not answer in time";
+                                if (body == null) return NoAnswer;
                                 byte[] buffer = new byte[81920];
                                 while (true)
                                 {
@@ -99,26 +99,29 @@ namespace KMHPatch.Features.Rwt
                                     {
                                         res.Dispose();   // a stream that ignores the token still stops when its response goes
                                         if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
-                                        return deadline.IsCancellationRequested ? "the download took too long" : "the download stalled";
+                                        return deadline.IsCancellationRequested ? TookTooLong : UI.KmhText.Get("KMH_RwtPkg_Stalled", "the download stalled");
                                     }
                                     int n = await read.ConfigureAwait(false);
                                     if (n <= 0) break;
                                     written += n;
-                                    if (written > cap) return "the download is larger than the release says";
+                                    if (written > cap) return UI.KmhText.Get("KMH_RwtPkg_TooLarge", "the download is larger than the release says");
                                     fs.Write(buffer, 0, n);
                                 }
                             }
-                            if (expectedBytes > 0 && written != expectedBytes) return "the download ended early";
+                            if (expectedBytes > 0 && written != expectedBytes) return UI.KmhText.Get("KMH_RwtPkg_EndedEarly", "the download ended early");
                             Persistence.KmhAtomicFile.Promote(partial, destination);
                             return null;
                         }
-                        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return "the download took too long"; }
-                        catch (IOException ex) { return "the download could not be stored: " + ex.Message; }
+                        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return TookTooLong; }
+                        catch (IOException ex) { return UI.KmhText.Get("KMH_RwtPkg_NotStored", "the download could not be stored: {0}", ex.Message); }
                         finally { try { if (File.Exists(partial)) File.Delete(partial); } catch (Exception) { } }
                     }
                 }
             }
         }
+
+        private static string NoAnswer => UI.KmhText.Get("KMH_RwtPkg_NoAnswer", "the download did not answer in time");
+        private static string TookTooLong => UI.KmhText.Get("KMH_RwtPkg_TooLong", "the download took too long");
 
         private static async Task<T> WithinAsync<T>(Task<T> work, TimeSpan limit, CancellationToken ct) where T : class
         {
@@ -142,14 +145,14 @@ namespace KMHPatch.Features.Rwt
             {
                 using (ZipArchive zip = ZipFile.OpenRead(archive))
                 {
-                    if (zip.Entries.Count > maxEntries) return $"the package has too many files ({zip.Entries.Count})";
+                    if (zip.Entries.Count > maxEntries) return UI.KmhText.Get("KMH_RwtPkg_TooManyFiles", "the package has too many files ({0})", zip.Entries.Count);
                     long unpacked = 0;
                     byte[] buffer = new byte[81920];
                     foreach (ZipArchiveEntry e in zip.Entries)
                     {
                         string target = SafeEntryPath(root, e.FullName, out string refusal);
                         if (target == null) return refusal;
-                        if (IsLink(e)) return $"the package contains a link ({e.FullName})";
+                        if (IsLink(e)) return UI.KmhText.Get("KMH_RwtPkg_HasLink", "the package contains a link ({0})", e.FullName);
                         if (e.FullName.EndsWith("/", StringComparison.Ordinal) || e.FullName.EndsWith("\\", StringComparison.Ordinal))
                         {
                             Directory.CreateDirectory(target);
@@ -163,7 +166,7 @@ namespace KMHPatch.Features.Rwt
                             while ((n = src.Read(buffer, 0, buffer.Length)) > 0)
                             {
                                 unpacked += n;
-                                if (unpacked > maxUnpacked) return "the package unpacks to more than any release could";
+                                if (unpacked > maxUnpacked) return UI.KmhText.Get("KMH_RwtPkg_TooBigUnpacked", "the package unpacks to more than any release could");
                                 dst.Write(buffer, 0, n);
                             }
                         }
@@ -171,31 +174,34 @@ namespace KMHPatch.Features.Rwt
                 }
                 return null;
             }
-            catch (InvalidDataException ex) { return "the package is not a readable zip: " + ex.Message; }
-            catch (IOException ex) { return "the package could not be unpacked: " + ex.Message; }
-            catch (UnauthorizedAccessException ex) { return "the package could not be unpacked: " + ex.Message; }
+            catch (InvalidDataException ex) { return UI.KmhText.Get("KMH_RwtPkg_NotZip", "the package is not a readable zip: {0}", ex.Message); }
+            catch (IOException ex) { return UI.KmhText.Get("KMH_RwtPkg_NotUnpacked", "the package could not be unpacked: {0}", ex.Message); }
+            catch (UnauthorizedAccessException ex) { return UI.KmhText.Get("KMH_RwtPkg_NotUnpacked", "the package could not be unpacked: {0}", ex.Message); }
         }
+
+        private static string Outside(string name) => UI.KmhText.Get("KMH_RwtPkg_Outside", "the package names a location outside itself ({0})", name);
+        private static string Unusable(string name) => UI.KmhText.Get("KMH_RwtPkg_UnusableNamed", "the package contains an unusable file name ({0})", name);
 
         internal static string SafeEntryPath(string root, string name, out string refusal)
         {
             refusal = null;
             string n = (name ?? "").Replace('\\', '/');
-            if (n.Length == 0 || n.Length > 400) { refusal = "the package contains an unusable file name"; return null; }
+            if (n.Length == 0 || n.Length > 400) { refusal = UI.KmhText.Get("KMH_RwtPkg_Unusable", "the package contains an unusable file name"); return null; }
             if (n.StartsWith("/", StringComparison.Ordinal) || (n.Length > 1 && n[1] == ':') || n.IndexOf(':') >= 0)
-            { refusal = $"the package names a location outside itself ({name})"; return null; }
+            { refusal = Outside(name); return null; }
             string trimmed = n.EndsWith("/", StringComparison.Ordinal) ? n.Substring(0, n.Length - 1) : n;
             foreach (string part in trimmed.Split('/'))
             {
                 if (part.Length == 0 || part == "." || part == "..")
-                { refusal = $"the package names a location outside itself ({name})"; return null; }
+                { refusal = Outside(name); return null; }
                 if (part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || part.EndsWith(".", StringComparison.Ordinal)
                     || part.EndsWith(" ", StringComparison.Ordinal) || IsDeviceName(part))
-                { refusal = $"the package contains an unusable file name ({name})"; return null; }
+                { refusal = Unusable(name); return null; }
             }
             string full;
             try { full = Path.GetFullPath(Path.Combine(root, n.TrimEnd('/'))); }
-            catch (Exception) { refusal = $"the package contains an unusable file name ({name})"; return null; }
-            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) { refusal = $"the package names a location outside itself ({name})"; return null; }
+            catch (Exception) { refusal = Unusable(name); return null; }
+            if (!full.StartsWith(root, StringComparison.OrdinalIgnoreCase)) { refusal = Outside(name); return null; }
             return full;
         }
 

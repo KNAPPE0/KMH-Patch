@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using KMHPatch.UI;
 using RimWorld;
 using RimWorld.Planet;
@@ -35,16 +36,31 @@ namespace KMHPatch.Features.Treasury
             try { return Find.AnyPlayerHomeMap != null; } catch { return false; }
         }
 
-        public static int CurrentTile()
+        // A Guild Hall's tile: the selected caravan's, else a home on the surface; off the surface there is none and offSurface says why.
+        public static int CurrentTile(out string offSurface)
         {
+            offSurface = null;
             try
             {
                 Caravan car = CaravanReader.GetSelectedCaravan();
-                if (car != null) return car.Tile.tileId;
-                Map m = Find.AnyPlayerHomeMap;
-                return m != null ? m.Tile.tileId : -1;
+                if (car != null) return HallTile(car.Tile, PlanetTile.Invalid, null, out offSurface);
+                return HallTile(PlanetTile.Invalid, Find.AnyPlayerHomeMap?.Tile ?? PlanetTile.Invalid,
+                                Find.Maps?.Where(m => m != null && m.IsPlayerHome).Select(m => m.Tile), out offSurface);
             }
             catch { return -1; }
+        }
+
+        internal static int HallTile(PlanetTile caravan, PlanetTile home, IEnumerable<PlanetTile> homes, out string offSurface)
+        {
+            if (caravan.Valid) return Sites.KmhWorldPlacement.TileId(caravan, out offSurface);
+            int at = Sites.KmhWorldPlacement.TileId(home, out offSurface);
+            if (at >= 0 || homes == null) return at;
+            foreach (PlanetTile t in homes)
+            {
+                int other = Sites.KmhWorldPlacement.TileId(t, out _);
+                if (other >= 0) { offSurface = null; return other; }
+            }
+            return -1;
         }
 
         // True when the guild has no hall: nothing to be near isn't a restriction, so hall-less guilds keep working.

@@ -35,6 +35,8 @@ namespace KMHPatch.Features.Mods
         private static DateTime _next = DateTime.MinValue;
         private static bool _bootChecked;
         private static bool _justRestarted;
+        // The setup did not load after a restart: only another restart can change that, not a Retry on this one.
+        private static bool _failedVerify;
         private static bool _verified;
         private static bool _failed;
         private static bool _loginPrompted;
@@ -120,11 +122,17 @@ namespace KMHPatch.Features.Mods
         public static void Retry()
         {
             if (_job == null) return;
-            _failed = false;
+            bool restart = RetryRestarts(_failedVerify, _job.Restarts);
+            _failed = false; _failedVerify = false;
             _job.LastError = "";
             _subscribedAt.Clear(); _nudgedAt.Clear(); _progress.Clear();
             _rwtStarted = false; _loginPrompted = false; _joinAtUtc = DateTime.MinValue;
             if (_job.Stage == KmhPrepareStage.Connecting) _job.Stage = KmhPrepareStage.Running;
+            if (restart)
+            {
+                _job.Stage = KmhPrepareStage.Restarting;
+                Set(Restart, PrepLineState.Waiting, KmhText.Get("KMH_Prep_RestartNeeded", "RimWorld has to restart to load the new setup."));
+            }
             if (Features.Rwt.RwtInstaller.Stage == Features.Rwt.RwtInstallStage.Failed) Features.Rwt.RwtInstaller.ResetFailure();
             ModProfileClient.Invalidate();
             _startedUtc = DateTime.UtcNow;
@@ -147,7 +155,22 @@ namespace KMHPatch.Features.Mods
             }
         }
 
-        public static void JoinNowInstead() { if (_joinAtUtc != DateTime.MinValue) _joinAtUtc = DateTime.UtcNow; }
+        // Retry after a setup that did not load can only mean another restart, within the same limit as the others.
+        internal static bool RetryRestarts(bool failedVerify, int restarts) => failedVerify && restarts < MaxRestarts;
+
+        // Also after "Don't join yet": the job waits on "Press Join now", and this is that press. Kept in memory only.
+        public static void JoinNowInstead()
+        {
+            if (_joinAtUtc != DateTime.MinValue) { _joinAtUtc = DateTime.UtcNow; return; }
+            if (!WaitingForJoinPress) return;
+            _job.AutoJoin = true;
+            _joinAtUtc = DateTime.UtcNow;
+        }
+
+        // Ready, with the countdown stopped by the player: the dialog offers Join now instead of nothing.
+        public static bool WaitingForJoinPress
+            => _job != null && !_failed && !Finished && !_job.AutoJoin && _job.Stage == KmhPrepareStage.Running
+               && Connect.State == PrepLineState.Waiting;
 
         public static void StopAutoJoin()
         {
@@ -198,8 +221,10 @@ namespace KMHPatch.Features.Mods
             }
         }
 
+        // A restart counts only for the job it resumed; BootCheck sets it again after this.
         private static void ResetSession()
         {
+            _justRestarted = false; _failedVerify = false;
             _verified = false; _failed = false; _loginPrompted = false; _rwtStarted = false; _listWrittenThisBoot = false; _rwtStagedThisBoot = false;
             _sawConnecting = false; _connectUtc = DateTime.MinValue; _joinAtUtc = DateTime.MinValue;
             _subscribedAt.Clear(); _nudgedAt.Clear(); _progress.Clear();
@@ -329,6 +354,13 @@ namespace KMHPatch.Features.Mods
             bool enforced = !ModPolicyNames.EnforcesNothing(card.ModPolicy);
             if (enforced && (entry == null || entry.Pending))
             { Set(Check, PrepLineState.Working, KmhText.Get("KMH_Prep_ReadingMods", "Reading the server's mod list…")); return; }
+            // A fetch Global did not answer is no new list: waited out, never called a change to the approved plan.
+            if (enforced && ModProfileClient.Unanswered(entry))
+            {
+                Set(Check, PrepLineState.Waiting, KmhText.Get("KMH_Prep_GlobalRetry", "Colony Nexus Global did not answer; asking again…"));
+                Headline = KmhText.Get("KMH_Prep_Headline_Global", "Waiting for Colony Nexus Global. Colony Nexus keeps checking; cancel any time.");
+                return;
+            }
             ModProfileDto profile = entry?.Profile;
             ModComparison c = enforced ? entry?.Comparison : null;
             if (enforced && profile != null && c == null)
@@ -379,7 +411,12 @@ namespace KMHPatch.Features.Mods
             {
                 List<string> problems = VerifyLoaded(_job.ExpectedOrder, KmhLocalMods.ActivePackageIds(), _job.ExpectedRwt, KmhRwtVersions.Mine);
                 if (problems.Count > 0)
-                { Fail(KmhText.Get("KMH_Prep_VerifyFailed", "RimWorld did not load what Colony Nexus set up: {0}", string.Join("; ", problems.ToArray()))); return; }
+                {
+                    // A mod RimWorld missed can load on the next start; an RWT copy that did not is not fixed by one.
+                    _failedVerify = string.IsNullOrEmpty(_job.ExpectedRwt) || Features.Rwt.RwtVersionText.Same(_job.ExpectedRwt, KmhRwtVersions.Mine);
+                    Fail(KmhText.Get("KMH_Prep_VerifyFailed", "RimWorld did not load what Colony Nexus set up: {0}", string.Join("; ", problems.ToArray())));
+                    return;
+                }
                 _verified = true;
                 Set(Restart, PrepLineState.Done, KmhText.Get("KMH_Prep_Verified", "RimWorld loaded the new setup."));
             }
@@ -892,7 +929,7 @@ namespace KMHPatch.Features.Mods
             Features.Discord.JoinDecision decision = Features.Discord.KmhJoinGate.MayJoin(card, directoryFresh: true, source: Features.Discord.JoinSource.Browser);
             if (!decision.Allowed) { Fail(decision.Explain(card)); return; }
             if (!card.TrySplitEndpoint(out string host, out int port))
-            { Fail(KmhText.Get("KMH_Browser_Join_NoAddress", "This server has not published a connection address.")); return; }
+            { Fail(KmhText.Get("KMH_Browser_Join_NoAddress", "This server keeps its address private. Ask its owner for it, then connect with Direct Connect in RimWorld Together; Colony Nexus signs you in there too.")); return; }
 
             Features.Servers.SeenServersStore.Record(card.ServerId, card.Name, card.JoinEndpoint, card.KmhVersion, card.RwtVersion);
             _job.Stage = KmhPrepareStage.Connecting;

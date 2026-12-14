@@ -205,9 +205,9 @@ namespace KMHPatch.Items
                 && SameMergeState(a.ScribeXml, b.ScribeXml);
         }
 
-        // As the server's rule: what a merge sums or averages (count, health, rot) and what only places a stack aside.
+        // As the server's rule: what a merge sums or averages (count, health, rot) and what only places or times a stack.
         private static readonly System.Text.RegularExpressions.Regex PerStackElement = new System.Text.RegularExpressions.Regex(
-            @"<(id|pos|map|stackCount|health|rotProg|forbidden)>[^<]*</\1>", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+            @"<(id|pos|rot|map|stackCount|health|rotProg|forbidden|spawnedTick|despawnedTick|tickDelta|beenRevealed)>[^<]*</\1>", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
         // Once per blob: compared afresh, every stack re-read every other, quadratic in a big deposit. A capture's blobs
         // die with it, so the stripped text is kept as is; the server hashes it because its vault blobs stay.

@@ -28,7 +28,7 @@ namespace KMHPatch.Features.Comms
 
         public Dialog_KMHChatPopout(string channel)
         {
-            _channel = string.IsNullOrEmpty(channel) ? ChatChannels.Server : channel;
+            _channel = Usable(channel);
 
             doCloseX                = true;
             draggable               = true;
@@ -48,6 +48,10 @@ namespace KMHPatch.Features.Comms
             });
             ChatCache.Updated += MarkRefreshed;
         }
+
+        // A cross-server DM goes through Global, and this window speaks only to the game server.
+        internal static string Usable(string channel)
+            => string.IsNullOrEmpty(channel) || ChatChannels.IsGlobalDm(channel) ? ChatChannels.Server : channel;
 
         public static void Open(string channel = null)
         {
@@ -150,15 +154,15 @@ namespace KMHPatch.Features.Comms
 
             Rect defaultR = new Rect(rect.width - 88f - defaultW, y, defaultW, 24f);
             if (Widgets.ButtonText(defaultR, defaultLabel)) ResetToDefault();
-            TooltipHandler.TipRegion(defaultR, "Put this window back to its default size and position.");
+            TooltipHandler.TipRegion(defaultR, KmhText.Get("KMH_Popout_DefaultTip", "Put this window back to its default size and position."));
 
             Rect hubR = new Rect(rect.width - 84f, y, 60f, 24f);
-            if (Widgets.ButtonText(hubR, "Hub"))
+            if (Widgets.ButtonText(hubR, KmhText.Get("KMH_Popout_Hub", "Hub")))
             {
                 Dialog_KMHComms.Open();
                 Close();
             }
-            TooltipHandler.TipRegion(hubR, "Open the full Communications hub (mail, blocked players, Discord link).");
+            TooltipHandler.TipRegion(hubR, KmhText.Get("KMH_Popout_HubTip", "Open the full Communications hub (mail, blocked players, Discord link)."));
 
             y += 28f;
             DialogLayout.DrawSectionDivider(rect, ref y);
@@ -199,7 +203,7 @@ namespace KMHPatch.Features.Comms
 
         private void Select(string channel)
         {
-            if (string.IsNullOrEmpty(channel) || channel == _channel) return;
+            if (string.IsNullOrEmpty(channel) || channel == _channel || ChatChannels.IsGlobalDm(channel)) return;
             CommsFocus.Switch(ref _channel, channel);
             EnsureRequested(_channel);
         }
@@ -253,9 +257,9 @@ namespace KMHPatch.Features.Comms
 
         private static string LabelFor(string channel)
         {
-            if (ChatChannels.IsDm(channel)) return "DM · " + LinkedAccountsCache.Format(ChatChannels.OtherParty(channel, KmhSession.Me));
-            if (ChatChannels.IsGuild(channel)) return "Guild · " + KmhDisplayText.GuildName(channel.Substring("guild:".Length));
-            return "Server Chat";
+            if (ChatChannels.IsDm(channel)) return KmhText.Get("KMH_Popout_Dm", "DM · {0}", LinkedAccountsCache.Format(ChatChannels.OtherParty(channel, KmhSession.Me)));
+            if (ChatChannels.IsGuild(channel)) return KmhText.Get("KMH_Comms_GuildChannel", "Guild · {0}", KmhDisplayText.GuildName(channel.Substring("guild:".Length)));
+            return KmhText.Get("KMH_Comms_ServerChat", "Server Chat");
         }
     }
 }

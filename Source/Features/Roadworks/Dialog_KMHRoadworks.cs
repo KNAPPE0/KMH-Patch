@@ -27,9 +27,9 @@ namespace KMHPatch.Features.Roadworks
 
         protected override void DrawContents(Rect rect)
         {
-            float y = DialogLayout.DrawTitle(rect, "Roadworks");
+            float y = DialogLayout.DrawTitle(rect, KmhText.Get("KMH_Tab_Roadworks", "Roadworks"));
 
-            if (Widgets.ButtonText(new Rect(rect.width - 150f, y, 146f, 28f), "Refresh"))
+            if (Widgets.ButtonText(new Rect(rect.width - 150f, y, 146f, 28f), KmhText.Get("KMH_GH_Refresh", "Refresh")))
                 RoadworksHandler.RequestSnapshot();
             y += 34f;
             DialogLayout.DrawSectionDivider(rect, ref y);
@@ -37,28 +37,28 @@ namespace KMHPatch.Features.Roadworks
             if (!RoadworksHandler.Available)
             {
                 DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 24f),
-                    "<color=#f0c04f>This server does not support Roadworks.</color>");
+                    "<color=#f0c04f>" + KmhText.Get("KMH_Road_NotSupported", "This server does not support Roadworks.") + "</color>");
                 return;
             }
 
             RoadworksSnapshot snap = RoadworksCache.Snapshot;
-            if (snap == null) { DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 24f), "Loading road network…"); return; }
+            if (snap == null) { DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 24f), KmhText.Get("KMH_Road_Loading", "Loading road network…")); return; }
 
             if (!snap.AllowRoadworks)
             {
                 DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f),
-                    "<color=#f0c04f>Roadworks is turned off on this server.</color>");
+                    "<color=#f0c04f>" + KmhText.Get("KMH_Road_TurnedOff", "Roadworks is turned off on this server.") + "</color>");
                 y += 24f;
             }
             else
             {
-                Help(rect, ref y, $"<color=#A9AFB9>{Plural(snap.Segments.Count, "road segment")} built across the world.</color>");
-                Help(rect, ref y,
-                    "<color=#A9AFB9>Roads are built by a Roadworks site's colonists: pick a route below, then assign workers "
-                    + "to that site. Each production cycle they lay road.</color>");
-                Help(rect, ref y,
-                    "<color=#A9AFB9>Finished roads speed up caravans for everyone. Silver is reserved when you start and "
-                    + "spent per segment; cancelling refunds the rest.</color>");
+                Help(rect, ref y, Muted(snap.Segments.Count == 1
+                    ? KmhText.Get("KMH_Road_BuiltOne", "{0} road segment built across the world.", 1)
+                    : KmhText.Get("KMH_Road_BuiltMany", "{0} road segments built across the world.", snap.Segments.Count)));
+                Help(rect, ref y, Muted(KmhText.Get("KMH_Road_HowBuilt",
+                    "Roads are built by a Roadworks site's colonists: pick a route below, then assign workers to that site. Each production cycle they lay road.")));
+                Help(rect, ref y, Muted(KmhText.Get("KMH_Road_HowPaid",
+                    "Finished roads speed up caravans for everyone. Silver is reserved when you start and spent per segment; cancelling refunds the rest.")));
                 y += 6f;
             }
 
@@ -67,12 +67,13 @@ namespace KMHPatch.Features.Roadworks
 
             if (snap.Projects.Count == 0)
             {
-                DialogLayout.LabelTrunc(new Rect(0f, y + 8f, rect.width, 24f), "You have no road projects.");
+                DialogLayout.LabelTrunc(new Rect(0f, y + 8f, rect.width, 24f), KmhText.Get("KMH_Road_NoProjects", "You have no road projects."));
                 return;
             }
 
             DialogLayout.LabelTrunc(new Rect(0f, y + 4f, rect.width, 22f),
-                $"<b>Your projects</b> <color=#A9AFB9>· {snap.EscrowSilver} silver reserved in total</color>");
+                "<b>" + KmhText.Get("KMH_Road_YourProjects", "Your projects") + "</b> "
+                + Muted(KmhText.Get("KMH_Road_ReservedTotal", "· {0} silver reserved in total", snap.EscrowSilver)));
             y += 26f;
 
             float rowH = DialogLayout.TextRowH * 3f + BarH + 24f;
@@ -94,13 +95,13 @@ namespace KMHPatch.Features.Roadworks
             if (site == null)
             {
                 DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f),
-                    "<color=#A9AFB9>Build a Roadworks site to start a road project.</color>");
+                    Muted(KmhText.Get("KMH_Road_BuildSiteFirst", "Build a Roadworks site to start a road project.")));
                 return y + 26f;
             }
 
             if (manageable.Count > 1)
             {
-                DialogLayout.LabelTrunc(new Rect(0f, y, 220f, DialogLayout.TextRowH), "<b>Roadworks site</b>");
+                DialogLayout.LabelTrunc(new Rect(0f, y, 220f, DialogLayout.TextRowH), "<b>" + KmhText.Get("KMH_Road_Site", "Roadworks site") + "</b>");
                 if (Widgets.ButtonText(new Rect(226f, y, Mathf.Min(360f, Mathf.Max(160f, rect.width - 232f)), 24f),
                                        SiteChoiceLabel(site)))
                 {
@@ -128,7 +129,7 @@ namespace KMHPatch.Features.Roadworks
             bool sameRow = TiersFitBeside(rect.width, tierW);
 
             DialogLayout.LabelTrunc(new Rect(0f, y, sameRow ? 220f : rect.width, DialogLayout.TextRowH),
-                $"<b>From</b> {SiteWithTile(site)}");
+                KmhText.Get("KMH_Road_From", "<b>From</b> {0}", SiteWithTile(site)));
 
             float tierY = sameRow ? y : y + 26f;
             float cellW = TierCellW(rect.width, tierW);
@@ -145,9 +146,9 @@ namespace KMHPatch.Features.Roadworks
                 Rect tr = new Rect(TierCellX(rect.width, tierW, i), tierY, cellW, TierCellH);
                 if (DialogLayout.DrawSegment(tr, label, _tier == tier, allowed)) _tier = tier;
                 TooltipHandler.TipRegion(tr, allowed
-                    ? $"{per} silver per segment. Takes {(workSeg <= 0 ? 1 : workSeg):0.##} work per segment, "
-                    + "so a higher tier is slower to lay as well as dearer."
-                    : $"Locked: this needs a higher site tier than T{site.OutputTier}.");
+                    ? KmhText.Get("KMH_Road_TierTip", "{0} silver per segment. Takes {1} work per segment, so a higher tier is slower to lay as well as dearer.",
+                        per, (workSeg <= 0 ? 1 : workSeg).ToString("0.##"))
+                    : KmhText.Get("KMH_Road_TierLockedTip", "Locked: this needs a higher site tier than T{0}.", site.OutputTier));
             }
             y = tierY + 28f;
 
@@ -156,17 +157,17 @@ namespace KMHPatch.Features.Roadworks
             bool canPlan = snap.AllowRoadworks && !routePlannerOpen;
 
             Rect pickRect = new Rect(0f, y, 200f, 28f);
-            if (Widgets.ButtonText(pickRect, "Pick destination on map", active: canPlan))
+            if (Widgets.ButtonText(pickRect, KmhText.Get("KMH_Road_PickDest", "Pick destination on map"), active: canPlan))
                 BeginPick(site, snap, _tier);
 
             // A greyed button with no reason reads as broken, and the caravan route planner is the usual cause.
             if (!canPlan)
                 TooltipHandler.TipRegion(pickRect, routePlannerOpen
-                    ? "Close the caravan route planner first - it owns the world map while it is open."
-                    : "Roadworks is turned off on this server.");
+                    ? KmhText.Get("KMH_Road_PlannerOpen", "Close the caravan route planner first - it owns the world map while it is open.")
+                    : KmhText.Get("KMH_Road_TurnedOff", "Roadworks is turned off on this server."));
 
             DialogLayout.LabelTrunc(new Rect(206f, y + 3f, rect.width - 206f, 20f),
-                "<color=#A9AFB9>Already-built stretches are not charged again.</color>");
+                Muted(KmhText.Get("KMH_Road_NotChargedAgain", "Already-built stretches are not charged again.")));
             return y + 32f;
         }
 
@@ -176,7 +177,7 @@ namespace KMHPatch.Features.Roadworks
             Close();
             // Or the targeter starts behind a colony map: live, invisible, and unclickable.
             CameraJumper.TryShowWorld();
-            Messages.Message("Click a tile to route the road to. Right-click or Escape to cancel.",
+            Messages.Message(KmhText.Get("KMH_Road_ClickTile", "Click a tile to route the road to. Right-click or Escape to cancel."),
                              MessageTypeDefOf.NeutralEvent, false);
             KmhRoutePreview.Reset();
             PlanetTile from = SiteStart(site.Tile);
@@ -262,8 +263,8 @@ namespace KMHPatch.Features.Roadworks
 
             int cost = KmhRoadQuote.SilverFor(snap, tier, keys);
             Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                $"Build {Plural(keys.Count, "segment")} of {TierLabel(tier)} from {SiteWithTile(site)} to tile {dest.tileId}?\n\n" +
-                $"Cost: {cost} silver from your treasury. Cancelling later refunds whatever is still unbuilt.",
+                KmhText.Get("KMH_Road_Confirm", "Build {0} of {1} from {2} to tile {3}?\n\nCost: {4} silver from your treasury. Cancelling later refunds whatever is still unbuilt.",
+                    KmhRoadQuote.Segments(keys.Count), TierLabel(tier), SiteWithTile(site), dest.tileId, cost),
                 () =>
                 {
                     var tiles  = new List<int>();
@@ -285,45 +286,49 @@ namespace KMHPatch.Features.Roadworks
 
             SiteEntry from = SiteAt(p.SiteTile);
             DialogLayout.LabelTrunc(new Rect(inner.x, inner.y, textW, DialogLayout.TextRowH),
-                $"<b>{TierLabel(p.Tier)}</b> from {(from != null ? SiteWithTile(from) : $"tile {p.SiteTile}")} "
-                + $"<color=#A9AFB9>· #{p.Id}</color> · {StateLabel(p.State)}");
+                KmhText.Get("KMH_Road_ProjectHead", "<b>{0}</b> from {1}", TierLabel(p.Tier),
+                    from != null ? SiteWithTile(from) : KmhText.Get("KMH_SiteLbl_Tile", "Tile {0}", p.SiteTile))
+                + $" <color=#A9AFB9>· #{p.Id}</color> · {StateLabel(p.State)}");
 
             float pct = p.SegmentsTotal <= 0 ? 0f : Mathf.Clamp01((p.SegmentsDone + (float)p.CurrentProgress) / p.SegmentsTotal);
             DialogLayout.DrawProgress(new Rect(inner.x, inner.y + DialogLayout.TextRowH + 6f, textW, BarH - 8f), pct);
             DialogLayout.LabelTrunc(new Rect(inner.x, inner.y + DialogLayout.TextRowH + BarH + 6f, textW, DialogLayout.TextRowH),
-                $"<color=#c4cad6>{p.SegmentsDone} of {Plural(p.SegmentsTotal, "segment")} laid</color>"
-                + $" <color=#A9AFB9>· {p.EscrowUnspent} silver still reserved</color>");
+                "<color=#c4cad6>" + KmhText.Get("KMH_Road_Laid", "{0} of {1} laid", p.SegmentsDone, KmhRoadQuote.Segments(p.SegmentsTotal)) + "</color> "
+                + Muted(KmhText.Get("KMH_Road_StillReserved", "· {0} silver still reserved", p.EscrowUnspent)));
             DialogLayout.LabelTrunc(new Rect(inner.x, inner.y + DialogLayout.TextRowH * 2f + BarH + 6f, textW, DialogLayout.TextRowH),
-                $"<color=#A9AFB9>{RateLine(p)}</color>");
+                Muted(RateLine(p)));
 
             if (p.State != RoadProjectDto.StateBuilding) return;
-            if (Widgets.ButtonText(new Rect(inner.xMax - 110f, inner.y + 8f, 110f, 24f), "Cancel"))
+            if (Widgets.ButtonText(new Rect(inner.xMax - 110f, inner.y + 8f, 110f, 24f), KmhText.Get("KMH_Common_Cancel", "Cancel")))
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                    $"Cancel project #{p.Id}? {p.EscrowUnspent} silver returns to your treasury. Finished road stays.",
+                    KmhText.Get("KMH_Road_CancelConfirm", "Cancel project #{0}? {1} silver returns to your treasury. Finished road stays.", p.Id, p.EscrowUnspent),
                     () => RoadworksHandler.CancelProject(p.Id)));
         }
+
+        private static string Muted(string s) => "<color=#A9AFB9>" + s + "</color>";
 
         private static string RateLine(RoadProjectDto p)
         {
             RoadworksSnapshot snap = RoadworksCache.Snapshot;
             SiteEntry site = SiteAt(p.SiteTile);
-            if (snap == null || site == null) return "no site";
+            if (snap == null || site == null) return KmhText.Get("KMH_Road_NoSite", "no site");
 
             double perSeg = 1.0;
             if (snap.WorkPerSegment != null && snap.WorkPerSegment.TryGetValue(KmhRoadDefs.Normalize(p.Tier), out double w) && w > 0)
                 perSeg = w;
 
             double crew = CrewWork(site, snap);
-            if (crew <= 0) return "<color=#f0c04f>no workers - assign a colonist to the site</color>";
+            if (crew <= 0) return "<color=#f0c04f>" + KmhText.Get("KMH_Road_NoWorkers", "no workers - assign a colonist to the site") + "</color>";
 
             double segsPerCycle = crew / perSeg;
             int remaining = Mathf.Max(0, p.SegmentsTotal - p.SegmentsDone);
             double cycleMin = site.EffectiveCycleMinutes > 0 ? site.EffectiveCycleMinutes : 0;
             string eta = cycleMin > 0 && segsPerCycle > 0
-                ? $" · ~{FormatMinutes(remaining / segsPerCycle * cycleMin)} remaining"
+                ? " · " + KmhText.Get("KMH_Road_Remaining", "~{0} remaining", FormatMinutes(remaining / segsPerCycle * cycleMin))
                 : "";
             string rate = segsPerCycle.ToString("0.##");
-            return $"{rate} {(rate == "1" ? "segment" : "segments")} per site cycle{eta}";
+            return (rate == "1" ? KmhText.Get("KMH_Road_RateOne", "{0} segment per site cycle", rate)
+                                : KmhText.Get("KMH_Road_RateMany", "{0} segments per site cycle", rate)) + eta;
         }
 
         private static double CrewWork(SiteEntry s, RoadworksSnapshot snap)
@@ -346,8 +351,6 @@ namespace KMHPatch.Features.Roadworks
             return hours < 48 ? $"{hours:0.#}h" : $"{hours / 24.0:0.#}d";
         }
 
-        private static string Plural(int n, string noun) => $"{n} {noun}{(n == 1 ? "" : "s")}";
-
         // Wrapped, not truncated: these lines are the only explanation of how roads actually get built.
         private static void Help(Rect rect, ref float y, string text)
         {
@@ -361,11 +364,11 @@ namespace KMHPatch.Features.Roadworks
         {
             if (s == null) return "";
             string name = SiteLabels.Name(s);
-            return string.IsNullOrEmpty(s.SiteName) ? name : $"{name} (tile {s.Tile})";
+            return string.IsNullOrEmpty(s.SiteName) ? name : KmhText.Get("KMH_Road_NameTile", "{0} (tile {1})", name, s.Tile);
         }
 
         private static string TierChoice(string tier, int silverPerSegment)
-            => $"{TierLabel(tier)} · {silverPerSegment} silver/seg";
+            => KmhText.Get("KMH_Road_TierChoice", "{0} · {1} silver/seg", TierLabel(tier), silverPerSegment);
 
         internal const float TierGap    = 4f;
         internal const float TierCellH  = 24f;
@@ -428,16 +431,16 @@ namespace KMHPatch.Features.Roadworks
         private static string SiteChoiceLabel(SiteEntry s)
             => $"{SiteWithTile(s)} · "
                + (SiteOwnershipClient.KindOf(s) == SiteEntry.OwnerGuildKind
-                    ? (string.IsNullOrEmpty(s.ControllingGuild) ? "guild" : KmhDisplayText.GuildName(s.ControllingGuild))
-                    : "personal");
+                    ? (string.IsNullOrEmpty(s.ControllingGuild) ? KmhText.Get("KMH_Road_Guild", "guild") : KmhDisplayText.GuildName(s.ControllingGuild))
+                    : KmhText.Get("KMH_QuestB_Personal", "personal"));
 
         private static string TierLabel(string tier)
         {
             switch (KmhRoadDefs.Normalize(tier))
             {
-                case KmhRoadDefs.TierRoad:    return "Road";
-                case KmhRoadDefs.TierHighway: return "Highway";
-                default:                      return "Trail";
+                case KmhRoadDefs.TierRoad:    return KmhText.Get("KMH_Road_TierRoad", "Road");
+                case KmhRoadDefs.TierHighway: return KmhText.Get("KMH_Road_TierHighway", "Highway");
+                default:                      return KmhText.Get("KMH_Road_TierTrail", "Trail");
             }
         }
 
@@ -445,9 +448,9 @@ namespace KMHPatch.Features.Roadworks
         {
             switch (state)
             {
-                case RoadProjectDto.StateComplete:  return "<color=#4cc38a>complete</color>";
-                case RoadProjectDto.StateCancelled: return "<color=#A9AFB9>cancelled</color>";
-                default:                            return "<color=#82acff>building</color>";
+                case RoadProjectDto.StateComplete:  return "<color=#4cc38a>" + KmhText.Get("KMH_Road_StComplete", "complete") + "</color>";
+                case RoadProjectDto.StateCancelled: return "<color=#A9AFB9>" + KmhText.Get("KMH_Road_StCancelled", "cancelled") + "</color>";
+                default:                            return "<color=#82acff>" + KmhText.Get("KMH_Road_StBuilding", "building") + "</color>";
             }
         }
     }

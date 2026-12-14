@@ -69,6 +69,10 @@ namespace KMHPatch.Diagnostics
                 Guard(r, "name format", () => NameFormatFollowsItsInputs(r));
                 Guard(r, "browser list", () => BrowserListFollowsChoices(r));
                 Guard(r, "dm pane", () => DmPaneMeasuresOncePerPage(r));
+                Guard(r, "dm pane video", () => DmPaneVideo(r));
+                Guard(r, "video retry and fallback", () => VideoRetryAndFallback(r));
+                Guard(r, "comms dms and toasts", () => CommsDmsAndToasts(r));
+                Guard(r, "builds", () => BuildsShown(r));
                 Guard(r, "presence and sdk", () => PresenceAndSdk(r));
                 Guard(r, "phase d lows", () => PhaseDLows(r));
                 Guard(r, "deposit durability", () => DepositDurability(r, scratch));
@@ -82,6 +86,7 @@ namespace KMHPatch.Diagnostics
                 Guard(r, "rwt market", () => RwtMarket(r));
                 Guard(r, "gravship takeoff", () => GravshipTakeoff(r));
                 Guard(r, "private quest sites", () => PrivateQuestSites(r));
+                Guard(r, "world placement", () => WorldPlacement(r));
                 Guard(r, "rwt saves", () => RwtSaves(r, scratch));
                 Guard(r, "api relink", () => ApiRelinkRehydrates(r));
 #if RWT_RT
@@ -174,16 +179,64 @@ namespace KMHPatch.Diagnostics
                    $"quest site {tagged}, untagged {untagged}, held by an open quest {byQuest}, settlements only while an open quest holds them {npc}, RWT copy {copy}, off the surface {offSurface} (orbit layer {(orbitLayer != null)}), open map {mapped} (ClaimableSite {(claim != null)}, RTSite {(rt != null)})"));
 
             Type g = typeof(KMHPatch.Patches.Patch_RwtWorldSweep);
-            MethodInfo enter = g.GetMethod("Enter", Hidden), leave = g.GetMethod("Leave", Hidden), keepOwn = g.GetMethod("KeepOwn", Hidden);
+            MethodInfo enter = g.GetMethod("Enter", Hidden), enterCheck = g.GetMethod("EnterCheck", Hidden), leave = g.GetMethod("Leave", Hidden), keepOwn = g.GetMethod("KeepOwn", Hidden);
             bool Ask(RimWorld.Planet.WorldObject o) => (bool)keepOwn.Invoke(null, new object[] { o, null });
+            void Done() => leave.Invoke(null, new object[] { null });
+            bool Check(MethodBase m) { bool runs = (bool)enterCheck.Invoke(null, new object[] { m }); Done(); return runs; }
+            MethodBase settlementCheck = typeof(string).GetMethod("Trim", Type.EmptyTypes), siteCheck = typeof(string).GetMethod("ToUpper", Type.EmptyTypes);
+            site.Tile = new RimWorld.Planet.PlanetTile(4244, Verse.Find.WorldGrid.Surface);
+            plain.Tile = new RimWorld.Planet.PlanetTile(4245, Verse.Find.WorldGrid.Surface);
             bool outside = Ask(site);
+            bool alone = Check(settlementCheck) && Check(settlementCheck);
             enter.Invoke(null, null);
-            bool inside, insidePlain;
-            try { inside = Ask(site); insidePlain = Ask(plain); }
-            finally { leave.Invoke(null, new object[] { null }); }
-            bool after = Ask(site);
-            r.Add(("world sweep: a removal is refused only inside RWT's sweep; the game's own removals and anything after the sweep go through",
-                   outside && !inside && insidePlain && after, $"outside {outside}, inside refused {!inside}, untagged inside {insidePlain}, after {after}"));
+            bool inside, insidePlain, first, repeat, other, otherRepeat;
+            try
+            {
+                inside = Ask(site);
+                insidePlain = Ask(plain);
+                first = Check(settlementCheck);
+                repeat = Check(settlementCheck);
+                other = Check(siteCheck);
+                otherRepeat = Check(siteCheck);
+            }
+            finally { Done(); }
+            bool after = Ask(site) && Check(settlementCheck);
+            r.Add(("world sweep: a removal is refused only inside RWT's sweep; the game's own removals and anything after the sweep go through, and each settlement or site check runs once per sweep",
+                   outside && !inside && insidePlain && after && first && !repeat && other && !otherRepeat && alone,
+                   $"outside {outside}, inside refused {!inside}, untagged inside {insidePlain}, after {after}; checks: first {first}, repeat skipped {!repeat}, other check {other}, its repeat skipped {!otherRepeat}, outside a sweep every call {alone}"));
+
+            // RWT's own candidate filters: what the guard keeps is never a candidate, so RWT neither removes nor reports it.
+            const string filtersRow = "world sweep: RWT's settlement and site checks never pick what the guard keeps, and pick the rest as before";
+            List<MethodInfo> filters = KMHPatch.Patches.Patch_RwtWorldSweep.Filters;
+            if (!KMHPatch.Patches.Patch_RwtWorldSweep.Applied)
+                r.Add(KmhSelfTestResult.Skipped(filtersRow, "no RimWorld Together sweep loaded"));
+            else
+            {
+                MethodInfo bySettlement = filters.Find(m => m.Name.StartsWith("<SanitizeSettlements>", StringComparison.Ordinal));
+                MethodInfo bySite = filters.Find(m => m.Name.StartsWith("<SanitizeSites>", StringComparison.Ordinal));
+                bool Picks(MethodInfo f, RimWorld.Planet.WorldObject o)
+                    => (bool)f.Invoke(f.IsStatic ? null : f.DeclaringType.GetField("<>9", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)?.GetValue(null), new object[] { o });
+                var foreignTown = Make(RimWorld.WorldObjectDefOf.Settlement, null);
+                foreignTown.Tile = new RimWorld.Planet.PlanetTile(4246, Verse.Find.WorldGrid.Surface);
+                var orbitTown = Make(RimWorld.WorldObjectDefOf.Settlement, null);
+                if (orbitLayer != null) orbitTown.Tile = new RimWorld.Planet.PlanetTile(1, orbitLayer);
+                bool both = filters.Count == 2 && bySettlement != null && bySite != null;
+                bool before = both && Picks(bySite, site) && (orbitLayer == null || Picks(bySettlement, orbitTown));
+                bool skipsKept = false, picksRest = false;
+                if (both)
+                {
+                    enter.Invoke(null, null);
+                    try
+                    {
+                        skipsKept = !Picks(bySite, site) && (orbitLayer == null || !Picks(bySettlement, orbitTown));
+                        picksRest = Picks(bySite, plain) && Picks(bySettlement, foreignTown);
+                    }
+                    finally { Done(); }
+                }
+                bool afterSweep = both && Picks(bySite, site);
+                r.Add((filtersRow, both && before && skipsKept && picksRest && afterSweep,
+                       $"filters found {filters.Count} ({string.Join(", ", filters.ConvertAll(m => m.Name))}); outside a sweep RWT's choice {before}, inside: kept quest site and orbit town left out {skipsKept}, untagged site and NPC town still picked {picksRest}, after {afterSweep} (orbit layer {(orbitLayer != null)})"));
+            }
 
             RimWorld.Quest Lost(int id)
             {
@@ -364,16 +417,54 @@ namespace KMHPatch.Diagnostics
                    request && own && foreign && counterOwn && counterStray,
                    $"request {request}, matching reply {own}, foreign or late reply ignored {foreign}, counter to own trade {counterOwn}, stray counter refused back {counterStray}"));
 
-            Func<bool, bool, bool, bool, bool, bool, string> ask = KMHPatch.Patches.Patch_RwtTransfers.RequestVerdict;
-            bool returned = ask(true, false, false, false, true, false) == KMHPatch.Patches.Patch_RwtTransfers.PlaceReturned;
-            bool again = ask(true, false, true, true, false, true) == KMHPatch.Patches.Patch_RwtTransfers.KeepOne;
-            bool held = ask(true, false, true, false, false, false) == KMHPatch.Patches.Patch_RwtTransfers.HoldIt && ask(true, false, false, true, false, false) == KMHPatch.Patches.Patch_RwtTransfers.HoldIt;
-            bool free = ask(true, false, false, false, false, false) == KMHPatch.Patches.Patch_RwtTransfers.ToRwt;
-            bool declined = ask(false, true, true, false, false, false) == KMHPatch.Patches.Patch_RwtTransfers.DeclineTrade && ask(false, true, false, true, false, false) == KMHPatch.Patches.Patch_RwtTransfers.DeclineTrade;
-            bool tradeFree = ask(false, true, false, false, false, false) == KMHPatch.Patches.Patch_RwtTransfers.ToRwt;
-            r.Add(("transfers: a gift is never left to RWT while it would destroy it - a returned one is placed, a repeat kept once, a busy or auto-rejecting colony holds it; a trade then goes back",
-                   returned && again && held && free && declined && tradeFree,
-                   $"returned gift placed {returned}, repeat kept once {again}, held while busy or auto-reject {held}, free gift to RWT {free}, busy trade declined back {declined}, free trade to RWT {tradeFree}"));
+            Func<bool, bool, bool, bool, bool, string> ask = KMHPatch.Patches.Patch_RwtTransfers.RequestVerdict;
+            bool returned = ask(true, false, false, false, true) == KMHPatch.Patches.Patch_RwtTransfers.PlaceReturned;
+            bool held = ask(true, false, true, false, false) == KMHPatch.Patches.Patch_RwtTransfers.HoldIt && ask(true, false, false, true, false) == KMHPatch.Patches.Patch_RwtTransfers.HoldIt;
+            bool free = ask(true, false, false, false, false) == KMHPatch.Patches.Patch_RwtTransfers.ToRwt;
+            bool declined = ask(false, true, true, false, false) == KMHPatch.Patches.Patch_RwtTransfers.DeclineTrade && ask(false, true, false, true, false) == KMHPatch.Patches.Patch_RwtTransfers.DeclineTrade;
+            bool tradeFree = ask(false, true, false, false, false) == KMHPatch.Patches.Patch_RwtTransfers.ToRwt;
+            r.Add(("transfers: a gift is never left to RWT while it would destroy it - a returned one is placed, a busy or auto-rejecting colony holds it; a trade then goes back",
+                   returned && held && free && declined && tradeFree,
+                   $"returned gift placed {returned}, held while busy or auto-reject {held}, free gift to RWT {free}, busy trade declined back {declined}, free trade to RWT {tradeFree}"));
+
+            // Two identical gifts are two ids: each packet takes the next id asked for with its contents, and an id the server will not send is dropped.
+            var expected = new Dictionary<string, List<string>>();
+            KMHPatch.Patches.Patch_RwtTransfers.Expect(expected, "h1", "a");
+            KMHPatch.Patches.Patch_RwtTransfers.Expect(expected, "h1", "b");
+            KMHPatch.Patches.Patch_RwtTransfers.Expect(expected, "h1", "a");
+            KMHPatch.Patches.Patch_RwtTransfers.Expect(expected, "h2", "c");
+            KMHPatch.Patches.Patch_RwtTransfers.Forget(expected, "c");
+            Func<string, string> next = h => KMHPatch.Patches.Patch_RwtTransfers.TakeExpected(expected, h);
+            bool paired = next("h1") == "a" && next("h1") == "b" && next("h1") == "" && next("h2") == "" && next(null) == "" && expected.Count == 0;
+            Func<string, string, string> have = KMHPatch.Patches.Patch_RwtTransfers.HaveOutcome;
+            const string Got = KMHPatch.Patches.WorldComponent_KmhTransfers.Received, Held = KMHPatch.Patches.WorldComponent_KmhTransfers.Queued;
+            bool answered = have(Got, "placed") == "placed" && have(Got, "returned") == "returned" && have(Got, "") == "placed" && have(Held, "") == "held" && have(null, null) == null;
+            Func<int, bool, bool> traded = KMHPatch.Patches.Patch_RwtTransfers.TradeAnswer;
+            bool tradeAck = traded(Rej, true) && traded(KMHPatch.Patches.Patch_RwtTransfers.ReAccept, true) && traded(KMHPatch.Patches.Patch_RwtTransfers.ReReject, true)
+                            && !traded(Rej, false) && !traded(Acc, true) && !traded(Req, true) && !traded(Counter, true) && !traded(KMHPatch.Patches.Patch_RwtTransfers.Recover, true);
+            // Without its hooks a game can neither answer an announcement nor confirm a save, so it does not claim to.
+            PropertyInfo hooked = typeof(KMHPatch.Patches.Patch_RwtTransfers).GetProperty("Applied", BindingFlags.NonPublic | BindingFlags.Static);
+            bool applied0 = KMHPatch.Patches.Patch_RwtTransfers.Applied, declared;
+            try
+            {
+                hooked.SetValue(null, false);
+                declared = !KMHPatch.SubProtocol.KmhClientCapabilities.All.Contains(KMHPatch.SubProtocol.KmhClientCapabilities.RwtTransfers);
+                hooked.SetValue(null, true);
+                declared = declared && KMHPatch.SubProtocol.KmhClientCapabilities.All.Contains(KMHPatch.SubProtocol.KmhClientCapabilities.RwtTransfers);
+            }
+            finally { hooked.SetValue(null, applied0); }
+            r.Add(("transfers: an announced gift is asked for only when this save lacks its id, identical packets take their ids in order, and only a trade answer is confirmed after a save",
+                   paired && answered && tradeAck && declared,
+                   $"ids paired in order, repeats and dropped ids ignored {paired}; announcement answered placed/returned/held or asked for {answered}; trade answers confirmed, nothing else {tradeAck}; declared only when hooked {declared}"));
+
+            const int TradeMode = KMHPatch.Patches.Patch_RwtTransfers.Trade, Rebound = KMHPatch.Patches.Patch_RwtTransfers.Rebound;
+            Func<int, bool, bool, bool> stale = KMHPatch.Patches.Patch_RwtTransfers.StaleCounter;
+            Func<bool, int, int, bool, bool> putBack = KMHPatch.Patches.Patch_RwtTransfers.PutsBackBeforeSave;
+            bool staleRefused = stale(Rebound, false, false) && stale(Rebound, true, true) && !stale(Rebound, true, false) && !stale(TradeMode, false, true) && !stale(KMHPatch.Patches.Patch_RwtTransfers.Gift, false, true);
+            bool offerBack = putBack(true, TradeMode, Req, false) && !putBack(true, Rebound, Counter, false) && !putBack(true, KMHPatch.Patches.Patch_RwtTransfers.Gift, Req, false)
+                             && !putBack(false, TradeMode, Req, false) && !putBack(true, TradeMode, Req, true);
+            r.Add(("transfers: a counter-offer cannot be accepted once its trade is closed, and a lost connection's save first puts back only this player's own open offer",
+                   staleRefused && offerBack, $"closed counter-offer refused, open one allowed {staleRefused}; own open offer put back, counter-offers, gifts and closed trades left {offerBack}"));
 
             var esc = new KMHPatch.Patches.WorldComponent_KmhTransfers(null);
             var e = esc.Add(KMHPatch.Patches.WorldComponent_KmhTransfers.Queued, 0, 1, 2, new[] { "Silver x5" }, new string[0]);
@@ -386,32 +477,70 @@ namespace KMHPatch.Diagnostics
             r.Add(("transfers: a held gift is named by its manifest and taken once, and the sent list keeps the newest 40 without repeats", named && once && newest,
                    $"named by manifest {named}, taken once {once}, newest 40 kept {newest} ({esc.Count(KMHPatch.Patches.WorldComponent_KmhTransfers.Sent)})"));
 
+            // The save counts copies: two identical gifts with their own ids are two entries, the same id twice is one.
+            var copies = new KMHPatch.Patches.WorldComponent_KmhTransfers(null);
+            copies.Remember(Got, "same", 0, 1, 2, "placed", "t:1");
+            copies.Remember(Got, "same", 0, 1, 2, "placed", "t:2");
+            copies.Remember(Got, "same", 0, 1, 2, "placed", "t:2");
+            copies.Add(Held, 0, 1, 2, new[] { "Silver x5" }, new string[0], id: "t:3");
+            copies.Remember(Got, "legacy", 0, 1, 2, "placed");
+            copies.Remember(Got, "legacy", 0, 1, 2, "placed");
+            bool perCopy = copies.Count(Got) == 3 && copies.ById("t:1")?.Kind == Got && copies.ById("t:2")?.Kind == Got && copies.ById("t:3")?.Kind == Held
+                           && copies.ById("t:4") == null && copies.ById("") == null;
+            r.Add(("transfers: the save keeps one entry per delivered copy by its id, so a second identical gift is never taken for the first",
+                   perCopy, $"two ids two entries, one id once, held copy found by id, unknown id none, id-less copies by contents {perCopy} ({copies.Count(Got)} received)"));
+
             var acks = new List<string>();
             KMHPatch.Patches.Patch_RwtTransfers.ResetAcksForTest();
             KMHPatch.Patches.Patch_RwtTransfers.AckForTest = (h, o) => acks.Add(h + ":" + o);
             try
             {
-                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("g1", "placed", save: false);
-                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("g2", "returned", save: false);
-                bool waits = acks.Count == 0 && KMHPatch.Patches.Patch_RwtTransfers.AcksWaiting == 2;
+                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("t:1", "g1", "placed", save: false);
+                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("t:2", "g2", "returned", save: false);
+                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("", "g3", "traded", save: false);
+                bool waits = acks.Count == 0 && KMHPatch.Patches.Patch_RwtTransfers.AcksWaiting == 3;
                 KMHPatch.Patches.Patch_RwtTransfers.AfterSaveSent();
-                bool sent = string.Join(",", acks) == "g1:placed,g2:returned" && KMHPatch.Patches.Patch_RwtTransfers.AcksWaiting == 0;
+                bool sent = string.Join(",", acks) == "t:1:placed,t:2:returned,g3:traded" && KMHPatch.Patches.Patch_RwtTransfers.AcksWaiting == 0;
                 KMHPatch.Patches.Patch_RwtTransfers.AfterSaveSent();
-                bool onlyOnce = acks.Count == 2;
-                var seen = new KMHPatch.Patches.WorldComponent_KmhTransfers(null);
-                const string Got = KMHPatch.Patches.WorldComponent_KmhTransfers.Received;
-                seen.Remember(Got, "p", 0, 1, 2, "placed");
-                seen.Remember(Got, "r", 0, 1, 2, "returned");
-                seen.Remember(Got, "old", 0, 1, 2);
-                string Again(string h) => KMHPatch.Patches.Patch_RwtTransfers.RedeliveredOutcome(seen.Lookup(Got, h)?.Note);
-                bool again2 = Again("p") == "placed" && Again("r") == "returned" && Again("old") == "placed" && Again("none") == "held";
-                r.Add(("transfers: a placed or declined gift is confirmed to the server only behind the upload of the save that holds it, and a repeat is answered with how it was settled",
-                       waits && sent && onlyOnce && again2,
-                       $"waits for the save {waits}, sent in order after it {sent}, sent once {onlyOnce}, repeat answered placed/returned/held {again2}"));
+                bool onlyOnce = acks.Count == 3;
+                r.Add(("transfers: a placed or declined gift, and a trade answer, is confirmed to the server only behind the upload of the save that holds it, by its id where it has one",
+                       waits && sent && onlyOnce,
+                       $"waits for the save {waits}, sent in order after it, by id {sent}, sent once {onlyOnce}"));
             }
             finally
             {
                 KMHPatch.Patches.Patch_RwtTransfers.AckForTest = null;
+                KMHPatch.Patches.Patch_RwtTransfers.ResetAcksForTest();
+            }
+
+            var rwt = new List<string>();
+            var caps = KMHPatch.SubProtocol.KmhCapabilities.SaveForTest();
+            bool suppress0 = KMHPatch.SubProtocol.KmhDispatcher.SuppressSendForTest;
+            int suppressed0 = KMHPatch.SubProtocol.KmhDispatcher.SuppressedSendCount;
+            try
+            {
+                KMHPatch.Patches.Patch_RwtTransfers.RwtSendForTest = (kind, data) => { rwt.Add(kind + " " + Newtonsoft.Json.JsonConvert.SerializeObject(data)); return true; };
+                KMHPatch.SubProtocol.KmhDispatcher.SuppressSendForTest = true;
+                KMHPatch.SubProtocol.KmhCapabilities.Apply(KMHPatch.SubProtocol.KmhCapabilities.RwtTransfers, true);
+                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("t:5", "g5", "placed", save: false);
+                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("", "g6", "traded", save: false);
+                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("t:7", "g7", "held", save: false);
+                KMHPatch.Patches.Patch_RwtTransfers.AfterSaveSent();
+                string ack = KMHPatch.SubProtocol.KmhProtocol.Kind.RwtTransferAck;
+                bool onRwt = rwt.Count == 2 && rwt[0] == ack + " {\"i\":\"t:5\",\"h\":\"g5\",\"o\":\"placed\"}" && rwt[1] == ack + " {\"i\":\"\",\"h\":\"g6\",\"o\":\"traded\"}";
+                bool heldApart = KMHPatch.SubProtocol.KmhDispatcher.SuppressedSendCount == suppressed0 + 1;
+                KMHPatch.SubProtocol.KmhCapabilities.Apply("", true);
+                KMHPatch.Patches.Patch_RwtTransfers.AckAfterSave("t:8", "g8", "placed", save: false);
+                KMHPatch.Patches.Patch_RwtTransfers.AfterSaveSent();
+                bool quiet = rwt.Count == 2 && KMHPatch.SubProtocol.KmhDispatcher.SuppressedSendCount == suppressed0 + 1;
+                r.Add(("transfers: a confirmation that lets the server drop its copy goes on RWT's own connection, behind the save upload; \"held\" goes on the Colony Nexus link",
+                       onRwt && heldApart && quiet, $"placed and traded on RWT's connection in order {onRwt} [{string.Join(" | ", rwt)}], held on the link {heldApart}, nothing without the server's support {quiet}"));
+            }
+            finally
+            {
+                KMHPatch.Patches.Patch_RwtTransfers.RwtSendForTest = null;
+                KMHPatch.SubProtocol.KmhDispatcher.SuppressSendForTest = suppress0;
+                KMHPatch.SubProtocol.KmhCapabilities.RestoreForTest(caps);
                 KMHPatch.Patches.Patch_RwtTransfers.ResetAcksForTest();
             }
         }
@@ -574,6 +703,25 @@ namespace KMHPatch.Diagnostics
 #endif
             r.Add((name, rule && hooked, $"own quest site kept back {!Sent(mine)}, untagged site sent {Sent(plain)}, quest-tagged settlement sent {Sent(town)}, on RWT's report {hooked}"));
 
+            const string removal = "quest sites: a finished quest site is reported removed only where the server listed a site at login, so an older server does not disconnect the player";
+            mine.Tile = new RimWorld.Planet.PlanetTile(4242, Verse.Find.WorldGrid.Surface);
+            plain.Tile = mine.Tile;
+            bool Reported(RimWorld.Planet.WorldObject o, ICollection<int> tiles) => KMHPatch.Patches.Patch_RwtPrivateQuestSites.ReportsRemoval(o, tiles);
+            bool heldBack = !Reported(mine, new HashSet<int>()) && !Reported(mine, new HashSet<int> { 4243 }) && !Reported(mine, null);
+            bool cleared = Reported(mine, new HashSet<int> { 4242 });
+            bool others = Reported(plain, new HashSet<int>()) && Reported(town, null);
+            bool removeHooked = true;
+#if RWT_RT
+            MethodInfo rpre = typeof(KMHPatch.Patches.Patch_RwtPrivateQuestSites).GetMethod("ReportRemoval", Hidden);
+            Type rem = HarmonyLib.AccessTools.TypeByName("RTClient.Patches.Patch_WorldObjectsHolder_Remove");
+            MethodInfo rpost = rem == null ? null : HarmonyLib.AccessTools.Method(rem, "DoPost");
+            removeHooked = rpost != null && (HarmonyLib.Harmony.GetPatchInfo(rpost)?.Prefixes is var ps2 && ps2 != null && System.Linq.Enumerable.Any(ps2, p => p.PatchMethod == rpre));
+#endif
+            r.Add((removal, heldBack && cleared && others && removeHooked,
+                   $"no record or unreadable held back {heldBack}, a record on its tile cleared {cleared}, other objects reported {others}, on RWT's report {removeHooked}"));
+
+            SharedQuestSites(r);
+
             const string modded = "world sweep: a modded settlement RWT never records survives its login sweep, unless a record on its tile names another faction";
             RimWorld.Faction npc = System.Linq.Enumerable.FirstOrDefault(Verse.Find.FactionManager.AllFactionsListForReading, f => !f.IsPlayer && f.def.canSiege);
             if (npc == null) { r.Add(KmhSelfTestResult.Skipped(modded, "needs a non-player faction")); return; }
@@ -596,6 +744,162 @@ namespace KMHPatch.Diagnostics
                    $"no record kept {noRecord}, record of its faction kept and a vanilla settlement not {sameFaction}, record of another faction left to RWT {otherFaction}"));
         }
 
+        // SF-1: an orbit tile's number is a different, unrelated tile on the surface, which the server would build on and charge for.
+        private static void WorldPlacement(List<(string, bool, string)> r)
+        {
+            const string name = "world placement: a site, a caravan's tile or a Guild Hall off the planet's surface is refused before anything is sent; the same number on the surface still goes through";
+            if (Verse.Find.World == null) { r.Add(KmhSelfTestResult.Skipped(name, "needs a loaded game")); return; }
+            RimWorld.Planet.PlanetLayer orbit = System.Linq.Enumerable.FirstOrDefault(Verse.Find.WorldGrid.PlanetLayers.Values, l => l.Def != RimWorld.PlanetLayerDefOf.Surface);
+            if (orbit == null) { r.Add(KmhSelfTestResult.Skipped(name, "needs a planet layer off the surface (Odyssey)")); return; }
+            RimWorld.Planet.PlanetLayer surface = Verse.Find.WorldGrid.Surface;
+            int id = -1;
+            for (int i = 0; i < orbit.TilesCount && id < 0; i++)
+            {
+                var down = new RimWorld.Planet.PlanetTile(i, surface);
+                if (!Verse.Find.World.Impassable(down) && !Verse.Find.WorldObjects.AnyWorldObjectAt(down)) id = i;
+            }
+            if (id < 0) { r.Add(KmhSelfTestResult.Skipped(name, "no orbit tile number is also a free surface tile")); return; }
+            var up = new RimWorld.Planet.PlanetTile(id, orbit);
+            var ground = new RimWorld.Planet.PlanetTile(id, surface);
+
+            int Id(RimWorld.Planet.PlanetTile t, out string off) => KMHPatch.Features.Sites.KmhWorldPlacement.TileId(t, out off);
+            bool rule = Id(up, out string offUp) == -1 && offUp != null && Id(ground, out string offGround) == id && offGround == null
+                        && Id(RimWorld.Planet.PlanetTile.Invalid, out string offNone) == -1 && offNone == null;
+
+            var dlg = new KMHPatch.Features.Sites.Dialog_KMHBuildSite();
+            FieldInfo tileField = typeof(KMHPatch.Features.Sites.Dialog_KMHBuildSite).GetField("_tile", BindingFlags.NonPublic | BindingFlags.Instance);
+            MethodInfo picked = typeof(KMHPatch.Features.Sites.Dialog_KMHBuildSite).GetMethod("OnTilePicked", BindingFlags.NonPublic | BindingFlags.Instance);
+            tileField.SetValue(dlg, -1);
+            bool siteUp = (bool)picked.Invoke(dlg, new object[] { new RimWorld.Planet.GlobalTargetInfo(up) });
+            int afterUp = (int)tileField.GetValue(dlg);
+            bool siteGround;
+            int afterGround;
+            try
+            {
+                siteGround = (bool)picked.Invoke(dlg, new object[] { new RimWorld.Planet.GlobalTargetInfo(ground) });
+                afterGround = (int)tileField.GetValue(dlg);
+            }
+            finally { Verse.Find.WindowStack.TryRemove(dlg, false); }
+            bool site = !siteUp && afterUp == -1 && siteGround && afterGround == id;
+
+            int sends = KMHPatch.SubProtocol.KmhDispatcher.SuppressedSendCount;
+            bool hallUp = KMHPatch.Features.Guilds.Dialog_KMHGuildHall.OnHallTilePicked(new RimWorld.Planet.GlobalTargetInfo(up));
+            bool hallUpQuiet = KMHPatch.SubProtocol.KmhDispatcher.SuppressedSendCount == sends;
+            bool hallGround = KMHPatch.Features.Guilds.Dialog_KMHGuildHall.OnHallTilePicked(new RimWorld.Planet.GlobalTargetInfo(ground));
+            bool hall = !hallUp && hallUpQuiet && hallGround;
+
+            int HallAt(RimWorld.Planet.PlanetTile caravan, RimWorld.Planet.PlanetTile home, RimWorld.Planet.PlanetTile[] homes, out string off)
+                => KMHPatch.Features.Treasury.EconomyCtx.HallTile(caravan, home, homes, out off);
+            var none = RimWorld.Planet.PlanetTile.Invalid;
+            bool caravanUp = HallAt(up, ground, new[] { ground }, out string offCaravan) == -1 && offCaravan != null;
+            bool homeUp = HallAt(none, up, new[] { up, ground }, out string offHome) == id && offHome == null;
+            bool onlyUp = HallAt(none, up, new[] { up }, out string offOnly) == -1 && offOnly != null;
+            bool homeGround = HallAt(none, ground, new[] { ground }, out string offGroundHome) == id && offGroundHome == null;
+            bool here = caravanUp && homeUp && onlyUp && homeGround;
+
+            r.Add((name, rule && site && hall && here,
+                   $"tile number {id}: orbit refused and surface kept {rule}; site map pick orbit {siteUp} (tile {afterUp}), surface {siteGround} (tile {afterGround}); "
+                   + $"hall map pick orbit {hallUp} (sent nothing {hallUpQuiet}), surface {hallGround}; hall at my caravan in orbit refused {caravanUp}, "
+                   + $"a home in orbit gives way to one on the surface {homeUp}, only homes in orbit refused {onlyUp}, a surface home kept {homeGround}"));
+        }
+
+        // Quest sites on one shared planet: the own list goes only to a server that keeps it, and another player's is a marker.
+        private static void SharedQuestSites(List<(string, bool, string)> r)
+        {
+            const string sync = "quest sites: on a server that keeps quest-site records this game sends its own quest sites' whole list, again after a change or an unanswered send, and for one refused in part a few times, then every ten minutes; an older server gets nothing";
+            var caps = KMHPatch.SubProtocol.KmhCapabilities.SaveForTest();
+            bool olderSilent, declared;
+            try
+            {
+                KMHPatch.SubProtocol.KmhCapabilities.Apply("", present: true);
+                olderSilent = !KMHPatch.Features.Sites.KmhQuestSites.Available && !KMHPatch.Features.Sites.KmhQuestSites.RequestSnapshot();
+                KMHPatch.SubProtocol.KmhCapabilities.Apply(KMHPatch.SubProtocol.KmhCapabilities.QuestSites, present: true);
+                olderSilent &= KMHPatch.Features.Sites.KmhQuestSites.Available;
+            }
+            finally { KMHPatch.SubProtocol.KmhCapabilities.RestoreForTest(caps); }
+            declared = KMHPatch.SubProtocol.KmhClientCapabilities.All.Contains(KMHPatch.SubProtocol.KmhClientCapabilities.QuestSites);
+            Func<bool, string, string, string, float, int, float, bool> due = KMHPatch.Features.Sites.KmhQuestSites.Due;
+            int most = KMHPatch.Features.Sites.KmhQuestSites.MaxTries;
+            float wait = KMHPatch.Features.Sites.KmhQuestSites.ResendSeconds, slow = KMHPatch.Features.Sites.KmhQuestSites.SlowResendSeconds;
+            bool rules = !due(false, "0:5", null, null, 0f, 0, 10f) && due(true, "0:5", null, null, 0f, 0, 10f) && !due(true, "0:5", "0:5", null, 0f, 0, 10f)
+                         && !due(true, "0:5", null, "0:5", wait - 1f, 1, 10f) && due(true, "0:5", null, "0:5", wait + 1f, 1, 10f)
+                         && !due(true, "0:5", null, "0:5", wait + 1f, most, 10f) && due(true, "0:6", null, "0:5", 1f, most, 10f)
+                         && !due(true, "0:5", null, "0:5", slow - 1f, most + 5, 10f) && due(true, "0:5", null, "0:5", slow + 1f, most + 5, 10f)
+                         && !due(true, "0:6", null, null, 0f, 0, 1f)
+                         && KMHPatch.Features.Sites.KmhQuestSites.Acknowledged("0:5", "0:5") && !KMHPatch.Features.Sites.KmhQuestSites.Acknowledged("0:5", "")
+                         && KMHPatch.Features.Sites.KmhQuestSites.ListKey(new[] { (0, 5), (1, 7) }) == "0:5,1:7";
+            List<string> gate = KmhIlReader.CallsMadeBy("KMHPatch.Features.Sites.KmhQuestSites", "SendGated");
+            bool gated = gate.Contains("get_Available") && gate.Contains("Send");
+            r.Add((sync, olderSilent && declared && rules && gated,
+                   $"older server sent nothing {olderSilent}, client declares it {declared}, send/resend/give-up rules {rules}, every send gated {gated}"));
+
+            // A snapshot posted from the network thread can land while 1.7 loads the world on another thread.
+            var notMidLoad = new List<string>();
+            foreach (var (type, method) in new[] { ("KMHPatch.Features.Sites.KmhQuestSites", "Reconcile"),
+                                                   ("KMHPatch.Features.Sites.WorldComponent_KMHSiteMarkers", "TryReconcile"),
+                                                   ("KMHPatch.Features.Roadworks.WorldComponent_KMHRoads", "TryReconcile") })
+                if (!KmhIlReader.CallsMadeBy(type, method).Contains("get_AnyEventNowOrWaiting")) notMidLoad.Add(type.Substring(type.LastIndexOf('.') + 1) + "." + method);
+            r.Add(("world markers: quest-site, site and road markers never change the world while a load is running", notMidLoad.Count == 0,
+                   notMidLoad.Count == 0 ? "all three wait for the load" : "no load check in " + string.Join(", ", notMidLoad)));
+
+            const string marker = "quest sites: another player's quest site is a marker that names only its owner, has nothing to enter, is never saved and keeps settling, landing and new quest sites off its tile; this game's own get no marker, nor does a tile where this world already shows a site or settlement, which stays reserved";
+            if (Verse.Find.World == null || !KMHPatch.SubProtocol.KmhDispatcher.IsKmhServer) { r.Add(KmhSelfTestResult.Skipped(marker, "needs a loaded game on a Colony Nexus server")); return; }
+            RimWorld.Planet.PlanetLayer surface = Verse.Find.WorldGrid.Surface;
+            var free = new List<int>();
+            for (int t = 0; t < surface.TilesCount && free.Count < 2; t += 97)
+            {
+                var pt = new RimWorld.Planet.PlanetTile(t, surface);
+                if (!Verse.Find.WorldObjects.AnyWorldObjectAt(pt) && RimWorld.Planet.TileFinder.IsValidTileForNewSettlement(pt)) free.Add(t);
+            }
+            if (free.Count < 2) { r.Add(KmhSelfTestResult.Skipped(marker, "no free tiles found")); return; }
+            RimWorld.Planet.MapParent standing = Verse.Find.WorldObjects.MapParents.Find(x => x != null && x.Tile.Valid && x.Tile.LayerDef == RimWorld.PlanetLayerDefOf.Surface);
+            if (standing == null) { r.Add(KmhSelfTestResult.Skipped(marker, "no settlement or site on the surface")); return; }
+            var held = KMHPatch.Features.Sites.KmhQuestSites.Snapshot;
+            string other = "kmhselftest_other", me = KMHPatch.UI.KmhSession.Me;
+            var fake = new KMHPatch.Features.Sites.Dto.QuestSiteSnapshot { Revision = long.MaxValue };
+            fake.Sites.Add(new KMHPatch.Features.Sites.Dto.QuestSiteEntry { Owner = other, LayerId = surface.LayerID, TileId = free[0] });
+            fake.Sites.Add(new KMHPatch.Features.Sites.Dto.QuestSiteEntry { Owner = me, LayerId = surface.LayerID, TileId = free[1] });
+            fake.Sites.Add(new KMHPatch.Features.Sites.Dto.QuestSiteEntry { Owner = other, LayerId = surface.LayerID, TileId = standing.Tile.tileId });
+            caps = KMHPatch.SubProtocol.KmhCapabilities.SaveForTest();
+            Verse.LoadSaveMode mode = Verse.Scribe.mode;
+            bool drawn = false, onlyOwner = false, nothingToEnter = false, blocked = false, ownFree = false, unsaved = false, notOnTop = false;
+            string why = "";
+            try
+            {
+                KMHPatch.SubProtocol.KmhCapabilities.Apply(KMHPatch.SubProtocol.KmhCapabilities.QuestSites, present: true);
+                KMHPatch.Features.Sites.KmhQuestSites.ApplyForTest(null);
+                KMHPatch.Features.Sites.KmhQuestSites.ApplyForTest(fake);
+                var all = System.Linq.Enumerable.ToList(System.Linq.Enumerable.OfType<KMHPatch.Features.Sites.KMHQuestSiteWorldObject>(Verse.Find.WorldObjects.AllWorldObjects));
+                var m = all.Find(x => x.Tile.tileId == free[0]);
+                drawn = m != null && !all.Exists(x => x.Tile.tileId == free[1]);
+                notOnTop = !all.Exists(x => x.Tile.tileId == standing.Tile.tileId) && KMHPatch.Features.Sites.KmhQuestSites.Reserved(standing.Tile);
+                onlyOwner = m != null && m.Owner == other && m.GetInspectString().Contains("Only");
+                nothingToEnter = m != null && !(m is RimWorld.Planet.MapParent) && !System.Linq.Enumerable.Any(m.GetGizmos());
+                var reason = new System.Text.StringBuilder();
+                blocked = !RimWorld.Planet.TileFinder.IsValidTileForNewSettlement(new RimWorld.Planet.PlanetTile(free[0], surface), reason) && reason.Length > 0;
+                ownFree = RimWorld.Planet.TileFinder.IsValidTileForNewSettlement(new RimWorld.Planet.PlanetTile(free[1], surface));
+                why = reason.ToString();
+                // The save's own path: the marker is out of the list while it is written and back after.
+                MethodInfo pre = typeof(KMHPatch.Features.Sites.Patch_WorldObjectsHolder_KmhTransientMarkers).GetMethod("Prefix", Hidden);
+                MethodInfo fin = typeof(KMHPatch.Features.Sites.Patch_WorldObjectsHolder_KmhTransientMarkers).GetMethod("Finalizer", Hidden);
+                Verse.Scribe.mode = Verse.LoadSaveMode.Saving;
+                pre.Invoke(null, new object[] { Verse.Find.WorldObjects });
+                bool outDuringSave = m != null && !Verse.Find.WorldObjects.AllWorldObjects.Contains(m);
+                fin.Invoke(null, new object[] { Verse.Find.WorldObjects });
+                unsaved = outDuringSave && Verse.Find.WorldObjects.AllWorldObjects.Contains(m);
+            }
+            finally
+            {
+                Verse.Scribe.mode = mode;
+                KMHPatch.SubProtocol.KmhCapabilities.RestoreForTest(caps);
+                KMHPatch.Features.Sites.KmhQuestSites.ApplyForTest(null);
+                if (held != null) KMHPatch.Features.Sites.KmhQuestSites.ApplyForTest(held);
+            }
+            bool gone = !System.Linq.Enumerable.Any(System.Linq.Enumerable.OfType<KMHPatch.Features.Sites.KMHQuestSiteWorldObject>(Verse.Find.WorldObjects.AllWorldObjects), x => x.Owner == other);
+            r.Add((marker, drawn && onlyOwner && nothingToEnter && blocked && ownFree && unsaved && gone && notOnTop,
+                   $"drawn for the other player only {drawn}, names its owner {onlyOwner}, no map or actions {nothingToEnter}, its tile refused ({why}) {blocked}, own tile free {ownFree}, kept out of the save {unsaved}, gone with the list {gone}, none over {standing.def?.defName} at {standing.Tile.tileId} yet reserved {notOnTop}"));
+        }
+
         private static void RwtSaves(List<(string, bool, string)> r, string scratch)
         {
             Func<long, long, bool> ahead = KMHPatch.Patches.Patch_RwtSaves.LocalWasAhead;
@@ -604,8 +908,87 @@ namespace KMHPatch.Diagnostics
             File.WriteAllText(plain, "<savegame><game><tickManager><ticksGame>123456</ticksGame></tickManager></game></savegame>");
             File.WriteAllText(straddle, new string('x', (1 << 16) - 6) + "<ticksGame>777</ticksGame>");
             long a = KMHPatch.Patches.Patch_RwtSaves.TicksIn(plain), b = KMHPatch.Patches.Patch_RwtSaves.TicksIn(straddle), c = KMHPatch.Patches.Patch_RwtSaves.TicksIn(Path.Combine(scratch, "missing.rws"));
-            r.Add(("saves: this computer's copy is kept only when both are read and it is strictly further along, and the tick is read across a buffer edge",
+            r.Add(("saves: the letter calls this computer's copy further along only when both ticks are read and it is strictly ahead, and the tick is read across a buffer edge",
                    rule && a == 123456 && b == 777 && c == -1, $"rule {rule}, ticks {a}, across the edge {b}, missing {c}"));
+
+            // A copy is kept only verified, and goes only when byte-identical to what the server wrote; ticks never decide.
+            string folder = Path.Combine(scratch, "SaveBackups"), local = Path.Combine(scratch, "RT - colony.rws");
+            Func<string, string, bool> copy0 = KMHPatch.Patches.Patch_RwtSaves.CopyForTest;
+            try
+            {
+                string Make(string body) { File.WriteAllText(local, body); return KMHPatch.Patches.Patch_RwtSaves.KeepCopy(local, folder, new DateTime(2026, 12, 12, 10, 0, 0), KMHPatch.Patches.Patch_RwtSaves.TicksIn(local)); }
+                string Leftovers() => Directory.Exists(folder) ? string.Join(",", System.Linq.Enumerable.Select(Directory.GetFiles(folder), Path.GetFileName)) : "";
+                bool Refused(Func<string, string, bool> how)
+                {
+                    KMHPatch.Patches.Patch_RwtSaves.CopyForTest = how;
+                    try { Make("<ticksGame>5</ticksGame>"); return false; }
+                    catch (IOException) { return Leftovers() == ""; }
+                    finally { KMHPatch.Patches.Patch_RwtSaves.CopyForTest = copy0; }
+                }
+                bool failed = Refused((from, to) => false) && Refused((from, to) => { File.WriteAllText(to, "<ticksGame>5</ticksGame>torn"); return true; });
+                (string Title, string Body) Settle(string backup) => KMHPatch.Patches.Patch_RwtSaves.Settle(backup + KMHPatch.Patches.Patch_RwtSaves.PendingExt, onlyIfSame: false);
+                string same = Make("<ticksGame>100</ticksGame>colony");
+                bool verified = File.Exists(same) && File.Exists(same + KMHPatch.Patches.Patch_RwtSaves.PendingExt) && KMHPatch.Patches.Patch_RwtSaves.SameBytes(same, local);
+                bool sameGone = KMHPatch.Patches.Patch_RwtSaves.Settle(same + KMHPatch.Patches.Patch_RwtSaves.PendingExt, onlyIfSame: true).Body == null && Leftovers() == "";
+                string paused = Make("<ticksGame>100</ticksGame>gift placed while paused");
+                File.WriteAllText(local, "<ticksGame>100</ticksGame>server copy");
+                bool firstLook = KMHPatch.Patches.Patch_RwtSaves.Settle(paused + KMHPatch.Patches.Patch_RwtSaves.PendingExt, onlyIfSame: true).Body == null && File.Exists(paused + KMHPatch.Patches.Patch_RwtSaves.PendingExt);
+                string differs = Settle(paused).Body;
+                bool equalTicksKept = firstLook && File.Exists(paused) && differs != null && differs.Contains(paused) && !File.Exists(paused + KMHPatch.Patches.Patch_RwtSaves.PendingExt);
+                string unread = Make("no tick here");
+                File.WriteAllText(local, "<ticksGame>90</ticksGame>server copy");
+                bool unreadableKept = Settle(unread).Body != null && File.Exists(unread);
+                string further = Make("<ticksGame>200000</ticksGame>further");
+                File.WriteAllText(local, "<ticksGame>100</ticksGame>server copy");
+                bool aheadKept = File.Exists(further) && Settle(further).Title == UI.KmhText.Get("KMH_SaveAhead_Title", "Your copy was further along");
+                // A load that never reached its comparison leaves the note; the next look still compares and keeps it.
+                string crashed = Make("<ticksGame>300</ticksGame>before the crash");
+                // Same length, same tick, other bytes: only the digest tells them apart.
+                File.WriteAllText(local, "<ticksGame>300</ticksGame>half-written now");
+                bool interrupted = Settle(crashed).Body != null && File.Exists(crashed) && !File.Exists(crashed + KMHPatch.Patches.Patch_RwtSaves.PendingExt);
+                // Ten newest differing copies of a colony stay, and one still waiting for its comparison stays however old.
+                string pruneDir = Path.Combine(folder, "prune");
+                Directory.CreateDirectory(pruneDir);
+                for (int d = 1; d <= 12; d++) File.WriteAllText(Path.Combine(pruneDir, $"RT - colony 202612{d:00}-000000.rws"), "x");
+                File.WriteAllText(Path.Combine(pruneDir, "RT - colony 20261201-000000.rws" + KMHPatch.Patches.Patch_RwtSaves.PendingExt), "waiting");
+                typeof(KMHPatch.Patches.Patch_RwtSaves).GetMethod("Prune", Hidden).Invoke(null, new object[] { pruneDir, "RT - colony" });
+                bool pruned = File.Exists(Path.Combine(pruneDir, "RT - colony 20261201-000000.rws")) && !File.Exists(Path.Combine(pruneDir, "RT - colony 20261202-000000.rws"))
+                              && File.Exists(Path.Combine(pruneDir, "RT - colony 20261203-000000.rws")) && Directory.GetFiles(pruneDir, "*.rws").Length == 11;
+                Directory.Delete(pruneDir, true);
+                interrupted = interrupted && pruned;
+                // RWT's own write: without a verified copy it does not happen and the game goes back to the menu, its copy untouched.
+                MethodInfo before = typeof(KMHPatch.Patches.Patch_RwtSaves).GetMethod("BeforeServerCopy", Hidden), after = typeof(KMHPatch.Patches.Patch_RwtSaves).GetMethod("AfterServerCopy", Hidden);
+                bool left = false;
+                KMHPatch.Patches.Patch_RwtSaves.FolderForTest = folder;
+                KMHPatch.Patches.Patch_RwtSaves.LocalForTest = local;
+                KMHPatch.Patches.Patch_RwtSaves.ToMenuForTest = () => left = true;
+                int Notes() => Directory.GetFiles(folder, "*" + KMHPatch.Patches.Patch_RwtSaves.PendingExt).Length;
+                File.WriteAllText(local, "<ticksGame>400</ticksGame>mine");
+                int files0 = Directory.GetFiles(folder).Length;
+                KMHPatch.Patches.Patch_RwtSaves.CopyForTest = (from, to) => false;
+                bool stopped = !(bool)before.Invoke(null, new object[] { new { ForceUseSave = true } }) && left && KMHPatch.Patches.Patch_RwtSaves.RefusalForTest != null
+                               && File.ReadAllText(local) == "<ticksGame>400</ticksGame>mine" && Directory.GetFiles(folder).Length == files0;
+                KMHPatch.Patches.Patch_RwtSaves.CopyForTest = copy0;
+                KMHPatch.Patches.Patch_RwtSaves.RefusalForTest = null;
+                left = false;
+                bool notForced = (bool)before.Invoke(null, new object[] { new { ForceUseSave = false } }) && !left && Directory.GetFiles(folder).Length == files0;
+                bool goes = (bool)before.Invoke(null, new object[] { new { ForceUseSave = true } }) && !left && Notes() == 1;
+                after.Invoke(null, null);
+                goes = goes && Notes() == 0 && Directory.GetFiles(folder).Length == files0;
+                r.Add(("saves: the server's copy replaces this computer's only after a verified copy is kept; that copy goes only when byte-identical, so equal or unreadable ticks and an interrupted load keep it",
+                       failed && verified && sameGone && equalTicksKept && unreadableKept && aheadKept && interrupted && stopped && notForced && goes,
+                       $"failed or torn copy stops the load, nothing left {failed}; verified with a note {verified}; identical removed {sameGone}; equal ticks, different colony kept {equalTicksKept}; unreadable tick kept {unreadableKept}; ahead kept, letter says so {aheadKept}; interrupted load kept, ten newest and any still waiting kept {interrupted}; "
+                       + $"RWT's write refused and back to the menu without a copy {stopped}; no copy when not forced {notForced}; forced copy kept, then removed once identical {goes}"));
+            }
+            finally
+            {
+                KMHPatch.Patches.Patch_RwtSaves.FolderForTest = null;
+                KMHPatch.Patches.Patch_RwtSaves.LocalForTest = null;
+                KMHPatch.Patches.Patch_RwtSaves.ToMenuForTest = null;
+                KMHPatch.Patches.Patch_RwtSaves.RefusalForTest = null;
+                KMHPatch.Patches.Patch_RwtSaves.CopyForTest = copy0;
+                try { if (Directory.Exists(folder)) Directory.Delete(folder, true); File.Delete(local); } catch (Exception) { }
+            }
 
 #if RWT_RT
             Type handshake = HarmonyLib.AccessTools.TypeByName("RTClient.PacketManagers.PM_Handshake");
@@ -731,6 +1114,17 @@ namespace KMHPatch.Diagnostics
                             && serverTip.Contains("has not linked their Discord to a player on this server");
                 r.Add(("official: in Global chat a [D?] line says Colony Nexus does not check relayed senders, never that the sender has no link", tips,
                        $"global '{globalTip}'; server '{serverTip}'"));
+
+                // From Global's own relay of the official channel the link is checked, so an unverified line there truly has none.
+                var official = Features.Chat.GlobalChatBridge.ToMessage(new Features.Global.GlobalChatEntry
+                    { MessageId = "o1", UserId = "", Username = "Wanderer", Body = "hi", OriginServerName = "Discord", RelaySource = "discord", SentAtUnix = 1 });
+                var linkedLine = Features.Chat.GlobalChatBridge.ToMessage(new Features.Global.GlobalChatEntry
+                    { MessageId = "o2", UserId = "u1", Username = "Ann", Body = "hi", OriginServerName = "Discord", RelaySource = "discord_linked", SentAtUnix = 1 });
+                string officialTip = Features.Chat.ChatPanel.DiscordTip(official), linkedTip = Features.Chat.ChatPanel.DiscordTip(linkedLine);
+                r.Add(("official: a line from the official Discord says its sender has not linked an account, and a linked sender's says the name is verified",
+                       officialTip.Contains("official Colony Nexus Discord") && officialTip.Contains("has not linked a Colony Nexus account")
+                       && !officialTip.Contains("relays") && linkedTip.Contains("verified Colony Nexus account link"),
+                       $"official '{officialTip}'; linked '{linkedTip}'"));
             }
             finally { UI.KmhTheme.ApplyServerChatTheme(n1, t1, n2, t2, marker); }
 
@@ -979,6 +1373,17 @@ namespace KMHPatch.Diagnostics
             r.Add(("entry points: the trade boards say they count marketplace activity, as the server counts it", market,
                    $"{Desc("trade")} | {Desc("largest-sale")} | {Desc("purchases")}"));
 
+            // The last member's leave disbands the guild; the one text everyone got said nothing is deleted.
+            Features.Guilds.Dto.GuildSnapshot HallOf(int members)
+            {
+                var g = new Features.Guilds.Dto.GuildSnapshot { Name = "Selftest Hall", Members = new List<Features.Guilds.Dto.GuildMemberDto>() };
+                for (int i = 0; i < members; i++) g.Members.Add(new Features.Guilds.Dto.GuildMemberDto { Username = "m" + i });
+                return g;
+            }
+            string soloLeave = Features.Guilds.Dialog_KMHGuildHall.LeaveConfirmText(HallOf(1)), pairLeave = Features.Guilds.Dialog_KMHGuildHall.LeaveConfirmText(HallOf(2));
+            r.Add(("entry points: leaving as the last member warns that the guild disbands", soloLeave != pairLeave && soloLeave.Contains("Selftest Hall"),
+                   soloLeave));
+
             // A worker who sends their share to site storage once read "→ treasury".
             var shown = new HashSet<string>();
             foreach ((string _, string dest) in Features.Sites.Dialog_KMHSites.DestChoices(false, true)) shown.Add(Features.Sites.Dialog_KMHSites.DestLabel(dest));
@@ -1102,6 +1507,120 @@ namespace KMHPatch.Diagnostics
             var counts = UI.KMHDashboard.SiteCounts(new List<Features.Sites.Dto.SiteEntry> { workedSite, null }, "bob");
             r.Add(("entry points: the dashboard counts a site worked by one of my colonists", counts.Owned == 0 && counts.Worked == 1,
                    $"owned {counts.Owned}, worked {counts.Worked}"));
+
+            {
+                Features.Sites.Dto.SiteEntry SwSite(int max, params (string User, int Pawn, bool Away)[] rows)
+                {
+                    var s = new Features.Sites.Dto.SiteEntry { MaxWorkers = max };
+                    foreach ((string u, int p, bool away) in rows)
+                    {
+                        string k = Features.Sites.SiteWorkerKey.For(u, p);
+                        s.Workers.Add(k);
+                        s.WorkerProgress[k] = new Features.Sites.Dto.WorkerProgressDto { PawnLoadId = p, BlockedReason = away ? "pawn_away" : "" };
+                    }
+                    return s;
+                }
+                string SwRefusal(Features.Sites.Dto.SiteEntry s, int perPlayer, int pawn = -1)
+                    => Features.Sites.Dialog_KMHSites.AssignRefusal(s, "ada", perPlayer, pawn);
+
+                string swSecond = SwRefusal(SwSite(5, ("ada", 42, false)), 3);
+                r.Add(("site workers: a player already working a site may add a second colonist (default 3)", swSecond == "", swSecond));
+                string swThird = SwRefusal(SwSite(5, ("ada", 42, false), ("ada", 43, false)), 3);
+                r.Add(("site workers: and a third", swThird == "", swThird));
+                string swFourth = SwRefusal(SwSite(10, ("ada", 42, false), ("ada", 43, true), ("ada", 44, false)), 3);
+                r.Add(("site workers: the per-player limit counts away colonists too, as the server does",
+                       swFourth.StartsWith("You already have 3"), swFourth));
+                string swCustom = SwRefusal(SwSite(10, ("ada", 42, false), ("ada", 43, false), ("ada", 44, false)), 5);
+                r.Add(("site workers: a server owner's higher limit is honoured", swCustom == "", swCustom));
+                string swNone = SwRefusal(SwSite(10, ("ada", 42, false), ("ada", 43, false), ("ada", 44, false)), 0);
+                r.Add(("site workers: a limit of 0 means no per-player limit", swNone == "", swNone));
+                string swFull = SwRefusal(SwSite(3, ("bob", 1, false), ("bob", 2, false), ("cy", 3, false)), 3);
+                r.Add(("site workers: a full site refuses even a player with none there", swFull.StartsWith("This site is full (3"), swFull));
+                string swAway = SwRefusal(SwSite(3, ("bob", 1, false), ("bob", 2, false), ("cy", 3, true)), 3);
+                r.Add(("site workers: an away colonist leaves its slot free, as the server counts", swAway == "", swAway));
+                string swOld = SwRefusal(SwSite(10, ("ada", 42, false), ("ada", 43, false), ("ada", 44, false)), -1);
+                r.Add(("site workers: a server too old to send its limit leaves the decision to it", swOld == "", swOld));
+                string swBack = SwRefusal(SwSite(2, ("ada", 42, true), ("bob", 1, false), ("bob", 2, false)), 1, 42);
+                r.Add(("site workers: a colonist returning to a full site waits for a slot", swBack.Contains("waits until a slot frees"), swBack));
+                string swBackRoom = SwRefusal(SwSite(3, ("ada", 42, true), ("bob", 1, false)), 1, 42);
+                r.Add(("site workers: a returning colonist keeps its own place under the per-player limit", swBackRoom == "", swBackRoom));
+
+                int swWorker = Features.Sites.Dialog_KMHSites.AssignSlot(isWorker: true, isOwner: false, canAssign: true, fifthSlotFits: false);
+                int swOwnerWorker = Features.Sites.Dialog_KMHSites.AssignSlot(isWorker: true, isOwner: true, canAssign: true, fifthSlotFits: true);
+                int swAtLimit = Features.Sites.Dialog_KMHSites.AssignSlot(isWorker: true, isOwner: false, canAssign: false, fifthSlotFits: true);
+                int swNewcomer = Features.Sites.Dialog_KMHSites.AssignSlot(isWorker: false, isOwner: false, canAssign: true, fifthSlotFits: false);
+                r.Add(("site workers: a player already working a site still gets Assign until a limit is reached",
+                       swWorker == 2 && swOwnerWorker == 4 && swAtLimit == -1 && swNewcomer == 0,
+                       $"worker {swWorker}, owner-worker {swOwnerWorker}, at limit {swAtLimit}, newcomer {swNewcomer}"));
+
+                var rowCalls = KmhIlReader.CallsMadeBy("KMHPatch.Features.Sites.Dialog_KMHSites", "DrawRow");
+                r.Add(("site workers: the Assign button asks the same limit check the click does",
+                       rowCalls.Contains("AssignRefusal") && rowCalls.Contains("AssignSlot")
+                       && KmhIlReader.CallsMadeBy("KMHPatch.Features.Sites.Dialog_KMHSites", "AssignWorker").Contains("AssignRefusal"), ""));
+                r.Add(("site workers: Recall all and Remove site bring every held colonist home",
+                       KmhIlReader.CallsMadeBy("KMHPatch.Features.Sites.Dialog_KMHSites", "RecallMineAt").Contains("RecallAllAtTile"), ""));
+
+                var rmStored = new Features.Sites.Dto.SiteEntry { Tile = 1, StoredItems = new Dictionary<string, int> { { "Steel", 3 } } };
+                var rmGuild = new Features.Sites.Dto.SiteEntry { Tile = 2, OwnerKind = Features.Sites.Dto.SiteEntry.OwnerGuildKind };
+                var rmPlain = new Features.Sites.Dto.SiteEntry { Tile = 3 };
+                bool rmStoredNo = Features.Sites.Dialog_KMHSites.RemoveRefusal(rmStored, null).Length > 0;
+                bool rmMemberNo = Features.Sites.Dialog_KMHSites.RemoveRefusal(rmGuild, "member").Length > 0;
+                bool rmOfficerOk = Features.Sites.Dialog_KMHSites.RemoveRefusal(rmGuild, "officer").Length == 0;
+                bool rmUnknownOk = Features.Sites.Dialog_KMHSites.RemoveRefusal(rmGuild, null).Length == 0;
+                bool rmPlainOk = Features.Sites.Dialog_KMHSites.RemoveRefusal(rmPlain, null).Length == 0;
+                bool rmAsked = KmhIlReader.CallsMadeBy("KMHPatch.Features.Sites.Dialog_KMHSites", "RequestRemoveSite").Contains("RemoveRefusal");
+                r.Add(("site workers: Remove site recalls nobody when the server would refuse it (stored goods, or a guild member below officer)",
+                       rmStoredNo && rmMemberNo && rmOfficerOk && rmUnknownOk && rmPlainOk && rmAsked,
+                       $"stored {rmStoredNo}, member {rmMemberNo}, officer {rmOfficerOk}, unknown rank {rmUnknownOk}, plain {rmPlainOk}, asked first {rmAsked}"));
+
+                bool entersHere = Features.Sites.WorldComponent_KMHSiteWorkers.EntersFrom(4242, 4242);
+                bool movedOn = !Features.Sites.WorldComponent_KMHSiteWorkers.EntersFrom(4243, 4242)
+                            && !Features.Sites.WorldComponent_KMHSiteWorkers.EntersFrom(-1, 4242);
+                bool holdAsks = KmhIlReader.CallsMadeBy("KMHPatch.Features.Sites.WorldComponent_KMHSiteWorkers", "Hold").Contains("EntersFrom");
+                r.Add(("site workers: a late acceptance moves a colonist inside only while its caravan is still on the site's tile",
+                       entersHere && movedOn && holdAsks, $"same tile {entersHere}, moved on / no caravan refused {movedOn}, Hold asks {holdAsks}"));
+
+                const string settle = "site workers: a colonist moves in only once the server lists it working; a blocked, missing or unanswered assignment leaves it with the caravan";
+                if (Features.Sites.SiteAssignments.PendingCount > 0) r.Add(KmhSelfTestResult.Skipped(settle, "an assignment of this game is waiting"));
+                else
+                {
+                    try
+                    {
+                        Features.Sites.Dto.SiteSnapshot Snap(bool row, bool away)
+                        {
+                            var s = new Features.Sites.Dto.SiteEntry { Tile = 4242, MaxWorkers = 5 };
+                            if (row)
+                            {
+                                string k = Features.Sites.SiteWorkerKey.For("ada", 42);
+                                s.Workers.Add(k);
+                                s.WorkerProgress[k] = new Features.Sites.Dto.WorkerProgressDto { PawnLoadId = 42, BlockedReason = away ? "pawn_away" : "" };
+                            }
+                            return new Features.Sites.Dto.SiteSnapshot { Sites = new List<Features.Sites.Dto.SiteEntry> { s } };
+                        }
+                        int holds = 0;
+                        var told = new List<string>();
+                        Func<Verse.Pawn, int, string, bool> hold = (p, t, u) => { holds++; return true; };
+                        Func<Verse.Pawn, bool> stillHere = p => false;
+                        Features.Sites.SiteAssignments.ExpectForTest(4242, "ada", 42, "Ada", 0f);
+                        bool waitsNoRow = Features.Sites.SiteAssignments.Settle(Snap(false, false), 1f, hold, stillHere, told.Add, told.Add).Count == 0
+                                          && Features.Sites.SiteAssignments.PendingCount == 1;
+                        bool waitsBlocked = Features.Sites.SiteAssignments.Settle(Snap(true, true), 2f, hold, stillHere, told.Add, told.Add).Count == 0 && holds == 0;
+                        var done = Features.Sites.SiteAssignments.Settle(Snap(true, false), 3f, hold, stillHere, told.Add, told.Add);
+                        bool movedIn = done.Count == 1 && done[0].Held && holds == 1 && Features.Sites.SiteAssignments.PendingCount == 0 && told.Count == 1;
+                        Features.Sites.SiteAssignments.ExpectForTest(4242, "ada", 42, "Ada", 0f);
+                        told.Clear();
+                        var lapse = Features.Sites.SiteAssignments.Settle(Snap(false, false), Features.Sites.SiteAssignments.WaitSeconds + 1f, hold, stillHere, told.Add, told.Add);
+                        bool lapsed = lapse.Count == 0 && holds == 1 && Features.Sites.SiteAssignments.PendingCount == 0
+                                      && told.Count == 1 && told[0].Contains("stays with your caravan");
+                        r.Add((settle, waitsNoRow && waitsBlocked && movedIn && lapsed,
+                               $"no row waits {waitsNoRow}, blocked row waits {waitsBlocked}, listed row moves in {movedIn}, unanswered lapses {lapsed}"));
+                    }
+                    finally { Features.Sites.SiteAssignments.Clear(); }
+                }
+                List<string> assignCalls = KmhIlReader.CallsMadeBy("KMHPatch.Features.Sites.Dialog_KMHSites", "AssignWorker");
+                r.Add(("site workers: the Assign click asks the server first and holds nobody before its answer",
+                       assignCalls.Contains("TryJoin") && assignCalls.Contains("Expect") && !assignCalls.Contains("Hold"), string.Join(",", assignCalls)));
+            }
 
             var quoteCalls = KmhIlReader.CallsMadeBy("KMHPatch.Features.Sites.Dialog_KMHBuildSite", "PumpQuote");
             r.Add(("entry points: a site quote is dropped when its order or tile changes, and an answered one is not re-asked every few seconds",
@@ -1736,6 +2255,150 @@ namespace KMHPatch.Diagnostics
             r.Add(("dm: the message pane measures a page once, and again for a new page, width or font",
                    first && !again && once == 2 && newPage && wider && font && calls == 11 && wired,
                    $"first={first} repeat={again} measuredOnce={once} newPage={newPage} width={wider} font={font} calls={calls} wired={wired}"));
+        }
+
+        private static void BuildsShown(List<(string, bool, string)> r)
+        {
+            Features.Global.KmhCompatibility.TryBuild(KmhProtocol.ClientBuild, out System.Version _, out int tag);
+            string rel = KmhProtocol.DisplayVersion;
+            string same = Features.Global.KmhCompatibility.BuildLabel(KmhProtocol.ClientBuild);
+            string older = Features.Global.KmhCompatibility.BuildLabel($"{rel}+rel-{tag - 1}");
+            string untagged = Features.Global.KmhCompatibility.BuildLabel("1.4.0");
+            string newer = Features.Global.KmhCompatibility.BuildLabel($"{rel}+rel-{tag + 1}");
+            string newerRelease = Features.Global.KmhCompatibility.BuildLabel("9.9+rel-1");
+            string hostile = Features.Global.KmhCompatibility.BuildLabel("<color=red>9.9</color>");
+            string olderNote = older.Length > 0 && older.IndexOf("  (", StringComparison.Ordinal) > 0 ? older.Substring(older.IndexOf("  (", StringComparison.Ordinal)) : "";
+            string newerNote = newer.Length > 0 && newer.IndexOf("  (", StringComparison.Ordinal) > 0 ? newer.Substring(newer.IndexOf("  (", StringComparison.Ordinal)) : "";
+            bool shown = tag > 0 && same == $"{rel} (rel-{tag})" && older.StartsWith($"{rel} (rel-{tag - 1})  (") && newer.StartsWith($"{rel} (rel-{tag + 1})  (")
+                      && olderNote.Length > 4 && newerNote.Length > 4 && olderNote != newerNote
+                      && untagged == "1.4.0" + olderNote && newerRelease == "9.9 (rel-1)" + newerNote && hostile.IndexOf('<') < 0
+                      // The window itself draws the label, not the raw version Global sent.
+                      && KmhIlReader.CallsMadeBy("KMHPatch.Features.Global.Dialog_KMHServerBrowser", "DrawDetails").Contains("BuildLabel");
+            r.Add(("builds: the browser shows a server's exact build, and says when it is older or newer than this client's", shown,
+                   $"same '{same}', older '{older}', untagged '{untagged}', newer '{newer}', hostile '{hostile}'"));
+
+            string need = $"rel-{tag}";
+            string said = $"Needs Colony Nexus {need} or newer: restart RimWorld to update. / Braucht Colony Nexus {need} oder neuer: "
+                        + $"RimWorld neu starten. / Requiere Colony Nexus {need} o posterior: reinicia RimWorld.";
+            int known = UI.KmhServerText.Match(said, out string[] parts);
+            string local = UI.KmhServerText.Localize(said);
+            bool refusal = known >= 0 && UI.KmhServerText.Known[known].Key == "KMH_ServerSays_ClientBuildOld" && parts.Length == 3
+                        && Array.TrueForAll(parts, x => x == need) && local.Contains(need);
+            r.Add(("builds: a server's refusal of an older build is recognised, so it reaches the player in their language", refusal, $"'{local}'"));
+
+            bool noted = KmhIlReader.CallsMadeBy("KMHPatch.SubProtocol.KmhHandshakeHandler", "OnHello").Contains("NoteServerBuild")
+                      && KmhHandshakeHandler.CleanBuild("1.4.0.1+rel-308<b>x\n") == "1.4.0.1+rel-308bx" && KmhHandshakeHandler.CleanBuild(new string('9', 99)).Length == 40;
+            r.Add(("builds: every hello's server build is recorded, version characters only", noted, ""));
+        }
+
+        private static void DmPaneVideo(List<(string, bool, string)> r)
+        {
+            const string what = "video: a video in a cross-server direct message gets chat's click-to-play row below its words, and words alone get none";
+            var saved = Features.Chat.ChatVideoPrepare.SaveForTest();
+            bool wasKmh = KmhDispatcher.IsKmhServer;
+            try
+            {
+                KmhDispatcher.IsKmhServer = true;
+                Features.Chat.ChatVideoPrepare.Configure(true, false, false);
+                const string link = "https://cdn.discordapp.com/attachments/1/2/clip.mp4";
+                var panel = new Features.Comms.GlobalDmPanel();
+                var page = new List<GlobalDmMessage> { new GlobalDmMessage { MessageId = "1", Body = "look " + link }, new GlobalDmMessage { MessageId = "2", Body = "just words" } };
+                panel.Measure(page, 300f, Verse.GameFont.Small, (s, w) => 20f);
+                bool offered = panel.VideoAt(0) == link && panel.VideoHeightAt(0, 300f) > 0f;
+                bool plain = panel.VideoAt(1).Length == 0 && panel.VideoHeightAt(1, 300f) == 0f;
+                List<string> calls = KmhIlReader.CallsMadeBy("KMHPatch.Features.Comms.GlobalDmPanel", "DrawMessages");
+                bool drawn = calls.Contains("DrawPreparedBlock") && calls.Contains("VideoHeightAt");
+                r.Add((what, offered && plain && drawn, $"video offered {offered}, words alone none {plain}, drawn below the words {drawn}"));
+            }
+            finally { KmhDispatcher.IsKmhServer = wasKmh; Features.Chat.ChatVideoPrepare.RestoreForTest(saved); }
+        }
+
+        private static void VideoRetryAndFallback(List<(string, bool, string)> r)
+        {
+            List<string> requestPlay = KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.ChatVideoPrepare", "RequestPlay");
+            bool cleared = requestPlay.Contains("ClearFailure");
+            r.Add(("video: a retry clears the last attempt's playback failure, so its progress shows instead", cleared, ""));
+
+            const string mp4 = Features.Chat.ChatVideoPrepare.Mp4, vorbis = Features.Chat.ChatVideoPrepare.WebmVorbis, silent = Features.Chat.ChatVideoPrepare.WebmSilent;
+            bool v16 = Features.Chat.ChatVideoPrepare.ProfileFor(false, false, false, true) == mp4
+                    && Features.Chat.ChatVideoPrepare.ProfileFor(false, false, true, true) == vorbis
+                    && Features.Chat.ChatVideoPrepare.ProfileFor(false, false, true, false) == mp4
+                    && Features.Chat.ChatVideoPrepare.FallsBackToVp8(false, "WindowsVideoMedia error 0xc00d5212")
+                    && !Features.Chat.ChatVideoPrepare.FallsBackToVp8(false, Features.Chat.ChatVideoPlayer.NotPlayable)
+                    && !Features.Chat.ChatVideoPrepare.FallsBackToVp8(false, null);
+            bool v17 = Features.Chat.ChatVideoPrepare.ProfileFor(true, false, false, true) == mp4
+                    && Features.Chat.ChatVideoPrepare.ProfileFor(true, false, true, true) == silent
+                    && Features.Chat.ChatVideoPrepare.FallsBackToVp8(true, "no Vulkan Video decode for h264")
+                    && !Features.Chat.ChatVideoPrepare.FallsBackToVp8(true, "connection reset");
+            r.Add(("video: 1.6 without an H.264 decoder falls back to VP8 with sound; 1.7 keeps its own rule", v16 && v17, $"1.6={v16} 1.7={v17}"));
+
+            int had = Features.Chat.ChatVideoPrepare.CountForTest;
+            var mine = new List<string>();
+            try
+            {
+                for (int i = 0; i < Features.Chat.ChatVideoPrepare.MaxEntries + 5; i++)
+                {
+                    string link = "https://example.invalid/selftest-video-" + i + ".mp4";
+                    mine.Add(link);
+                    Features.Chat.ChatVideoPrepare.AddForTest(link, -1_000_000f + i);
+                }
+                int count = Features.Chat.ChatVideoPrepare.CountForTest;
+                bool newestKept = Features.Chat.ChatVideoPrepare.Started(mine[mine.Count - 1]) && !Features.Chat.ChatVideoPrepare.Started(mine[0]);
+                r.Add(("video: the videos played this session are capped, the least recently asked-for idle ones going first",
+                       count <= Features.Chat.ChatVideoPrepare.MaxEntries && newestKept && requestPlay.Contains("MakeRoom"),
+                       $"{count} kept (was {had}); newest kept={newestKept}; capped on play={requestPlay.Contains("MakeRoom")}"));
+            }
+            finally { foreach (string l in mine) Features.Chat.ChatVideoPrepare.ForgetForTest(l); }
+
+            bool unbolded = Features.Chat.ChatPanel.Drawn("<b>Ada</b>: hi", true) == "Ada: hi" && Features.Chat.ChatPanel.Drawn("<b>Ada</b>: hi", false) == "<b>Ada</b>: hi"
+                         && KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.ChatPanel", "DrawLog").Contains("Drawn");
+            r.Add(("chat: on 1.7 rows are drawn without bold, which measures narrower than it draws; 1.6 keeps it", unbolded, ""));
+        }
+
+        private static void CommsDmsAndToasts(List<(string, bool, string)> r)
+        {
+            GlobalDmMessage M(string id) => new GlobalDmMessage { MessageId = id };
+            var shown = new List<GlobalDmMessage> { M("a"), M("b"), M("c"), M("d") };
+            var newest = new List<GlobalDmMessage> { M("c"), M("d"), M("e") };
+            List<GlobalDmMessage> kept = KmhGlobalDmClient.KeepOlder(shown, newest, "older-cursor", "newest-cursor", out string cursor);
+            List<GlobalDmMessage> gap = KmhGlobalDmClient.KeepOlder(shown, new List<GlobalDmMessage> { M("x"), M("y") }, "older-cursor", "gap-cursor", out string gapCursor);
+            bool merged = string.Join(",", kept.ConvertAll(m => m.MessageId)) == "a,b,c,d,e" && cursor == "older-cursor"
+                       && gap.Count == 2 && gapCursor == "gap-cursor";
+            r.Add(("dms: a poll keeps the older messages the player loaded, and starts over only when there would be a gap", merged,
+                   string.Join(",", kept.ConvertAll(m => m.MessageId)) + " / " + cursor));
+
+            var before = new Dictionary<string, int>(StringComparer.Ordinal) { ["p1"] = 1, ["p2"] = 0 };
+            var now = new List<GlobalDmConversation>
+            {
+                new GlobalDmConversation { PlayerGlobalId = "p1", Unread = 3 },
+                new GlobalDmConversation { PlayerGlobalId = "p2", Unread = 0 },
+                new GlobalDmConversation { PlayerGlobalId = "p3", Unread = 1 },
+            };
+            var arrived = KmhGlobalDmClient.Arrivals(now, before, primed: true);
+            bool toasts = arrived.Count == 2 && arrived[0].Item2 == 2 && arrived[1].Item1.PlayerGlobalId == "p3"
+                       && KmhGlobalDmClient.Arrivals(now, before, primed: false).Count == 0;
+            r.Add(("dms: a cross-server message that arrives while the hub is closed raises a toast; the first poll only primes", toasts,
+                   $"{arrived.Count} arrival(s)"));
+
+            DateTime t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+            Notifications.KmhNotifications.ResetGlobalToastForTest();
+            try
+            {
+                string first = Notifications.KmhNotifications.ChannelToast("guild:w", "one", t0);
+                string held = Notifications.KmhNotifications.ChannelToast("guild:w", "two", t0.AddSeconds(2));
+                string other = Notifications.KmhNotifications.ChannelToast("dm:a|b", "three", t0.AddSeconds(3));
+                string next = Notifications.KmhNotifications.ChannelToast("guild:w", "four", t0.AddSeconds(Notifications.KmhNotifications.GlobalToastSeconds + 1));
+                bool paced = first == "one" && held == null && other == "three" && next != null && next.StartsWith("four", StringComparison.Ordinal) && next.Contains("1");
+                r.Add(("chat: guild and DM toasts are held to one per channel per window, the held ones counted on the next", paced, next ?? "null"));
+            }
+            finally { Notifications.KmhNotifications.ResetGlobalToastForTest(); }
+
+            bool popOut = KmhIlReader.CallsMadeBy("KMHPatch.Features.Comms.Dialog_KMHComms", "PostClose").Contains("Showing")
+                       && !Features.Comms.Dialog_KMHComms.CanPopOut(Features.Chat.ChatChannels.GlobalDm("p1"), true)
+                       && Features.Comms.Dialog_KMHComms.CanPopOut(Features.Chat.ChatChannels.Server, true)
+                       && Features.Comms.Dialog_KMHChatPopout.Usable(Features.Chat.ChatChannels.GlobalDm("p1")) == Features.Chat.ChatChannels.Server
+                       && Features.Comms.Dialog_KMHChatPopout.Usable("guild:w") == "guild:w";
+            r.Add(("dms: closing the hub stops marking a conversation read, and a cross-server DM is never popped out to the server", popOut, ""));
         }
 
         // Phase E: EC-D1 (Steam join honours presence off), EC-D2 (a closed invite dialog never blocks the next),

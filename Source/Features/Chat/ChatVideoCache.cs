@@ -52,6 +52,13 @@ namespace KMHPatch.Features.Chat
         internal static string PathFor(string videoId, int height, string serverScope)
             => Path.Combine(Folder, ScopeTag(serverScope) + "_" + Safe(videoId) + "_" + Math.Max(0, height) + ".mp4");
 
+        // Any link the server converted: hashed, so nothing the link carries becomes part of a path.
+        internal static string PathForMedia(string identity, string profile, int height)
+            => Path.Combine(Folder, ScopeTag(ServerScope()) + "_m" + ScopeTag(identity) + "_" + Safe(profile) + "_" + Math.Max(0, height)
+                                    + (profile == ChatVideoPrepare.Mp4 ? ".mp4" : ".webm"));
+
+        internal static string ThumbOf(string file) => (file ?? "") + ".jpg";
+
         // The dialled address, which a server cannot choose, plus the id it claims.
         internal static string ServerScope()
             => Catalog.CatalogPushGuard.CurrentEndpoint() + "|" + (SubProtocol.KmhDispatcher.ServerId ?? "");
@@ -145,8 +152,11 @@ namespace KMHPatch.Features.Chat
 
         // Not UnityWebRequest: this Unity build refuses a plain-http url outright, and the relay speaks http.
         public static Download Begin(string streamUrl, string videoId, int height, int maxSeconds = 0)
+            => BeginFile(streamUrl, PathFor(videoId, height), CeilingFor(height, maxSeconds));
+
+        internal static Download BeginFile(string streamUrl, string file, long maxBytes)
         {
-            var d = new Download { File = PathFor(videoId, height), MaxBytes = CeilingFor(height, maxSeconds) };
+            var d = new Download { File = file, MaxBytes = Math.Max(1, maxBytes) };
             if (Ready(d.File)) { d.Done = true; d.Progress = 1f; return d; }
 
             string part = d.File + ".part";
@@ -272,7 +282,10 @@ namespace KMHPatch.Features.Chat
             try
             {
                 if (!Directory.Exists(Folder)) return;
-                var files = new List<FileInfo>(new DirectoryInfo(Folder).GetFiles("*.mp4"));
+                var dir = new DirectoryInfo(Folder);
+                var files = new List<FileInfo>(dir.GetFiles("*.mp4"));
+                files.AddRange(dir.GetFiles("*.webm"));
+                files.AddRange(dir.GetFiles("*.jpg"));
                 files.Sort((a, b) => a.LastWriteTimeUtc.CompareTo(b.LastWriteTimeUtc));
 
                 long limit = CacheLimit;

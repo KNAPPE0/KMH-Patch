@@ -60,10 +60,11 @@ namespace KMHPatch.Features.Marketplace
         {
             double f = Factor(itemDefName, out int supply, out int demand);
             if (supply == 0 && demand == 0) return "";
-            string state = f >= 0.34 ? "In demand - sellers keep more (tax rebate) when dynamic pricing is on."
-                         : f <= -0.34 ? "Oversupplied - higher house tax when dynamic pricing is on."
-                         : "Balanced supply and demand.";
-            return $"Market demand\n{demand} wanted vs {supply} listed across the server.\n{state}";
+            string state = f >= 0.34 ? UI.KmhText.Get("KMH_Demand_High", "In demand - sellers keep more (tax rebate) when dynamic pricing is on.")
+                         : f <= -0.34 ? UI.KmhText.Get("KMH_Demand_Low", "Oversupplied - higher house tax when dynamic pricing is on.")
+                         : UI.KmhText.Get("KMH_Demand_Balanced", "Balanced supply and demand.");
+            return UI.KmhText.Get("KMH_Demand_Title", "Market demand") + "\n"
+                 + UI.KmhText.Get("KMH_Demand_Counts", "{0} wanted vs {1} listed across the server.", demand, supply) + "\n" + state;
         }
     }
 }

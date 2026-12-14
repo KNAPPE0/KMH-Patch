@@ -12,7 +12,8 @@ namespace KMHPatch.Features.Guilds
         public string GuildName   = "";
         public int    RadiusTiles;
 
-        public override string Label => string.IsNullOrEmpty(GuildName) ? "Guild Hall" : $"Guild Hall - {KmhDisplayText.GuildName(GuildName)}";
+        public override string Label => string.IsNullOrEmpty(GuildName) ? KmhText.Get("KMH_Tab_GuildHall", "Guild Hall")
+                                                                        : KmhText.Get("KMH_GuildHall_LabelNamed", "Guild Hall - {0}", KmhDisplayText.GuildName(GuildName));
 
         // White like the sites: the hall's own art stays readable and ownership rides on the halo behind it.
         public override Color ExpandingIconColor => Color.white;
@@ -50,9 +51,9 @@ namespace KMHPatch.Features.Guilds
 
         public override string GetInspectString()
         {
-            string s = "Guild Hall";
-            if (!string.IsNullOrEmpty(GuildName)) s += $"\nGuild: {KmhDisplayText.GuildName(GuildName)}";
-            if (RadiusTiles > 0) s += $"\nAccess radius: {RadiusTiles} tile(s)";
+            string s = KmhText.Get("KMH_Tab_GuildHall", "Guild Hall");
+            if (!string.IsNullOrEmpty(GuildName)) s += "\n" + KmhText.Get("KMH_GuildHall_Guild", "Guild: {0}", KmhDisplayText.GuildName(GuildName));
+            if (RadiusTiles > 0) s += "\n" + KmhText.Get("KMH_GuildHall_Radius", "Access radius: {0} tile(s)", RadiusTiles);
             return s;
         }
 
@@ -60,8 +61,8 @@ namespace KMHPatch.Features.Guilds
         {
             yield return new Command_Action
             {
-                defaultLabel = "Open Guild Hall",
-                defaultDesc  = "Open the Guild Hall dialog (members, vault, perks, diplomacy).",
+                defaultLabel = KmhText.Get("KMH_GuildHall_Open", "Open Guild Hall"),
+                defaultDesc  = KmhText.Get("KMH_GuildHall_OpenDesc", "Open the Guild Hall dialog (members, vault, perks, diplomacy)."),
                 icon         = KMHTextures.Guild ?? BaseContent.BadTex,
                 action       = () => Find.WindowStack.Add(new Dialog_KMHGuildHall())
             };

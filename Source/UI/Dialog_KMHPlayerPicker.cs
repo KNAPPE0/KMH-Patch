@@ -38,8 +38,9 @@ namespace KMHPatch.UI
         // Offline players keep the invite until they respond; a name nobody lists can still be typed.
         public static void Invite(Action<string> onPick)
         {
-            var d = new Dialog_KMHPlayerPicker("Invite a player", "Players not in a guild. Offline players keep the invite until they respond.",
-                                               "Invite", () => GuildHandler.Invitables, Invitables, s => EmptyLine(s as List<InvitablePlayerDto>), onPick);
+            var d = new Dialog_KMHPlayerPicker(KmhText.Get("KMH_Picker_InviteTitle", "Invite a player"),
+                                               KmhText.Get("KMH_Picker_InviteNote", "Players not in a guild. Offline players keep the invite until they respond."),
+                                               KmhText.Get("KMH_Fed_Invite", "Invite"), () => GuildHandler.Invitables, Invitables, s => EmptyLine(s as List<InvitablePlayerDto>), onPick);
             d.EnableAutoRefresh(() => GuildHandler.RequestInvitables());
             Find.WindowStack.Add(d);
         }
@@ -48,7 +49,7 @@ namespace KMHPatch.UI
         {
             try { PlayerStatsHandler.RequestSnapshot(); } catch { }
             Find.WindowStack.Add(new Dialog_KMHPlayerPicker(title, null, null, () => PlayerStatsCache.Entries, Ranked,
-                                                            s => s == null ? "Loading players…" : "No players match.", onPick));
+                                                            s => s == null ? LoadingPlayers : KmhText.Get("KMH_Picker_NoMatch", "No players match."), onPick));
         }
 
         protected override void DrawContents(Rect rect)
@@ -58,9 +59,9 @@ namespace KMHPatch.UI
             else y += DialogLayout.LabelWrapped(0f, y, rect.width, "<color=#A9AFB9>" + _note + "</color>") + 4f;
 
             bool byName = _pickLabel != null;
-            _search = DialogLayout.SearchField(new Rect(0f, y, byName ? rect.width - 118f : rect.width, 28f), _search, "Search players");
-            if (byName && Widgets.ButtonText(new Rect(rect.width - 110f, y, 110f, 28f), "By name"))
-                Find.WindowStack.Add(new Dialog_KMHTextInput(title: "Invite by exact name", confirmLabel: _pickLabel, initial: _search ?? "",
+            _search = DialogLayout.SearchField(new Rect(0f, y, byName ? rect.width - 118f : rect.width, 28f), _search, KmhText.Get("KMH_Picker_Search", "Search players"));
+            if (byName && Widgets.ButtonText(new Rect(rect.width - 110f, y, 110f, 28f), KmhText.Get("KMH_Picker_ByName", "By name")))
+                Find.WindowStack.Add(new Dialog_KMHTextInput(title: KmhText.Get("KMH_Picker_ByNameTitle", "Invite by exact name"), confirmLabel: _pickLabel, initial: _search ?? "",
                                                              maxChars: 64, rejectEmpty: true, onConfirm: Pick));
             y += 34f;
 
@@ -92,10 +93,12 @@ namespace KMHPatch.UI
             Close();
         }
 
+        private static string LoadingPlayers => KmhText.Get("KMH_Picker_Loading", "Loading players…");
+
         internal static string EmptyLine(List<InvitablePlayerDto> all)
-            => all == null ? "Loading players…"
-             : all.Count == 0 ? "Everyone this server knows is already in a guild."
-             : "No guildless player matches that search.";
+            => all == null ? LoadingPlayers
+             : all.Count == 0 ? KmhText.Get("KMH_Picker_AllInGuild", "Everyone this server knows is already in a guild.")
+             : KmhText.Get("KMH_Picker_NoGuildless", "No guildless player matches that search.");
 
         private static List<(string Name, string Label)> Invitables(object src, string q)
         {

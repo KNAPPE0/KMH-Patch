@@ -448,6 +448,11 @@ namespace KMHPatch.Features.Global
                 if (Widgets.ButtonText(NextFor(joinNow, 120f), joinNow)) KmhJoinPreparation.JoinNowInstead();
                 if (Widgets.ButtonText(NextFor(dontJoin, 150f), dontJoin)) KmhJoinPreparation.StopAutoJoin();
             }
+            else if (KmhJoinPreparation.WaitingForJoinPress)
+            {
+                string joinNow = KmhText.Get("KMH_Prep_JoinNow", "Join now");
+                if (Widgets.ButtonText(NextFor(joinNow, 120f), joinNow)) KmhJoinPreparation.JoinNowInstead();
+            }
 
             string cancel = KmhText.Get("KMH_Prep_Cancel", "Cancel");
             if (Widgets.ButtonText(NextFor(cancel, 110f), cancel)) KmhJoinPreparation.Cancel();

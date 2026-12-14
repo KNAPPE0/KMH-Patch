@@ -33,9 +33,9 @@ namespace KMHPatch.Patches
         {
             KMHPatchSettings s = KMHPatchMod.Settings;
             (bool welcomeWanted, bool whatsNewWanted) = Wanted(s?.ShowWelcomeOnLaunch ?? true, s?.WelcomeSeen ?? false,
-                                                               s?.ShowWhatsNewOnUpdate ?? true, s?.WhatsNewSeen ?? "", KmhProtocol.DisplayVersion);
+                                                               s?.ShowWhatsNewOnUpdate ?? true, s?.WhatsNewSeen ?? "", Dialogs.Dialog_KMHWhatsNew.SeenKey);
             // A new player gets the welcome; the changelog is for those who knew the previous version.
-            if (s != null && welcomeWanted && s.WhatsNewSeen != KmhProtocol.DisplayVersion) { s.WhatsNewSeen = KmhProtocol.DisplayVersion; KMHPatchMod.SaveSettings(); }
+            if (s != null && welcomeWanted && s.WhatsNewSeen != Dialogs.Dialog_KMHWhatsNew.SeenKey) { s.WhatsNewSeen = Dialogs.Dialog_KMHWhatsNew.SeenKey; KMHPatchMod.SaveSettings(); }
             if (!whatsNewWanted && !welcomeWanted) return;
 
             LongEventHandler.ExecuteWhenFinished(() =>
@@ -44,7 +44,7 @@ namespace KMHPatch.Patches
                 if (whatsNewWanted)
                 {
                     Find.WindowStack.Add(new Dialog_KMHWhatsNew(chainWelcome: welcomeWanted));
-                    KmhLog.Info($"What's-new dialog opened for build {KmhProtocol.DisplayVersion}");
+                    KmhLog.Info($"What's-new dialog opened for build {Dialogs.Dialog_KMHWhatsNew.SeenKey}");
                 }
                 else Find.WindowStack.Add(new Dialog_KMHWelcome());
             });

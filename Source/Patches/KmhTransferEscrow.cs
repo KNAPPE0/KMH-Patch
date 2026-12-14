@@ -16,7 +16,8 @@ namespace KMHPatch.Patches
 
         internal sealed class Entry : IExposable
         {
-            public string Kind = "", Hash = "", Note = "";
+            // The server's id for this one copy: identical gifts share a hash, never an id.
+            public string Kind = "", Hash = "", Note = "", Id = "";
             public int Mode, FromTile = -1, ToTile = -1;
             public long Utc;
             public List<string> Things = new List<string>(), Pawns = new List<string>();
@@ -25,6 +26,7 @@ namespace KMHPatch.Patches
             {
                 Scribe_Values.Look(ref Kind, "kind", "");
                 Scribe_Values.Look(ref Hash, "hash", "");
+                Scribe_Values.Look(ref Id, "id", "");
                 Scribe_Values.Look(ref Note, "note", "");
                 Scribe_Values.Look(ref Mode, "mode");
                 Scribe_Values.Look(ref FromTile, "from", -1);
@@ -36,6 +38,7 @@ namespace KMHPatch.Patches
                 {
                     Things ??= new List<string>();
                     Pawns ??= new List<string>();
+                    Id ??= "";
                 }
             }
 
@@ -59,9 +62,9 @@ namespace KMHPatch.Patches
         internal bool Has(string kind, string hash) => _entries.Any(e => e.Kind == kind && e.Hash == hash);
         internal int Count(string kind) => _entries.Count(e => e.Kind == kind);
 
-        internal Entry Add(string kind, int mode, int from, int to, IEnumerable<string> things, IEnumerable<string> pawns, string note = "")
+        internal Entry Add(string kind, int mode, int from, int to, IEnumerable<string> things, IEnumerable<string> pawns, string note = "", string id = "")
         {
-            var e = new Entry { Kind = kind, Mode = mode, FromTile = from, ToTile = to, Note = note ?? "", Utc = DateTime.UtcNow.Ticks,
+            var e = new Entry { Kind = kind, Mode = mode, FromTile = from, ToTile = to, Note = note ?? "", Id = id ?? "", Utc = DateTime.UtcNow.Ticks,
                                 Things = things?.ToList() ?? new List<string>(), Pawns = pawns?.ToList() ?? new List<string>() };
             e.Hash = KmhManifestHash.Of(e.Things, e.Pawns);
             _entries.Add(e);
@@ -70,14 +73,21 @@ namespace KMHPatch.Patches
             return e;
         }
 
-        internal void Remember(string kind, string hash, int mode, int from, int to, string note = "")
+        // One entry per copy where the server named it; a copy without an id can only be told apart by its contents.
+        internal void Remember(string kind, string hash, int mode, int from, int to, string note = "", string id = "")
         {
-            if (string.IsNullOrEmpty(hash) || Has(kind, hash)) return;
-            _entries.Add(new Entry { Kind = kind, Hash = hash, Mode = mode, FromTile = from, ToTile = to, Note = note ?? "", Utc = DateTime.UtcNow.Ticks });
+            if (string.IsNullOrEmpty(hash)) return;
+            if (string.IsNullOrEmpty(id) ? Has(kind, hash) : _entries.Any(e => e.Kind == kind && e.Id == id)) return;
+            _entries.Add(new Entry { Kind = kind, Hash = hash, Mode = mode, FromTile = from, ToTile = to, Note = note ?? "", Id = id ?? "", Utc = DateTime.UtcNow.Ticks });
             Trim(kind, kind == Sent ? MaxSent : MaxReceived);
         }
 
         internal Entry Lookup(string kind, string hash) => _entries.FirstOrDefault(e => e.Kind == kind && e.Hash == hash);
+
+        // What this save holds of one delivery: settled first, else still held here.
+        internal Entry ById(string id)
+            => string.IsNullOrEmpty(id) ? null
+             : _entries.FirstOrDefault(e => e.Kind == Received && e.Id == id) ?? _entries.FirstOrDefault(e => (e.Kind == Queued || e.Kind == "open") && e.Id == id);
 
         internal bool Remove(Entry e) => _entries.Remove(e);
 

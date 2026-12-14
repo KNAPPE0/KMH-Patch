@@ -28,13 +28,13 @@ namespace KMHPatch.Features.ConnectedTreasury
             string opId = KmhOpId.For(key);
             int session = KmhDispatcher.SessionGeneration;
             string serverId = KmhDispatcher.ServerId;
-            string dialled = Catalog.CatalogPushGuard.CurrentEndpoint();
+            string dialled = Catalog.CatalogPushGuard.CurrentEndpoint(), reached = RwtCompat.ReachedEndpoint();
             KmhNotifications.Neutral("Asking Colony Nexus Global for your approval…");
 
             System.Threading.Tasks.Task.Run(async () =>
             {
                 (string grant, string error) = await ConnectedGlobalClient.RequestWithdrawGrantAsync(
-                    serverId, amount, dialled, System.Threading.CancellationToken.None).ConfigureAwait(false);
+                    serverId, amount, dialled, System.Threading.CancellationToken.None, reached).ConfigureAwait(false);
                 Diagnostics.KmhMainThread.Post(() =>
                 {
                     if (!Global.KmhJoinTicketClient.StillSameSession(session, serverId, KmhDispatcher.SessionGeneration, KmhDispatcher.ServerId))

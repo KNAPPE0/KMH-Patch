@@ -53,34 +53,37 @@ namespace KMHPatch.Features.Treasury
 
         public static bool TryDepositSilver(int amount)
         {
-            if (amount <= 0) { KmhNotifications.Rejected("Amount must be greater than 0"); return false; }
+            if (amount <= 0) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_AmountPositive", "Amount must be greater than 0")); return false; }
             Caravan caravan = CaravanReader.GetSelectedCaravan();
             Map     map     = caravan == null ? ColonyGoods.DepositMap() : null;
-            string  src     = caravan != null ? "caravan" : "colony";
+            string  src     = Src(caravan != null);
             int have = caravan != null ? ColonyGoods.CountSilver(caravan) : ColonyGoods.CountSilverOnMap(map);
-            if (have < amount) { KmhNotifications.Rejected($"Your {src} only has {have} silver"); return false; }
+            if (have < amount) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_OnlyHasSilver", "Your {0} only has {1} silver", src, have)); return false; }
             return SendPreflight(new DepositIntent { Kind = PendingDeposit.KindSilver, Amount = amount },
                 new System.Collections.Generic.Dictionary<string, object> { { "kind", PendingDeposit.KindSilver }, { "amount", amount } },
-                $"Requesting approval to deposit {amount} silver…");
+                KmhText.Get("KMH_TreasuryC_AskSilver", "Requesting approval to deposit {0} silver…", amount));
         }
+
+        private static string Src(bool caravan)
+            => caravan ? KmhText.Get("KMH_TreasuryC_SrcCaravan", "caravan") : KmhText.Get("KMH_TreasuryC_SrcColony", "colony");
 
         public static bool TryDepositItem(string itemDefName, int qty)
         {
-            if (string.IsNullOrEmpty(itemDefName)) { KmhNotifications.Rejected("Item is missing"); return false; }
-            if (qty <= 0) { KmhNotifications.Rejected("Quantity must be greater than 0"); return false; }
+            if (string.IsNullOrEmpty(itemDefName)) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_ItemMissing", "Item is missing")); return false; }
+            if (qty <= 0) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_QtyPositive", "Quantity must be greater than 0")); return false; }
             ItemKeys.Split(itemDefName, out string pureDef, out _, out _);
             Verse.ThingDef def = ColonyGoods.Def(pureDef);
-            if (def == null) { KmhNotifications.Rejected("Unknown item"); return false; }
+            if (def == null) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_UnknownItem", "Unknown item")); return false; }
             Caravan caravan = CaravanReader.GetSelectedCaravan();
             Map     map     = caravan == null ? ColonyGoods.DepositMap() : null;
-            string  src     = caravan != null ? "caravan" : "colony";
+            string  src     = Src(caravan != null);
             int have = caravan != null ? ColonyGoods.CountKey(caravan, itemDefName) : ColonyGoods.CountOnMapKey(map, itemDefName);
-            if (have < qty) { KmhNotifications.Rejected($"Your {src} only has {have} {ItemKeys.LabelForKey(itemDefName)}"); return false; }
+            if (have < qty) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_OnlyHasItem", "Your {0} only has {1} {2}", src, have, ItemKeys.LabelForKey(itemDefName))); return false; }
             bool complex = !Items.KmhThingCapture.IsSimple(def);
             return SendPreflight(new DepositIntent { Kind = PendingDeposit.KindItem, ItemDefName = itemDefName, Qty = qty, Complex = complex },
                 new System.Collections.Generic.Dictionary<string, object>
                     { { "kind", PendingDeposit.KindItem }, { "item_def_name", itemDefName }, { "qty", qty }, { "is_payload", complex } },
-                $"Requesting approval to deposit ×{qty} {ItemKeys.LabelForKey(itemDefName)}…");
+                KmhText.Get("KMH_TreasuryC_AskItem", "Requesting approval to deposit ×{0} {1}…", qty, ItemKeys.LabelForKey(itemDefName)));
         }
 
         // Approvals belong to the connection that was asked. A reply that outlives its session must not remove goods.
@@ -111,10 +114,11 @@ namespace KMHPatch.Features.Treasury
                     SendPreflight(intent,
                         new System.Collections.Generic.Dictionary<string, object>
                             { { "kind", PendingDeposit.KindItem }, { "item_def_name", intent.ItemDefName }, { "qty", intent.Qty }, { "is_payload", true } },
-                        $"Re-sending ×{intent.Qty} {ItemKeys.LabelForKey(intent.ItemDefName)} with full item state…");
+                        KmhText.Get("KMH_TreasuryC_Resending", "Re-sending ×{0} {1} with full item state…", intent.Qty, ItemKeys.LabelForKey(intent.ItemDefName)));
                     return;
                 }
-                KmhNotifications.Rejected(KmhDisplayText.Inert(env?.GetString("reason") ?? "Deposit not allowed right now.", 300));
+                KmhNotifications.Rejected(KmhDisplayText.Inert(KmhServerText.Localize(env?.GetString("reason")
+                    ?? KmhText.Get("KMH_TreasuryC_DepositNotAllowed", "Deposit not allowed right now.")), 300));
                 return;
             }
             string token = env?.GetString("token") ?? "";
@@ -126,31 +130,34 @@ namespace KMHPatch.Features.Treasury
         {
             Caravan caravan = CaravanReader.GetSelectedCaravan();
             Map     map     = caravan == null ? ColonyGoods.DepositMap() : null;
-            string  src     = caravan != null ? "caravan" : "colony";
+            string  src     = Src(caravan != null);
             bool removed = caravan != null ? ColonyGoods.TryRemoveSilver(caravan, amount) : ColonyGoods.TryRemoveSilverOnMap(map, amount);
-            if (!removed) { KmhNotifications.Rejected($"Could not take the silver from your {src}"); return; }
+            if (!removed) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_CouldNotTakeSilver", "Could not take the silver from your {0}", src)); return; }
             string txn = NewTxn();
             bool sent = KmhDispatcher.Send(KmhProtocol.Kind.TreasuryDepositSilver,
                 EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object> { { "amount", amount }, { "txn_id", txn }, { "deposit_token", token } }));
             if (sent)
             {
                 RecordAndRefresh(txn);
-                KmhNotifications.FlashCoalesced("deposit", $"Deposited {amount} silver - save your game to finalize",
-                    n => $"{n} deposits pending - save your game to finalize", RimWorld.MessageTypeDefOf.PositiveEvent);
+                KmhNotifications.FlashCoalesced("deposit", KmhText.Get("KMH_TreasuryC_DepositedSilver", "Deposited {0} silver - save your game to finalize", amount),
+                    PendingMany, RimWorld.MessageTypeDefOf.PositiveEvent);
             }
-            else Returned(ColonyGoods.LandSilver(amount), $"{amount} silver", "Not connected - silver returned");
+            else Returned(ColonyGoods.LandSilver(amount), KmhText.Get("KMH_TreasuryC_SilverAmount", "{0} silver", amount),
+                          KmhText.Get("KMH_TreasuryC_SilverReturned", "Not connected - silver returned"));
         }
+
+        private static string PendingMany(int n) => KmhText.Get("KMH_TreasuryC_PendingMany", "{0} deposits pending - save your game to finalize", n);
 
         private static void CompleteItem(DepositIntent intent, string token)
         {
             string itemDefName = intent.ItemDefName; int qty = intent.Qty;
             Caravan caravan = CaravanReader.GetSelectedCaravan();
             Map     map     = caravan == null ? ColonyGoods.DepositMap() : null;
-            string  src     = caravan != null ? "caravan" : "colony";
+            string  src     = Src(caravan != null);
             if (intent.Complex)
             {
                 if (!ColonyGoods.RemoveKeyCapturing(caravan, map, itemDefName, qty, out var payloads, out string why) || payloads.Count == 0)
-                { KmhNotifications.Rejected(why ?? $"Could not take the items from your {src}"); return; }
+                { KmhNotifications.Rejected(why ?? KmhText.Get("KMH_TreasuryC_CouldNotTakeItems", "Could not take the items from your {0}", src)); return; }
                 string txnP = NewTxn();
                 bool sentP = KmhDispatcher.Send(KmhProtocol.Kind.TreasuryDepositItem,
                     EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object>
@@ -158,24 +165,26 @@ namespace KMHPatch.Features.Treasury
                 if (sentP)
                 {
                     RecordAndRefresh(txnP);
-                    KmhNotifications.FlashCoalesced("deposit", $"Deposited ×{qty} {ItemKeys.LabelForKey(itemDefName)} (full state kept) - save your game to finalize",
-                        n => $"{n} deposits pending - save your game to finalize", RimWorld.MessageTypeDefOf.PositiveEvent);
+                    KmhNotifications.FlashCoalesced("deposit", KmhText.Get("KMH_TreasuryC_DepositedItemFull", "Deposited ×{0} {1} (full state kept) - save your game to finalize", qty, ItemKeys.LabelForKey(itemDefName)),
+                        PendingMany, RimWorld.MessageTypeDefOf.PositiveEvent);
                 }
-                else Returned(ColonyGoods.DeliverPayloads(payloads, out _, out _), $"×{qty} {ItemKeys.LabelForKey(itemDefName)}", "Not connected - items returned");
+                else Returned(ColonyGoods.DeliverPayloads(payloads, out _, out _), $"×{qty} {ItemKeys.LabelForKey(itemDefName)}",
+                              KmhText.Get("KMH_TreasuryC_ItemsReturned", "Not connected - items returned"));
                 return;
             }
             bool removed = caravan != null ? ColonyGoods.TryRemoveKey(caravan, itemDefName, qty) : ColonyGoods.TryRemoveOnMapKey(map, itemDefName, qty);
-            if (!removed) { KmhNotifications.Rejected($"Could not take the items from your {src}"); return; }
+            if (!removed) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_CouldNotTakeItems", "Could not take the items from your {0}", src)); return; }
             string txn = NewTxn();
             bool sent = KmhDispatcher.Send(KmhProtocol.Kind.TreasuryDepositItem,
                 EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object> { { "item_def_name", itemDefName }, { "qty", qty }, { "txn_id", txn }, { "deposit_token", token } }));
             if (sent)
             {
                 RecordAndRefresh(txn);
-                KmhNotifications.FlashCoalesced("deposit", $"Deposited ×{qty} {ItemKeys.LabelForKey(itemDefName)} - save your game to finalize",
-                    n => $"{n} deposits pending - save your game to finalize", RimWorld.MessageTypeDefOf.PositiveEvent);
+                KmhNotifications.FlashCoalesced("deposit", KmhText.Get("KMH_TreasuryC_DepositedItem", "Deposited ×{0} {1} - save your game to finalize", qty, ItemKeys.LabelForKey(itemDefName)),
+                    PendingMany, RimWorld.MessageTypeDefOf.PositiveEvent);
             }
-            else Returned(ColonyGoods.LandKey(itemDefName, qty), $"×{qty} {ItemKeys.LabelForKey(itemDefName)}", "Not connected - items returned");
+            else Returned(ColonyGoods.LandKey(itemDefName, qty), $"×{qty} {ItemKeys.LabelForKey(itemDefName)}",
+                          KmhText.Get("KMH_TreasuryC_ItemsReturned", "Not connected - items returned"));
         }
 
         // Send failed, so the goods go back; a part-way return is said as one, so the owner restores only what is missing.
@@ -183,18 +192,18 @@ namespace KMHPatch.Features.Treasury
         {
             if (back == ColonyGoods.PayloadDelivery.Delivered) KmhNotifications.Rejected(returned);
             else if (back == ColonyGoods.PayloadDelivery.Partial)
-                KmhNotifications.Alert("Deposit partly returned",
-                    $"Colony Nexus took {desc} for a deposit, the server didn't receive it, and only part of it could be returned to " +
-                    "your colony. Take a screenshot and tell the server owner what is missing.");
+                KmhNotifications.Alert(KmhText.Get("KMH_TreasuryC_PartlyReturnedTitle", "Deposit partly returned"),
+                    KmhText.Get("KMH_TreasuryC_PartlyReturnedBody", "Colony Nexus took {0} for a deposit, the server didn't receive it, and only part of it could be returned to " +
+                    "your colony. Take a screenshot and tell the server owner what is missing.", desc));
             else ReturnFailed(desc);
         }
 
         // Send failed AND the goods wouldn't go back: rare, but the value is gone, so alert loudly.
         private static void ReturnFailed(string desc)
         {
-            KmhNotifications.Alert("Deposit not returned",
-                $"Colony Nexus took {desc} for a deposit, the server didn't receive it, and it couldn't be returned to your " +
-                "colony. Take a screenshot and tell the server owner.");
+            KmhNotifications.Alert(KmhText.Get("KMH_TreasuryC_NotReturnedTitle", "Deposit not returned"),
+                KmhText.Get("KMH_TreasuryC_NotReturnedBody", "Colony Nexus took {0} for a deposit, the server didn't receive it, and it couldn't be returned to your " +
+                "colony. Take a screenshot and tell the server owner.", desc));
         }
 
         private static void RecordAndRefresh(string txn)
@@ -215,7 +224,7 @@ namespace KMHPatch.Features.Treasury
         // No caravan needed: the grant goes to the selected caravan, else it drops on the home map.
         public static bool TryWithdrawSilver(int amount)
         {
-            if (amount <= 0) { KmhNotifications.Rejected("Amount must be greater than 0"); return false; }
+            if (amount <= 0) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_AmountPositive", "Amount must be greater than 0")); return false; }
             if (amount > MostSilverPerWithdrawal)
             {
                 KmhNotifications.Rejected(KmhText.Get("KMH_Treasury_WithdrawTooLarge",
@@ -229,8 +238,8 @@ namespace KMHPatch.Features.Treasury
 
         public static bool TryWithdrawItem(string itemDefName, int qty)
         {
-            if (string.IsNullOrEmpty(itemDefName)) { KmhNotifications.Rejected("Item is missing"); return false; }
-            if (qty <= 0) { KmhNotifications.Rejected("Quantity must be greater than 0"); return false; }
+            if (string.IsNullOrEmpty(itemDefName)) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_ItemMissing", "Item is missing")); return false; }
+            if (qty <= 0) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_QtyPositive", "Quantity must be greater than 0")); return false; }
             int most = ColonyGoods.MostPerDelivery(itemDefName);
             if (most > 0 && qty > most)
             {
@@ -245,8 +254,8 @@ namespace KMHPatch.Features.Treasury
 
         public static bool TryWithdrawPayload(string fingerprint, int qty)
         {
-            if (string.IsNullOrEmpty(fingerprint)) { KmhNotifications.Rejected("Item is missing"); return false; }
-            if (qty <= 0) { KmhNotifications.Rejected("Quantity must be greater than 0"); return false; }
+            if (string.IsNullOrEmpty(fingerprint)) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_ItemMissing", "Item is missing")); return false; }
+            if (qty <= 0) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_QtyPositive", "Quantity must be greater than 0")); return false; }
             return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.TreasuryWithdrawItem,
                 EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object> { { "fingerprint", fingerprint }, { "qty", qty } }),
                 KmhOpId.For($"treasury.withdraw_item|{fingerprint}|{qty}")));
@@ -269,7 +278,7 @@ namespace KMHPatch.Features.Treasury
                 LongEventHandler.ExecuteWhenFinished(() =>
                 {
                     if (Delivery.GameComponent_KMHDeliveryReceipts.HeldAlready(deliveryId)) return;
-                    string desc = $"×{total} item(s)";
+                    string desc = KmhText.Get("KMH_TreasuryC_ItemsCount", "×{0} item(s)", total);
                     if (ColonyGoods.PayloadsTooLarge(req.Payloads)) { Delivery.KmhGrantNotice.TooLarge(desc, deliveryId); return; }
                     // Asked BEFORE anything is built, so a map appearing mid-delivery cannot turn a hold into a failure.
                     if (!ColonyGoods.CanDeliverNow()) { Delivery.KmhPendingDelivery.HoldPayloads(req.Payloads, desc, deliveryId); return; }
@@ -304,7 +313,7 @@ namespace KMHPatch.Features.Treasury
                 }
                 else
                 {
-                    string desc = $"{amount} silver";
+                    string desc = KmhText.Get("KMH_TreasuryC_SilverAmount", "{0} silver", amount);
                     if (amount > ColonyGoods.MostPerDelivery(null)) { Delivery.KmhGrantNotice.TooLarge(desc, deliveryId); return; }
                     if (!ColonyGoods.CanDeliverNow()) { Delivery.KmhPendingDelivery.HoldSilver(amount, desc, deliveryId); return; }
                     Delivery.KmhGrantDecision.Report(ColonyGoods.LandSilver(amount), desc, deliveryId, null,
@@ -316,7 +325,7 @@ namespace KMHPatch.Features.Treasury
 
         private static void Received(string desc, KMH.Sdk.Client.Events.KmhGrantReceivedEvent e)
         {
-            KmhNotifications.Positive($"Received {desc}");
+            KmhNotifications.Positive(KmhText.Get("KMH_TreasuryC_Received", "Received {0}", desc));
             Extensibility.KmhClientEventBus.Instance.RaiseGrantReceived(e);
         }
 

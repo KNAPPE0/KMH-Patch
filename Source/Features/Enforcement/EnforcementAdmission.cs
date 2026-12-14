@@ -31,9 +31,23 @@ namespace KMHPatch.Features.Enforcement
 
         internal static void Reset()
         {
-            Pending = Verified = IdentityHeld = false;
+            Pending = Verified = IdentityHeld = _ended = false;
             Id = _serverId = _hash = null;
             _generation = 0;
+        }
+
+        private static bool _ended;
+
+        // A server-side refusal only closes the connection; without this the player sees RWT's bare "Connection lost".
+        internal static void ExplainIfUnadmitted()
+        {
+            if (_ended || !(Pending || IdentityHeld) || Notifications.KmhNotifications.LeaveNoticePending) return;
+            _ended = true;
+            // A version refusal already named its reason; repeating a generic one would blame sign-in or settings instead.
+            string why = KmhTransport.Status == KmhTransportStatus.VersionMismatch ? KmhHandshakeHandler.LastRefusalText : null;
+            if (!string.IsNullOrEmpty(why)) { Notifications.KmhNotifications.AfterLeaving(why); return; }
+            Notifications.KmhNotifications.AfterLeaving(UI.KmhText.Get("KMH_Leave_NotAdmitted",
+                "The connection ended before this server admitted you. Unless you left yourself, your sign-in or this server's mod settings were not confirmed in time. Join again; if it keeps happening, use Report on the main menu or tell the server owner."));
         }
 
         // Held for sign-in only: no settings to verify, so the join ticket is what releases it and only control messages go.
@@ -42,9 +56,11 @@ namespace KMHPatch.Features.Enforcement
         internal static bool Begin(KmhEnvelope env)
         {
             if (!env.GetBool("admission_required")) { IdentityHeld = false; return true; }
-            if (!env.GetBool("enforcement_enabled") && env.GetBool("identity_required")) { IdentityHeld = true; return true; }
+            // enforcement_enabled stays true for v1.4.0 clients; without settings the server holds for sign-in alone.
+            bool settings = env.GetString("settings_enforced") != null ? env.GetBool("settings_enforced") : env.GetBool("enforcement_enabled");
+            if (!settings && (env.GetBool("identity_required") || env.GetString("settings_enforced") != null)) { IdentityHeld = true; return true; }
             if (!(env.GetString("capabilities") ?? "").Split(',').Contains(Capability)
-                || !env.GetBool("enforcement_enabled")
+                || !settings
                 || string.IsNullOrEmpty(env.GetString("admission_id")) || string.IsNullOrEmpty(env.GetString("server_id")))
             { Fail("The server's admission handshake is incomplete."); return false; }
             string id = env.GetString("admission_id");
@@ -112,6 +128,7 @@ namespace KMHPatch.Features.Enforcement
         // declined: the player's own choice, logged as such rather than as an error that reaches problem reports.
         internal static void Fail(string reason, bool declined = false)
         {
+            _ended = true;
             if (declined) KmhLog.Info("Enforcement admission ended: " + reason);
             else KmhLog.Error("Enforcement admission failed: " + reason);
             if (Pending) KmhDispatcher.Send(FailKind, new { reason });

@@ -55,6 +55,10 @@ namespace KMHPatch.Features.Global
         // The open conversation, so the poll keeps it live; without it the pane went stale and the badge never cleared.
         private static string _openPeer = "";
 
+        // Unread per conversation at the last poll; the first poll after sign-in only primes it, or old mail would toast.
+        private static Dictionary<string, int> _lastUnread = new Dictionary<string, int>(StringComparer.Ordinal);
+        private static bool _unreadPrimed;
+
         // Two slots: the sidebar poll runs before the pane in the same OnGUI pass and would starve the player's click.
         private static int _inFlight;
         private static int _pollInFlight;
@@ -79,6 +83,8 @@ namespace KMHPatch.Features.Global
             lock (_mapsLock) { _history.Clear(); _cursors.Clear(); _mayReply.Clear(); _readThrough.Clear(); }
             _openPeer = "";
             _nextPollUtc = DateTime.MinValue;
+            _lastUnread = new Dictionary<string, int>(StringComparer.Ordinal);
+            _unreadPrimed = false;
         }
 
         // A page is replaced, never appended to, so the list handed out here is not written again.
@@ -299,10 +305,45 @@ namespace KMHPatch.Features.Global
 
             lock (_mapsLock)
                 foreach (GlobalDmConversation c in list) _mayReply[c.PlayerGlobalId] = c.MayReply;
+            foreach ((GlobalDmConversation c, int arrived) in Arrivals(list, _lastUnread, _unreadPrimed))
+                Chat.KmhCommsNotifications.OnGlobalDm(c.PlayerGlobalId, c.Shown, arrived);
+            var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (GlobalDmConversation c in list) seen[c.PlayerGlobalId] = c.Unread;
+            _lastUnread = seen;
+            _unreadPrimed = true;
             Conversations = list;
             UnreadTotal = (int?)r.Body["unread_total"] ?? unread;
             ErrorCode = "";
             State = GlobalDmState.Loaded;
+        }
+
+        // The poll fetches the newest page; pages the player loaded further back stay when it overlaps what is shown,
+        // and so does their cursor. With no overlap there would be a gap, so the newest page starts over.
+        internal static List<GlobalDmMessage> KeepOlder(List<GlobalDmMessage> shown, List<GlobalDmMessage> newest,
+                                                        string shownCursor, string newestCursor, out string cursor)
+        {
+            cursor = newestCursor;
+            if (shown == null || shown.Count == 0 || newest.Count == 0) return newest;
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            foreach (GlobalDmMessage m in newest) ids.Add(m.MessageId);
+            int overlap = shown.FindIndex(m => ids.Contains(m.MessageId));
+            if (overlap <= 0) return newest;
+            var merged = shown.GetRange(0, overlap);
+            merged.AddRange(newest);
+            cursor = shownCursor;
+            return merged;
+        }
+
+        internal static List<(GlobalDmConversation, int)> Arrivals(List<GlobalDmConversation> now, Dictionary<string, int> before, bool primed)
+        {
+            var arrived = new List<(GlobalDmConversation, int)>();
+            if (!primed || now == null) return arrived;
+            foreach (GlobalDmConversation c in now)
+            {
+                int was = before != null && before.TryGetValue(c.PlayerGlobalId, out int b) ? b : 0;
+                if (c.Unread > was) arrived.Add((c, c.Unread - was));
+            }
+            return arrived;
         }
 
         // Global returns newest first; the pane reads oldest first, so it is reversed once here.
@@ -333,7 +374,10 @@ namespace KMHPatch.Features.Global
             bool mayReply = (bool?)r.Body["may_reply"] ?? true;
             lock (_mapsLock)
             {
-                if (append && _history.TryGetValue(peerId, out List<GlobalDmMessage> existing)) page.AddRange(existing);
+                _history.TryGetValue(peerId, out List<GlobalDmMessage> existing);
+                _cursors.TryGetValue(peerId, out string olderCursor);
+                if (append) { if (existing != null) page.AddRange(existing); }
+                else page = KeepOlder(existing, page, olderCursor ?? "", cursor, out cursor);
                 _history[peerId] = page;
 
                 // Only the newest page carries a read mark; paging backwards must not move it.

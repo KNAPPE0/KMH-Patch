@@ -100,6 +100,7 @@ namespace KMHPatch.Features.Sites
             SiteSnapshot snap = env?.DataAs<SiteSnapshot>();
             if (snap == null) { KmhLog.Warn("Site snapshot had no parseable payload, ignoring"); return; }
             SiteCache.Apply(snap);
+            SiteAssignments.OnSnapshot(SiteCache.Snapshot);
         }
 
         private static void OnCatalog(KmhEnvelope env)

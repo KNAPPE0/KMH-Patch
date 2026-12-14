@@ -75,7 +75,7 @@ namespace KMHPatch.Features.Auctions
             float filterW = Mathf.Clamp(leftW - 234f, 110f, 300f);
 
             _filter = DialogLayout.SearchField(new Rect(0f, y, filterW, 28f), _filter,
-                KmhText.Get("KMH_Auction_FilterHint", "Filter by item or player"));
+                KmhText.Get("KMH_Auction_FilterHint", "Filter by item, ingredient or player"));
             float cx = DialogLayout.DrawTightCheckbox(filterW + 16f, y + 4f, KmhText.Get("KMH_Auction_Mine", "Mine"), ref _mineOnly);
             // Measured from the label: a fixed width cuts longer translations.
             string sortText = KmhText.Get("KMH_Browser_SortBy", "Sort: {0}", SortLabel(_sort));
@@ -91,7 +91,9 @@ namespace KMHPatch.Features.Auctions
             {
                 AuctionHandler.RequestSnapshot();
             }
-            if (IconButton.Draw(new Rect(btnX + cell, btnY, cell - 4f, 28f), KMHTextures.Post, postLabel))
+            string off = FeatureOff("auctions");
+            if (off != null) IconButton.DrawDisabled(new Rect(btnX + cell, btnY, cell - 4f, 28f), KMHTextures.Post, postLabel, off);
+            else if (IconButton.Draw(new Rect(btnX + cell, btnY, cell - 4f, 28f), KMHTextures.Post, postLabel))
                 Dialog_KMHPostAuction.Open();
 
             y = btnY + 34f;
@@ -126,7 +128,7 @@ namespace KMHPatch.Features.Auctions
             // Built only when it shows, so a full list allocates nothing for it.
             string empty = rows.Count > 0 ? null
                 : !AuctionCache.HasSnapshot
-                ? "<color=#A9AFB9>" + DialogLayout.AwaitingSnapshot(KmhText.Get("KMH_Auction_Loading", "Loading auctions…"),
+                ? "<color=#A9AFB9>" + DialogLayout.AwaitingSnapshot(LoadingText("auctions", KmhText.Get("KMH_Auction_Loading", "Loading auctions…")),
                                                                     KmhText.Get("KMH_Report_Area_Auctions", "Auctions")) + "</color>"
                 : (flt.Length > 0 || _mineOnly) ? "<color=#A9AFB9>" + KmhText.Get("KMH_Auction_NoMatch", "No auctions match.") + "</color>"
                 : "<color=#A9AFB9>" + KmhText.Get("KMH_Auction_Empty", "No live auctions. Post one!") + "</color>";
@@ -151,7 +153,8 @@ namespace KMHPatch.Features.Auctions
                 {
                     string item = (ItemKeys.LabelForKey(a.ItemDefName) ?? "").ToLowerInvariant();
                     string sell = (a.SellerUsername ?? "").ToLowerInvariant();
-                    if (!item.Contains(flt) && !sell.Contains(flt) && a.Id.ToString() != flt) continue;
+                    if (!item.Contains(flt) && !sell.Contains(flt) && a.Id.ToString() != flt
+                        && !UI.KmhItemFactsText.Search(DefOfKey(a), FactsOf(a)).Contains(flt)) continue;
                 }
                 outList.Add(a);
             }
@@ -167,6 +170,10 @@ namespace KMHPatch.Features.Auctions
         }
 
         private static long EffBid(AuctionDto a) => a.CurrentBid > 0 ? a.CurrentBid : a.StartingBid;
+
+        private static string DefOfKey(AuctionDto a) { ItemKeys.Split(a.ItemDefName, out string def, out _, out _); return def; }
+
+        private static KMHPatch.Items.KmhItemFacts FactsOf(AuctionDto a) => UI.KmhItemFactsText.ForListing(DefOfKey(a), a.StateFingerprint, a.ItemFacts);
 
         // Mirrors the server: a bid may stop at the buyout.
         internal static long MinBid(AuctionDto a)
@@ -191,10 +198,14 @@ namespace KMHPatch.Features.Auctions
             ItemLabels.DrawIcon(new Rect(inner.x, inner.y, 20f, 20f), rowDef);
             UI.KmhItemInfo.ButtonForDef(inner.x + 22f, inner.y, rowDef, rowStuff);
             Rect titleR = new Rect(inner.x + 22f + UI.KmhItemInfo.Size + 4f, inner.y, textW - 22f - UI.KmhItemInfo.Size - 4f, DialogLayout.TextRowH);
+            KMHPatch.Items.KmhItemFacts facts = FactsOf(a);
             DialogLayout.LabelTrunc(titleR, KmhText.Get("KMH_Auction_RowTitle", "{0}  by {1}",
-                "<b>#" + a.Id.ToString() + "  " + a.Qty.ToString() + "x " + ItemKeys.LabelForKey(a.ItemDefName) + "</b>",
+                "<b>#" + a.Id.ToString() + "  " + a.Qty.ToString() + "x " + ItemKeys.LabelForKey(a.ItemDefName) + "</b>"
+                    + UI.KmhItemFactsText.Brief(rowDef, facts),
                 Seller(a.SellerUsername)));
             if (!mine) KmhPlayerMenu.LinkRegion(titleR, a.SellerUsername);
+            string factsTip = UI.KmhItemFactsText.Tip(rowDef, facts);
+            if (factsTip.Length > 0 && Mouse.IsOver(titleR)) TooltipHandler.TipRegion(titleR, factsTip);
 
             string bidLine;
             if (hasBids)
@@ -246,7 +257,8 @@ namespace KMHPatch.Features.Auctions
                 {
                     long captured = a.Id;
                     Find.WindowStack.Add(new Dialog_KMHAmountInput(
-                        title:        KmhText.Get("KMH_Auction_BidTitle", "Bid on {0}x {1}", a.Qty, ItemKeys.LabelForKey(a.ItemDefName)),
+                        title:        KmhText.Get("KMH_Auction_BidTitle", "Bid on {0}x {1}", a.Qty, ItemKeys.LabelForKey(a.ItemDefName))
+                                      + UI.KmhItemFactsText.Brief(rowDef, facts),
                         confirmLabel: KmhText.Get("KMH_Auction_PlaceBid", "Place bid"),
                         unitLabel:    KmhText.Get("KMH_Auction_BidUnit", "silver (min {0})", SilverFmt.Format(minBid)),
                         maxHint:      0,
@@ -256,8 +268,9 @@ namespace KMHPatch.Features.Auctions
                 if (cannot == null && a.BuyoutSilver > 0 && IconButton.Draw(new Rect(bx, inner.y + 32f, bw, 24f), KMHTextures.Buy, buyoutLabel))
                 {
                     long id = a.Id, price = a.BuyoutSilver;
+                    string what = a.Qty.ToString() + "x " + ItemKeys.LabelForKey(a.ItemDefName) + UI.KmhItemFactsText.Brief(rowDef, facts);
                     Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                        KmhText.Get("KMH_Auction_BuyoutConfirm", "Buy out this auction for {0} now?", SilverFmt.Format(price)),
+                        KmhText.Get("KMH_Auction_BuyoutConfirm", "Buy out this auction for {0} now?", SilverFmt.Format(price)) + "\n\n" + what,
                         () => AuctionHandler.TryBid(id, price)));
                 }
             }

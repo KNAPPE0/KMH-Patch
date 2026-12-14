@@ -52,7 +52,7 @@ namespace KMHPatch.Features.Chat
             Waiting.Remove(watchUrl);
 
             // The title is whatever the video's uploader wrote, and both are drawn under the chat line.
-            string reason = UI.KmhDisplayText.Inert(env.GetString("reason") ?? "", 160);
+            string reason = UI.KmhDisplayText.Inert(UI.KmhServerText.Localize(env.GetString("reason") ?? ""), 160);
             string video = env.GetString("video") ?? "";
             int port = env.GetInt("port", 0);
             answer.Title = UI.KmhDisplayText.Inert(env.GetString("title") ?? "", 120);
@@ -73,12 +73,24 @@ namespace KMHPatch.Features.Chat
         internal static string VideoHost(string apiHost, string rwtHost) => string.IsNullOrEmpty(apiHost) ? rwtHost : apiHost;
 
         // The host is the one already connected to, never one the answer names.
-        internal static string StreamUrl(string host, int port, string token)
+        internal static string StreamUrl(string host, int port, string token, string ext = "mp4")
         {
             if (string.IsNullOrWhiteSpace(host) || port <= 0 || string.IsNullOrEmpty(token)) return "";
+            if (ext != "mp4" && ext != "webm" && ext != "jpg") return "";
             foreach (char c in token)
                 if (!char.IsLetterOrDigit(c)) return "";
-            return $"http://{host}:{port}/{token}.mp4";
+            return $"http://{UrlHost(host)}:{port}/{token}.{ext}";
+        }
+
+        // An IPv6 literal needs brackets, and its zone ("%eth0") its "%" encoded.
+        internal static string UrlHost(string host)
+        {
+            string h = host.Trim();
+            if (h.StartsWith("[", StringComparison.Ordinal) && h.EndsWith("]", StringComparison.Ordinal)) h = h.Substring(1, h.Length - 2);
+            if (h.IndexOf(':') < 0) return h;
+            int zone = h.IndexOf('%');
+            if (zone >= 0) h = h.Substring(0, zone) + "%25" + Uri.EscapeDataString(h.Substring(zone + 1));
+            return "[" + h + "]";
         }
     }
 }

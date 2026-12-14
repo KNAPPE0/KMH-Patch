@@ -20,6 +20,7 @@ namespace KMHPatch.SubProtocol
         {
             ("sites",      SiteHandler.RequestSnapshot),
             ("roadworks",  Features.Roadworks.RoadworksHandler.RequestSnapshot),
+            ("questsites", Features.Sites.KmhQuestSites.RequestSnapshot),
             ("guild",      GuildHandler.RequestSnapshot),
             ("world",      WorldHandler.RequestSnapshot),
             ("treasury",   TreasuryHandler.RequestSnapshot),

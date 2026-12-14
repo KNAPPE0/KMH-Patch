@@ -186,11 +186,7 @@ namespace KMHPatch.Features.Account
             string token = KmhAccountStore.TokenFor(GlobalHttp.BaseUrl);
             if (token.Length == 0) { Reset(); return; }
 
-            // Global cannot know this machine's Steam name, so the client offers it purely to seed the suggestion.
-            string path = "/api/v1/player/username";
-            if (KmhSteamPersona.Known) path += "?persona=" + Uri.EscapeDataString(KmhSteamPersona.Name);
-
-            GlobalHttp.Result r = await GlobalHttp.GetAsync(path, token, ct).ConfigureAwait(false);
+            GlobalHttp.Result r = await GlobalHttp.GetAsync("/api/v1/player/username", token, ct).ConfigureAwait(false);
             if (!r.Ok || r.Body == null)
             {
                 // 404 is a directory that predates usernames; that is not an error the player has to see.

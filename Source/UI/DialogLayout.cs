@@ -228,6 +228,21 @@ namespace KMHPatch.UI
             Text.Font = GameFont.Small;
         }
 
+        public static void DrawStateBadge(Rect rect, string text, bool good, float reserveRight)
+        {
+            Text.Font = GameFont.Tiny;
+            TextAnchor oldAnchor = Text.Anchor;
+            Color old = GUI.color;
+            GUI.color = good ? LiveBadgeColor : new Color(0.62f, 0.62f, 0.62f);
+            Text.Anchor = TextAnchor.UpperRight;
+            float right = rect.width - Mathf.Max(0f, reserveRight);
+            float w     = Mathf.Min(LiveBadgeWidth, Mathf.Max(0f, right));
+            if (w > 0f) Widgets.Label(new Rect(right - w, LiveBadgeY, w, LiveBadgeHeight), text);
+            Text.Anchor = oldAnchor;
+            GUI.color = old;
+            Text.Font = GameFont.Small;
+        }
+
         public static bool DrawCloseButton(Rect rect)
         {
             return Widgets.ButtonText(
@@ -343,6 +358,18 @@ namespace KMHPatch.UI
             float h = Text.CalcHeight(text, width);
             Widgets.Label(new Rect(x, y, width, h), text);
             return h;
+        }
+
+        // Measured narrower than drawn: 1.7 draws bold wider than it measures, which wrapped the last line out of the rect.
+        internal const float BoldWrapSlack = 24f;
+
+        public static void ListingLabelWrapped(Listing_Standard listing, string text)
+        {
+            if (listing == null || string.IsNullOrEmpty(text)) return;
+            float w = listing.ColumnWidth;
+            Rect r = listing.GetRect(Text.CalcHeight(text, Mathf.Max(1f, w - BoldWrapSlack)));
+            Widgets.Label(r, text);
+            listing.Gap(listing.verticalSpacing);
         }
 
         // A form row: label on the left, a button filling the rest. True when it was clicked.

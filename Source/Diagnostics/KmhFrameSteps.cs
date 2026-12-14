@@ -14,15 +14,17 @@ namespace KMHPatch.Diagnostics
 
         internal static void Run(string[] names, Action[] steps, long[] timings)
         {
-            if (names == null || steps == null) return;
-            for (int i = 0; i < steps.Length && i < names.Length; i++)
+            if (steps == null) return;
+            // Every step runs: a name missing from a hand-kept list once stopped the last steps without a word.
+            for (int i = 0; i < steps.Length; i++)
             {
                 long started = timings != null ? Stopwatch.GetTimestamp() : 0L;
                 try { steps[i]?.Invoke(); }
                 catch (Exception ex)
                 {
-                    if (_reported.Add(names[i]))
-                        KmhLog.Warn($"KMH per-frame step '{names[i]}' threw and is reported once: {ex.Message}");
+                    string name = names != null && i < names.Length ? names[i] : "step " + i;
+                    if (_reported.Add(name))
+                        KmhLog.Warn($"KMH per-frame step '{name}' threw and is reported once: {ex.Message}");
                 }
                 if (timings != null && i < timings.Length) timings[i] = Stopwatch.GetTimestamp() - started;
             }

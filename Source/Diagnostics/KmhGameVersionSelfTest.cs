@@ -204,6 +204,21 @@ namespace KMHPatch.Diagnostics
                 return (ok, "");
             });
 
+            Check("video: seeking is offered on an engine that sets a video's time without saying it can, as RimWorld 1.7's does", () =>
+            {
+                Type vp = typeof(UnityEngine.Video.VideoPlayer);
+                bool silent = vp.GetProperty("canSetTime") == null;
+                if (!silent) return (true, "this engine answers canSetTime itself");
+                var go = new UnityEngine.GameObject("KMH_SeekCheck") { hideFlags = UnityEngine.HideFlags.HideAndDontSave };
+                try
+                {
+                    var p = go.AddComponent<UnityEngine.Video.VideoPlayer>();
+                    bool offered = KmhUnityCompat.CanSetTime(p);
+                    return (offered && KmhUnityCompat.SeeksWithoutCanSetTime, $"offered {offered}, time settable {vp.GetProperty("time")?.GetSetMethod() != null}");
+                }
+                finally { UnityEngine.Object.DestroyImmediate(go); }
+            });
+
             Check("messagepack: RunAndSave becomes Run, and any other access keeps its meaning", () =>
             {
                 bool ok = (int)KmhMessagePackCoreClr.Runnable((System.Reflection.Emit.AssemblyBuilderAccess)3) == 1

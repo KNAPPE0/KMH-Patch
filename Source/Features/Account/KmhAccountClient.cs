@@ -130,7 +130,7 @@ namespace KMHPatch.Features.Account
                     {
                         KmhLog.Debug($"Account: sign-out failed: {ex.GetType().Name}");
                         Fail("KMH-NET-001");
-                        Notifications.KmhNotifications.Negative("Sign-out did not reach Colony Nexus Global, so you are still linked. Try again from Account.");
+                        Notifications.KmhNotifications.Negative(SignOutFailedText);
                     }
                     finally { Interlocked.Exchange(ref _unlinking, 0); }
                 }
@@ -155,7 +155,15 @@ namespace KMHPatch.Features.Account
             ExpiresAtUnix = 0;
         }
 
-        // Driven from the dialog's own draw, so the poll stops the moment the window is gone.
+        // On close: a sign-in finished in the browser since the last poll is still collected by one last poll.
+        public static void CloseWithFinalPoll()
+        {
+            if (State != AccountState.Waiting || SecondsLeft <= 0 || _challengeId.Length == 0) { Cancel(); return; }
+            _sinceLastPoll = 0;
+            Run(PollAsync);
+        }
+
+        // Driven from the dialog's WindowUpdate, so the poll stops the moment the window is gone.
         public static void Tick()
         {
             if (State != AccountState.Waiting) return;
@@ -363,6 +371,21 @@ namespace KMHPatch.Features.Account
             State = AccountState.Linked;
         }
 
+        // A join learns of a dead credential first: Global answered 401 to the token it sent. Cleared only while that is
+        // still the stored one, so a link made meanwhile is never thrown away. Main thread.
+        internal static bool ForgetRefusedToken(string refusedToken, string code)
+        {
+            if (string.IsNullOrEmpty(refusedToken) || KmhAccountStore.StoredTokenFor(Directory) != refusedToken) return false;
+            KmhAccountStore.Clear();
+            PlayerGlobalId = "";
+            DisplayName = "";
+            State = AccountState.NotLinked;
+            ErrorCode = code ?? "";
+            Notifications.KmhNotifications.Negative(UI.KmhText.Get("KMH_Account_SignInExpired",
+                "Your Colony Nexus sign-in has expired. Sign in with Steam again under Account & links."));
+            return true;
+        }
+
         private static void SettleFromStore()
         {
             bool held = KmhAccountStore.HasStoredToken(Directory);
@@ -386,7 +409,7 @@ namespace KMHPatch.Features.Account
             {
                 State = AccountState.GlobalUnavailable;
                 ErrorCode = r.ErrorCode;
-                Notifications.KmhNotifications.Negative("Sign-out did not reach Colony Nexus Global, so you are still linked. Try again from Account.");
+                Notifications.KmhNotifications.Negative(SignOutFailedText);
                 return;
             }
 
@@ -396,8 +419,13 @@ namespace KMHPatch.Features.Account
             DisplayName = "";
             ErrorCode = "";
             State = AccountState.NotLinked;
-            Notifications.KmhNotifications.Positive(everywhere ? "Signed out of Colony Nexus on every device." : "Signed out of Colony Nexus on this PC.");
+            Notifications.KmhNotifications.Positive(everywhere
+                ? UI.KmhText.Get("KMH_AccountC_SignedOutEverywhere", "Signed out of Colony Nexus on every device.")
+                : UI.KmhText.Get("KMH_AccountC_SignedOutHere", "Signed out of Colony Nexus on this PC."));
         }
+
+        private static string SignOutFailedText
+            => UI.KmhText.Get("KMH_AccountC_SignOutFailed", "Sign-out did not reach Colony Nexus Global, so you are still linked. Try again from Account.");
 
         internal static void ResetForTest()
         {

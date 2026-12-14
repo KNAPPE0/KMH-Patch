@@ -90,11 +90,13 @@ namespace KMHPatch.Patches
     }
 
     // RWT records each new quest site and every other player gets a lootable copy of it, rebuilt at each of their logins.
-    // A quest site stays on its own world; its removal is still reported, so records made before this are cleared.
+    // A quest site stays on its own world. Its removal is reported only where the server listed a site at login, which
+    // clears records made before this: a v1.4.0 or stock RWT server disconnects a player removing a site it never had.
     internal static class Patch_RwtPrivateQuestSites
     {
         internal static bool Applied { get; private set; }
         internal static int KeptPrivate { get; private set; }
+        internal static int RemovalsKept { get; private set; }
 
         public static void TryApply(Harmony harmony)
         {
@@ -108,9 +110,17 @@ namespace KMHPatch.Patches
                     Diagnostics.KmhLog.Info("Quest sites: this RWT build reports no new world objects - nothing to keep private.");
                     return;
                 }
+                Type remove = RwtCompat.ResolveType(ns, "Patch_WorldObjectsHolder_Remove", ns + ".Patches.Patch_WorldObjectsHolder_Remove");
+                System.Reflection.MethodInfo removed = remove == null ? null : AccessTools.Method(remove, "DoPost");
+                if (removed == null || removed.GetParameters().Length != 1 || removed.GetParameters()[0].ParameterType != typeof(WorldObject))
+                {
+                    Diagnostics.KmhLog.Info("Quest sites: this RWT build reports no removed world objects - new quest sites stay as RWT sends them.");
+                    return;
+                }
                 harmony.Patch(post, prefix: new HarmonyMethod(typeof(Patch_RwtPrivateQuestSites).GetMethod(nameof(KeepPrivate), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)));
+                harmony.Patch(removed, prefix: new HarmonyMethod(typeof(Patch_RwtPrivateQuestSites).GetMethod(nameof(ReportRemoval), System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)));
                 Applied = true;
-                Diagnostics.KmhLog.Info("Quest sites: your new quest sites are not sent to the server, so no other player gets a copy to loot.");
+                Diagnostics.KmhLog.Info("Quest sites: your new quest sites are not sent to the server, so no other player gets a copy to loot; a finished one is reported only if the server has it.");
             }
             catch (Exception ex) { Diagnostics.KmhLog.Warn($"Quest sites setup threw: {ex.Message}"); }
         }
@@ -122,6 +132,23 @@ namespace KMHPatch.Patches
             return false;
         }
 
+        private static bool ReportRemoval(WorldObject __0)
+        {
+            if (ReportsRemoval(__0, IsPrivate(__0) ? ServerSiteTiles() : null)) return true;
+            RemovalsKept++;
+            return false;
+        }
+
         internal static bool IsPrivate(WorldObject o) => o is Site site && RwtSyncedSites.IsOwn(site);
+
+        // Unreadable records report nothing: an old record left behind costs less than a disconnect.
+        internal static bool ReportsRemoval(WorldObject o, ICollection<int> serverSiteTiles)
+            => !IsPrivate(o) || (serverSiteTiles != null && serverSiteTiles.Contains(o.Tile.tileId));
+
+        internal static HashSet<int> ServerSiteTiles()
+        {
+            List<(int Tile, int Type, string Faction)> records = Patch_RwtWorldSweep.ServerRecords();
+            return records == null ? null : new HashSet<int>(records.Where(r => r.Type == 1).Select(r => r.Tile));
+        }
     }
 }

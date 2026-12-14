@@ -203,7 +203,7 @@ namespace KMHPatch.Diagnostics
 
             FrameCodec(r);
 
-            r.Add(("protocol: this client speaks v3", SubProtocol.KmhProtocol.CurrentVersion == 3,
+            r.Add(("protocol: this client speaks v4", SubProtocol.KmhProtocol.CurrentVersion == 4,
                    "v" + SubProtocol.KmhProtocol.CurrentVersion));
             r.Add(("protocol: the incompatibility kind is admission control traffic",
                    Features.Enforcement.EnforcementAdmission.IsControl(SubProtocol.KmhProtocol.Kind.Incompatible),
@@ -646,13 +646,17 @@ namespace KMHPatch.Diagnostics
             KmhFrameSteps.Clear();
             r.Add(("frame: a step that throws does not stop the steps after it",
                    ranBefore == 2 && ranAfter == 2, $"before={ranBefore} after={ranAfter} (2 passes expected)"));
-            // Mismatched lengths are the shape a later edit produces, and must not read past either array.
+            // Mismatched lengths are the shape a later edit produces: every step still runs, and nothing reads past either array.
+            ranBefore = ranAfter = 0;
             KmhFrameSteps.Run(new[] { "only-one" }, frameSteps);
-            KmhFrameSteps.Run(frameNames, new Action[] { () => { } });
             KmhFrameSteps.Run(null, frameSteps);
+            KmhFrameSteps.Run(frameNames, new Action[] { () => { } });
             KmhFrameSteps.Run(frameNames, null);
             KmhFrameSteps.Clear();
-            r.Add(("frame: a short or missing step list is survivable", true, "no throw escaped Run"));
+            int pumpNames = KMHPatch.Patches.Patch_Root_Update_KmhPump.Names.Length, pumpSteps = KMHPatch.Patches.Patch_Root_Update_KmhPump.Steps.Length;
+            r.Add(("frame: every step runs when its list of names is short or missing, and every per-frame step has its name",
+                   ranBefore == 2 && ranAfter == 2 && pumpNames == pumpSteps,
+                   $"before={ranBefore} after={ranAfter} (2 passes expected); per-frame steps {pumpSteps}, names {pumpNames}"));
 
             // Treating every failure as retryable turns one dead link into a request loop.
             r.Add(("chat media: a settled refusal is never retried, a passing one is",
@@ -1581,6 +1585,16 @@ namespace KMHPatch.Diagnostics
                    && KMHPatch.Features.Chat.ChatVideoServer.StreamUrl("10.0.0.4", 5098, "a b").Length == 0
                    && KMHPatch.Features.Chat.ChatVideoServer.StreamUrl("", 5098, "a1b2c3").Length == 0
                    && KMHPatch.Features.Chat.ChatVideoServer.StreamUrl("10.0.0.4", 0, "a1b2c3").Length == 0, ""));
+
+            // Mutation: StreamUrl uses the host as given (no UrlHost).
+            {
+                string v6 = KMHPatch.Features.Chat.ChatVideoServer.StreamUrl("2001:db8::4", 5098, "a1b2c3");
+                string zoned = KMHPatch.Features.Chat.ChatVideoServer.StreamUrl("fe80::1%eth0", 5098, "a1b2c3");
+                string bracketed = KMHPatch.Features.Chat.ChatVideoServer.StreamUrl("[2001:db8::4]", 5098, "a1b2c3");
+                r.Add(("youtube: a stream from an IPv6 server is addressed in brackets, its zone encoded",
+                       v6 == "http://[2001:db8::4]:5098/a1b2c3.mp4" && zoned == "http://[fe80::1%25eth0]:5098/a1b2c3.mp4" && bracketed == v6,
+                       $"{v6} / {zoned} / {bracketed}"));
+            }
 
             // Off-screen rows are skipped, or every picture in a long history is fetched at once.
             bool Seen(float top, float h, float scroll, float view)
@@ -2867,6 +2881,17 @@ namespace KMHPatch.Diagnostics
 
             r.Add(("video audio: the player's host actually applies that configuration",
                    ReferencesMethod(vp, cfg), ""));
+
+            // RimWorld sets AudioListener.volume from the master volume; reading it here as well squares it.
+            System.Reflection.MethodInfo apply = vp.GetMethod("ApplyAudio", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            System.Reflection.MethodInfo master = typeof(Verse.Prefs).GetProperty("VolumeMaster")?.GetGetMethod();
+            System.Reflection.MethodInfo listener = typeof(Verse.PrefsData).GetMethod("Apply");
+            System.Reflection.MethodInfo listenerSet = typeof(UnityEngine.AudioListener).GetProperty("volume")?.GetSetMethod();
+            r.Add(("video audio: the master volume is applied once, by RimWorld's listener, not again by the video's own source",
+                   apply != null && master != null && listener != null && listenerSet != null
+                   && MethodBodyCalls(listener, listenerSet) && !MethodBodyCalls(apply, master),
+                   apply == null || master == null ? "method missing"
+                   : $"RimWorld sets the listener {(listener != null && listenerSet != null && MethodBodyCalls(listener, listenerSet))}, video reads master {MethodBodyCalls(apply, master)}"));
         }
 
         private static bool MethodBodyCalls(System.Reflection.MethodInfo caller, System.Reflection.MethodInfo target)
@@ -4379,6 +4404,101 @@ namespace KMHPatch.Diagnostics
                 }
                 finally { jobField.SetValue(null, priorJob); }
 
+                var downEntry = new Features.Global.ModProfileClient.Entry { Transient = true };
+                var unpublished = new Features.Global.ModProfileClient.Entry { ErrorCode = "KMH-SRV-320" };
+                var landedEntry = new Features.Global.ModProfileClient.Entry { Profile = new Features.Global.ModProfileDto() };
+                bool waits = Features.Global.ModProfileClient.Unanswered(downEntry) && !Features.Global.ModProfileClient.Unanswered(unpublished)
+                          && !Features.Global.ModProfileClient.Unanswered(landedEntry)
+                          && !Features.Global.ModProfileClient.Unanswered(new Features.Global.ModProfileClient.Entry { Pending = true, Transient = true })
+                          && Features.Global.ModProfileClient.IsTransient(new Features.Global.GlobalHttp.Result { Status = 0 })
+                          && Features.Global.ModProfileClient.IsTransient(new Features.Global.GlobalHttp.Result { Status = 503 })
+                          && Features.Global.ModProfileClient.IsTransient(new Features.Global.GlobalHttp.Result { Status = 429 })
+                          && !Features.Global.ModProfileClient.IsTransient(new Features.Global.GlobalHttp.Result { Status = 404 });
+                bool asksFirst = KmhIlReader.CallsMadeBy("KMHPatch.Features.Mods.KmhJoinPreparation", "Advance").Contains("Unanswered");
+                r.Add(("prepare: Global not answering the mod list is waited out, never read as the server changing its list", waits && asksFirst,
+                       $"rules={waits} advance asks={asksFirst}"));
+
+                bool retryRestarts = Features.Mods.KmhJoinPreparation.RetryRestarts(true, 1)
+                                  && !Features.Mods.KmhJoinPreparation.RetryRestarts(true, Features.Mods.KmhJoinPreparation.MaxRestarts)
+                                  && !Features.Mods.KmhJoinPreparation.RetryRestarts(false, 0);
+                bool retryAsks = KmhIlReader.CallsMadeBy("KMHPatch.Features.Mods.KmhJoinPreparation", "Retry").Contains("RetryRestarts");
+                r.Add(("prepare: Retry after a setup that did not load offers another restart, within the limit", retryRestarts && retryAsks,
+                       $"rules={retryRestarts} retry asks={retryAsks}"));
+
+                var prepType = typeof(Features.Mods.KmhJoinPreparation);
+                const System.Reflection.BindingFlags Hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+                var restartedField = prepType.GetField("_justRestarted", Hidden);
+                var joinAtField = prepType.GetField("_joinAtUtc", Hidden);
+                var failedField = prepType.GetField("_failed", Hidden);
+                var finishedProp = prepType.GetProperty("Finished");
+                string prepDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmh-prep2-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                System.IO.Directory.CreateDirectory(prepDir);
+                string priorPath = Features.Mods.KmhPrepareJobStore.PathOverrideForTest;
+                object priorJob2 = jobField.GetValue(null), priorRestarted = restartedField.GetValue(null), priorJoinAt = joinAtField.GetValue(null);
+                object priorFailed = failedField.GetValue(null), priorFinished = finishedProp.GetValue(null);
+                Features.Mods.PrepLineState priorConnect = Features.Mods.KmhJoinPreparation.Connect.State;
+                try
+                {
+                    Features.Mods.KmhPrepareJobStore.PathOverrideForTest = System.IO.Path.Combine(prepDir, "join-preparation.json");
+                    if (Features.Mods.KmhJoinPreparation.Active)
+                        r.Add(("prepare: a restart counts only for the job it resumed, and Join now works after \"Don't join yet\"", false,
+                               "a preparation is running; run the self-tests from an idle main menu"));
+                    else
+                    {
+                        restartedField.SetValue(null, true);
+                        prepType.GetMethod("ResetSession", Hidden).Invoke(null, null);
+                        bool cleared = !(bool)restartedField.GetValue(null);
+
+                        jobField.SetValue(null, new Features.Mods.KmhPrepareJob { ServerName = "Srv", AutoJoin = false, Stage = Features.Mods.KmhPrepareStage.Running });
+                        joinAtField.SetValue(null, DateTime.MinValue);
+                        failedField.SetValue(null, false);
+                        finishedProp.SetValue(null, false);
+                        Features.Mods.KmhJoinPreparation.Connect.State = Features.Mods.PrepLineState.Waiting;
+                        bool offered = Features.Mods.KmhJoinPreparation.WaitingForJoinPress;
+                        Features.Mods.KmhJoinPreparation.JoinNowInstead();
+                        bool armed = ((Features.Mods.KmhPrepareJob)jobField.GetValue(null)).AutoJoin && Features.Mods.KmhJoinPreparation.JoinCountdownLeft == 0;
+                        bool ok = cleared && offered && armed;
+                        r.Add(("prepare: a restart counts only for the job it resumed, and Join now works after \"Don't join yet\"", ok,
+                               $"restart cleared={cleared} join offered={offered} join armed={armed}"));
+                    }
+                }
+                finally
+                {
+                    jobField.SetValue(null, priorJob2); restartedField.SetValue(null, priorRestarted); joinAtField.SetValue(null, priorJoinAt);
+                    failedField.SetValue(null, priorFailed); finishedProp.SetValue(null, priorFinished);
+                    Features.Mods.KmhJoinPreparation.Connect.State = priorConnect;
+                    Features.Mods.KmhPrepareJobStore.PathOverrideForTest = priorPath;
+                    try { System.IO.Directory.Delete(prepDir, true); } catch { }
+                }
+
+                string cacheDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmh-rwtcache-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                System.IO.Directory.CreateDirectory(cacheDir);
+                try
+                {
+                    DateTime now = DateTime.UtcNow;
+                    string Cached(string name, int minutesOld)
+                    {
+                        string p = System.IO.Path.Combine(cacheDir, name);
+                        System.IO.File.WriteAllText(p, "x");
+                        System.IO.File.SetLastWriteTimeUtc(p, now.AddMinutes(-minutesOld));
+                        return p;
+                    }
+                    string oldest = Cached("26.1.1.1-a.zip", 50), older = Cached("26.2.1.1-b.zip", 40);
+                    string newer = Cached("26.3.1.1-c.zip", 30), newest = Cached("26.4.1.1-d.zip", 20), current = Cached("26.0.1.1-cur.zip", 60);
+                    string deadStage = System.IO.Path.Combine(cacheDir, ".staging-dead");
+                    System.IO.Directory.CreateDirectory(deadStage);
+                    System.IO.Directory.SetLastWriteTimeUtc(deadStage, now.AddDays(-2));
+                    string liveStage = System.IO.Path.Combine(cacheDir, ".staging-live");
+                    System.IO.Directory.CreateDirectory(liveStage);
+                    int removed = Features.Rwt.RwtInstaller.PruneCache(cacheDir, current, 3, now);
+                    bool pruned = removed == 3 && System.IO.File.Exists(current) && System.IO.File.Exists(newest) && System.IO.File.Exists(newer)
+                               && !System.IO.File.Exists(older) && !System.IO.File.Exists(oldest)
+                               && !System.IO.Directory.Exists(deadStage) && System.IO.Directory.Exists(liveStage);
+                    r.Add(("prepare: the RWT download cache keeps the package in use and the newest others, and drops crashed unpacks", pruned,
+                           $"removed={removed}"));
+                }
+                finally { try { System.IO.Directory.Delete(cacheDir, true); } catch { } }
+
                 string dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "kmh-prep-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                 System.IO.Directory.CreateDirectory(dir);
                 string prior = Features.Mods.KmhPrepareJobStore.PathOverrideForTest;
@@ -5559,6 +5679,10 @@ namespace KMHPatch.Diagnostics
                           : "an unlocked swap can cancel the wrong source"));
 
             // Clearing every cache repeatedly must be free of side effects: it runs on every server switch.
+            // Today's ids, not far-future ones: Global's read mark keeps the highest id seen for the rest of the session.
+            long keptId = DateTime.UtcNow.Ticks + 77;
+            Features.Chat.ChatCache.Append(new Features.Chat.Dto.ChatMessage { Id = keptId, Channel = Features.Chat.ChatChannels.Global, FromUsername = "SelfTest", Body = "kept across servers" }, notify: false);
+            Features.Chat.ChatCache.Append(new Features.Chat.Dto.ChatMessage { Id = keptId, Channel = Features.Chat.ChatCache.ServerChannel, FromUsername = "SelfTest", Body = "this server's" }, notify: false);
             bool cleared = true;
             string clearDetail = "";
             try { for (int i = 0; i < Cycles; i++) SubProtocol.KmhClientCaches.ClearAll(); }
@@ -5566,7 +5690,11 @@ namespace KMHPatch.Diagnostics
             r.Add(($"lifecycle: {Cycles} server switches clear every cache without throwing", cleared,
                    cleared ? $"{Cycles} full cache clears" : clearDetail));
 
-            int leftover = Features.Chat.ChatCache.Channels()?.Count ?? 0;
+            int leftover = 0;
+            foreach (string ch in Features.Chat.ChatCache.Channels() ?? new System.Collections.Generic.List<string>())
+                if (!Features.Chat.ChatChannels.IsGlobal(ch) && !Features.Chat.ChatChannels.IsGlobalDm(ch)) leftover++;
+            bool globalKept = Features.Chat.ChatCache.Recent(Features.Chat.ChatChannels.Global).Exists(m => m.Id == keptId);
+            Features.Chat.ChatCache.RemoveWhere(Features.Chat.ChatChannels.Global, m => m.Id == keptId);
             // Which caches ClearAll reaches is contract section 84's (per type, with each survivor's reason).
 
             const long reusedId = 987654321;
@@ -5578,9 +5706,9 @@ namespace KMHPatch.Diagnostics
                    verdictSteel == null && verdictAbsent != null && verdictWired,
                    $"steel={verdictSteel ?? "ok"} absent={verdictAbsent ?? "OFFERED"} clearedOnSwitch={verdictWired}"));
 
-            r.Add(("lifecycle: a cleared cache is empty, not merely marked stale", leftover == 0,
-                   leftover == 0 ? "chat cache holds no channel after the clear"
-                                 : $"{leftover} channel(s) survived the clear"));
+            r.Add(("lifecycle: a server switch empties every server chat channel, not merely marks it stale, and keeps Global Chat, which belongs to the account",
+                   leftover == 0 && globalKept,
+                   $"server channel(s) left after the clear: {leftover} (want 0); Global Chat line kept: {globalKept}"));
 
             // The session generation makes a late frame from the previous account harmless; it must never wrap or stick.
             int before = Features.Global.GlobalChatClient.SessionGeneration;
@@ -5907,6 +6035,38 @@ namespace KMHPatch.Diagnostics
                    Features.Treasury.KmhSaveNow.CoolingDown(savedAt, savedAt.AddSeconds(30))
                    && !Features.Treasury.KmhSaveNow.CoolingDown(savedAt, savedAt.AddSeconds(61))
                    && !Features.Treasury.KmhSaveNow.CoolingDown(DateTime.MinValue, savedAt), ""));
+
+            // A gravship landing's save waits out the cutscene: saved earlier, the colony loads without its colonists and engine.
+            bool savingOff = true;
+            var savesMade = new List<string>();
+            string waitingBefore = Features.Treasury.KmhSaveNow.WaitingForTest;
+            bool heldBack, oneSave, noRepeat, direct;
+            try
+            {
+                Features.Treasury.KmhSaveNow.WaitingForTest = null;
+                Features.Treasury.KmhSaveNow.BlockedForTest = () => savingOff;
+                Features.Treasury.KmhSaveNow.SaveForTest = w => { savesMade.Add(w); return true; };
+                bool landed = Features.Treasury.KmhSaveNow.SaveForWorldChange("gravship landed");
+                bool settled = Features.Treasury.KmhSaveNow.SaveForWorldChange("new colony settled");
+                bool again = Features.Treasury.KmhSaveNow.SaveForWorldChange("gravship landed");
+                Features.Treasury.KmhSaveNow.SaveWhenAllowed();
+                heldBack = !landed && !settled && !again && savesMade.Count == 0;
+                savingOff = false;
+                Features.Treasury.KmhSaveNow.SaveWhenAllowed();
+                oneSave = savesMade.Count == 1 && savesMade[0] == "gravship landed; new colony settled";
+                Features.Treasury.KmhSaveNow.SaveWhenAllowed();
+                noRepeat = savesMade.Count == 1;
+                direct = Features.Treasury.KmhSaveNow.SaveForWorldChange("a transfer was settled") && savesMade.Count == 2;
+            }
+            finally
+            {
+                Features.Treasury.KmhSaveNow.BlockedForTest = null;
+                Features.Treasury.KmhSaveNow.SaveForTest = null;
+                Features.Treasury.KmhSaveNow.WaitingForTest = waitingBefore;
+            }
+            r.Add(("saves: a world change saved while RimWorld forbids saving (a gravship landing's cutscene) waits, and one save covers everything that waited",
+                   heldBack && oneSave && noRepeat && direct,
+                   $"held while saving is off {heldBack}, then one save {oneSave} ('{string.Join(" | ", savesMade)}'), not repeated {noRepeat}, at once when allowed {direct}"));
 
             // Nothing may be reported before a credential proves which GlobalUserId this is. The account root points
             // somewhere empty: reading the real store would publish a linked player's location to Global.
@@ -6526,16 +6686,70 @@ namespace KMHPatch.Diagnostics
                              && noNonce["version"] == null && v1["version"] == null && v1["session_nonce"] == null;
                     r.Add(("join ticket: a v2 ticket is asked for only where the server verifies one, bound to this session's nonce", asks,
                            $"v2: {v2}; no nonce: {noNonce}; older server: {v1}"));
+
+                    // The socket's literal goes with every request; v3 only where the server checks it, and only with a nonce.
+                    var v3 = Newtonsoft.Json.Linq.JObject.Parse(Features.Global.KmhJoinTicketClient.RequestBody("s", "play.example.net:1", "[2001:db8::5]:1", true, true, "n0nce"));
+                    var v2r = Newtonsoft.Json.Linq.JObject.Parse(Features.Global.KmhJoinTicketClient.RequestBody("s", "play.example.net:1", "203.0.113.5:1", true, false, "n0nce"));
+                    var v3NoNonce = Newtonsoft.Json.Linq.JObject.Parse(Features.Global.KmhJoinTicketClient.RequestBody("s", "h:1", "203.0.113.5:1", true, true, ""));
+                    var unread = Newtonsoft.Json.Linq.JObject.Parse(Features.Global.KmhJoinTicketClient.RequestBody("s", "h:1", "", true, true, "n0nce"));
+                    SubProtocol.KmhCapabilities.Apply(SubProtocol.KmhCapabilities.JoinTicketV2 + "," + SubProtocol.KmhCapabilities.JoinTicketV3, true);
+                    var live = Newtonsoft.Json.Linq.JObject.Parse(Features.Global.KmhJoinTicketClient.RequestBody("s", "h:1", "203.0.113.5:1"));
+                    bool reach = (int?)v3["version"] == 2 && (bool?)v3["accept_v3"] == true && (string)v3["reached"] == "[2001:db8::5]:1" && (string)v3["dialled"] == "play.example.net:1"
+                              && (int?)v2r["version"] == 2 && v2r["accept_v3"] == null && (string)v2r["reached"] == "203.0.113.5:1"
+                              && v3NoNonce["version"] == null && v3NoNonce["accept_v3"] == null && (string)v3NoNonce["reached"] == "203.0.113.5:1"
+                              && unread["reached"] == null && (int?)unread["version"] == 2 && (bool?)unread["accept_v3"] == true
+                              && (string)live["reached"] == "203.0.113.5:1"
+                              && (live["version"] == null ? live["accept_v3"] == null : (int?)live["version"] == 2 && (bool?)live["accept_v3"] == true);
+                    r.Add(("join ticket: the address the socket reached goes with every ticket request; a v3 ticket is accepted, never asked for, and only where the server checks it", reach,
+                           $"v3: {v3}; v2: {v2r}; v3 without nonce: {v3NoNonce}; socket unread: {unread}; live caps: {live}"));
                 }
                 finally { SubProtocol.KmhCapabilities.RestoreForTest(caps); }
+
+                // What Global takes as the reached address: IPv4 plain, IPv4-mapped unwrapped, IPv6 bracketed without a scope.
+                string lit4 = RwtCompat.Literal(System.Net.IPAddress.Parse("203.0.113.5"), 25555);
+                string litMapped = RwtCompat.Literal(System.Net.IPAddress.Parse("::ffff:203.0.113.5"), 25555);
+                string lit6 = RwtCompat.Literal(System.Net.IPAddress.Parse("fe80::1%7"), 25555);
+                string grantBody = Features.ConnectedTreasury.ConnectedGlobalClient.WithdrawGrantBody("s", 5, "play.example.net:1", "203.0.113.5:1");
+                bool literals = lit4 == "203.0.113.5:25555" && litMapped == "203.0.113.5:25555" && lit6 == "[fe80::1]:25555"
+                             && (string)Newtonsoft.Json.Linq.JObject.Parse(grantBody)["reached"] == "203.0.113.5:1"
+                             && KmhIlReader.CallsMadeBy("KMHPatch.Features.Global.KmhJoinTicketClient", "PresentAsync").Contains("ReachedEndpoint")
+                             && KmhIlReader.CallsMadeBy("KMHPatch.Features.ConnectedTreasury.ConnectedTreasuryHandler", "TryWithdraw").Contains("ReachedEndpoint");
+                r.Add(("join ticket: the reached address is read from the socket and written as Global takes it, for tickets and treasury grants alike", literals,
+                       $"v4 {lit4}, mapped {litMapped}, scoped v6 {lit6}; grant {grantBody}"));
 
                 // Only Global's own v2 ticket for this server and this session's nonce counts as one.
                 var t2 = Newtonsoft.Json.Linq.JObject.Parse("{\"version\":2,\"server_id\":\"srv\",\"session_nonce\":\"n0nce-0123456789ab\"}");
                 bool v2Read = Features.Global.KmhJoinTicketClient.IsV2TicketFor(t2, "srv", "n0nce-0123456789ab")
                            && !Features.Global.KmhJoinTicketClient.IsV2TicketFor(t2, "other", "n0nce-0123456789ab")
                            && !Features.Global.KmhJoinTicketClient.IsV2TicketFor(t2, "srv", "another-nonce-0000")
-                           && !Features.Global.KmhJoinTicketClient.IsV2TicketFor(Newtonsoft.Json.Linq.JObject.Parse("{\"server_id\":\"srv\",\"session_nonce\":\"n0nce-0123456789ab\"}"), "srv", "n0nce-0123456789ab");
-                r.Add(("join ticket: a ticket counts as v2 for this server only when Global signed version 2, this server and this session's nonce", v2Read, ""));
+                           && !Features.Global.KmhJoinTicketClient.IsV2TicketFor(Newtonsoft.Json.Linq.JObject.Parse("{\"server_id\":\"srv\",\"session_nonce\":\"n0nce-0123456789ab\"}"), "srv", "n0nce-0123456789ab")
+                           && Features.Global.KmhJoinTicketClient.IsV2TicketFor(Newtonsoft.Json.Linq.JObject.Parse("{\"version\":3,\"server_id\":\"srv\",\"session_nonce\":\"n0nce-0123456789ab\"}"), "srv", "n0nce-0123456789ab")
+                           && !Features.Global.KmhJoinTicketClient.IsV2TicketFor(Newtonsoft.Json.Linq.JObject.Parse("{\"version\":4,\"server_id\":\"srv\",\"session_nonce\":\"n0nce-0123456789ab\"}"), "srv", "n0nce-0123456789ab");
+                r.Add(("join ticket: a ticket counts as session-bound for this server only when Global signed version 2 or 3, this server and this session's nonce", v2Read, ""));
+
+                // A server that keeps its address private has none to send a player to: its owner is named, never the browser.
+                bool hadEnglish = UI.KmhText.EnglishOnlyForTest;
+                UI.KmhText.EnglishOnlyForTest = true;
+                try
+                {
+                    string M = Features.Global.KmhJoinTicketClient.EndpointMismatch;
+                    string privOther = Features.Global.KmhJoinTicketClient.ProblemText(M, "", "play.example.net:25555", "");
+                    string privLocal = Features.Global.KmhJoinTicketClient.ProblemText(M, "", "192.168.1.5:25555", "");
+                    string pubOther = Features.Global.KmhJoinTicketClient.ProblemText(M, "", "198.51.100.7:25555", "play.example.net:25555");
+                    string refusal = Features.Global.KmhJoinTicketClient.ProblemText(Features.Global.KmhJoinTicketClient.ServerRefused,
+                        "Colony Nexus could not confirm your sign-in: KMH-CON-406 ticket is for a connection to another address", "", "");
+                    bool noBrowser = privOther.IndexOf("browser", StringComparison.OrdinalIgnoreCase) < 0
+                                  && privLocal.IndexOf("browser", StringComparison.OrdinalIgnoreCase) < 0;
+                    bool ok = noBrowser && privOther.Contains("play.example.net:25555") && privOther.Contains("owner")
+                           && privLocal.Contains("192.168.1.5:25555") && privLocal.Contains("owner")
+                           && pubOther.Contains("Connect through play.example.net:25555 instead")
+                           && refusal.Contains("KMH-CON-406 ticket is for a connection to another address")
+                           && KmhIlReader.CallsMadeBy("KMHPatch.Features.Global.KmhJoinTicketClient", "ApplyVerdict").Contains("Localize")
+                           && KmhIlReader.CallsMadeBy("KMHPatch.Features.Global.KmhJoinTicketClient", "ProblemText").Contains("Localize");
+                    r.Add(("join ticket: an address a private server cannot match sends the player to its owner, never the browser; a listed one names its address; the server's refusals are shown in the player's language",
+                           ok, $"private: '{privOther}' / '{privLocal}'; listed: '{pubOther}'; refused: '{refusal}'"));
+                }
+                finally { UI.KmhText.EnglishOnlyForTest = hadEnglish; }
 
                 // Approve at Global first, consent second; a decline approves nothing; a stale offer does neither.
                 var calls = new List<string>();
@@ -7674,7 +7888,7 @@ namespace KMHPatch.Diagnostics
             SubProtocol.KmhTransportStatus wasStatus = SubProtocol.KmhTransport.Status;
             try
             {
-                r.Add(("protocol: this client speaks v3", SubProtocol.KmhProtocol.CurrentVersion == 3,
+                r.Add(("protocol: this client speaks v4", SubProtocol.KmhProtocol.CurrentVersion == 4,
                        $"v{SubProtocol.KmhProtocol.CurrentVersion}"));
 
                 // Starts in VersionMismatch: a first refusal toasts via MessageTypeDefOf, unresolvable outside the game.
@@ -7849,6 +8063,19 @@ namespace KMHPatch.Diagnostics
                          && Features.Account.KmhAccountClient.SecondsLeft == 0;
                 r.Add(("account: cancelling leaves no poll running and returns to a state the player can act on",
                        stopped && idle, stopped && idle ? "cancelled to NotLinked" : $"busy={!stopped} state={Features.Account.KmhAccountClient.State}"));
+
+                // Mutations: Tick back in DrawContents, or PostClose calling Cancel instead of CloseWithFinalPoll.
+                {
+                    Features.Account.KmhAccountClient.ResetForTest();
+                    Features.Account.KmhAccountClient.SeedWaitingForTest("chal-7", DateTimeOffset.UtcNow.ToUnixTimeSeconds() - 1);
+                    Features.Account.KmhAccountClient.CloseWithFinalPoll();
+                    bool expiredQuiet = !Features.Account.KmhAccountClient.Busy;
+                    const string dlg = "KMHPatch.Dialogs.Dialog_KMHAccount";
+                    bool perFrame = KmhIlReader.CallsMadeBy(dlg, "WindowUpdate").Contains("Tick") && !KmhIlReader.CallsMadeBy(dlg, "DrawContents").Contains("Tick");
+                    bool finalPoll = KmhIlReader.CallsMadeBy(dlg, "PostClose").Contains("CloseWithFinalPoll");
+                    r.Add(("account: the sign-in poll runs once a frame from WindowUpdate, and closing the window polls once more unless the code expired",
+                           expiredQuiet && perFrame && finalPoll, $"expiredQuiet={expiredQuiet} perFrame={perFrame} finalPollOnClose={finalPoll}"));
+                }
 
                 bool signOutCancelled = true;
                 bool signOutDone;
@@ -8624,6 +8851,73 @@ namespace KMHPatch.Diagnostics
             bool ordered = rendered.StartsWith(DisplayName, StringComparison.Ordinal)
                         && rendered.Contains("RimWorld Together 26.8.31.1");
             r.Add(("text: the confirmation names the server first and the version second", ordered, rendered));
+
+            // English-only text reaches German and Spanish players as English.
+            try
+            {
+                string root = System.Linq.Enumerable.FirstOrDefault(System.Linq.Enumerable.OfType<KMHPatchMod>(Verse.LoadedModManager.ModHandles))?.Content?.RootDir ?? "";
+                Dictionary<string, string> Keyed(string lang)
+                {
+                    string file = System.IO.Path.Combine(root, "Languages", lang, "Keyed", "KMH.xml");
+                    if (!System.IO.File.Exists(file)) return null;
+                    var doc = new System.Xml.XmlDocument();
+                    doc.Load(file);
+                    var d = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (System.Xml.XmlNode n in doc.DocumentElement.ChildNodes)
+                        if (n.NodeType == System.Xml.XmlNodeType.Element) d[n.Name] = n.InnerText;
+                    return d;
+                }
+                string Holes(string s)
+                {
+                    var set = new SortedSet<string>(StringComparer.Ordinal);
+                    foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(s ?? "", @"\{\d+\}")) set.Add(m.Value);
+                    return string.Join(",", set);
+                }
+                Dictionary<string, string> en = Keyed("English");
+                var gaps = new List<string>();
+                foreach (string lang in new[] { "German", "Spanish" })
+                {
+                    Dictionary<string, string> t = Keyed(lang);
+                    if (en == null || t == null) { gaps.Add($"{lang}: no keyed file under {root}"); continue; }
+                    foreach (KeyValuePair<string, string> kv in en)
+                        if (!t.TryGetValue(kv.Key, out string said)) gaps.Add($"{lang} lacks {kv.Key}");
+                        else if (Holes(said) != Holes(kv.Value)) gaps.Add($"{lang} {kv.Key} has {Holes(said)}, English {Holes(kv.Value)}");
+                    foreach (string k in t.Keys) if (!en.ContainsKey(k)) gaps.Add($"{lang} has {k}, English does not");
+                }
+                foreach ((string key, string english) in UI.KmhServerText.Known)
+                    if (en == null || !en.TryGetValue(key, out string written) || written != english) gaps.Add($"English {key} is not the server's words");
+                r.Add(("text: every English line has a German and a Spanish one with the same placeholders, and the server's sentences are written as the server writes them",
+                       gaps.Count == 0, gaps.Count == 0 ? $"{en?.Count ?? 0} lines" : $"{gaps.Count}: " + string.Join("; ", gaps.GetRange(0, Math.Min(6, gaps.Count)))));
+            }
+            catch (Exception ex) { r.Add(("text: the keyed files could be read", false, ex.Message)); }
+
+            // The server writes English; its sentences of this release are found whole, their parts made inert, anything else left alone.
+            {
+                var missed = new List<string>();
+                for (int i = 0; i < UI.KmhServerText.Known.Length; i++)
+                {
+                    string sample = System.Text.RegularExpressions.Regex.Replace(UI.KmhServerText.Known[i].English, @"\{\d+\}", "7");
+                    if (UI.KmhServerText.Match(sample, out _) != i) missed.Add(UI.KmhServerText.Known[i].Key);
+                }
+                int nested = UI.KmhServerText.Match("Build failed: A quest site holds that tile.", out string[] outer);
+                bool inner = outer.Length == 1 && UI.KmhServerText.Match(outer[0], out _) >= 0;
+                string marked = UI.KmhServerText.Localize("that video is over this server's <size=99>9</size> MB limit");
+                bool inert = marked.IndexOf('<') < 0 && marked.Contains("‹size=99›");
+                string other = "Nothing this table knows <b>";
+                bool untouched = UI.KmhServerText.Localize(other) == other && UI.KmhServerText.Match("this server does not convert video right now!", out _) < 0;
+                // Mutation: drop the Localize call at any one of these.
+                bool wired = KmhIlReader.CallsMadeBy("KMHPatch.SubProtocol.KmhHandshakeHandler", "OnNotice").Contains("Localize")
+                          && KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.ChatVideoPrepare", "OnPrepared").Contains("Localize")
+                          && KmhIlReader.CallsMadeBy("KMHPatch.Features.OfflineNotices.NotificationHandler", "Title").Contains("Localize")
+                          && KmhIlReader.CallsMadeBy("KMHPatch.Features.OfflineNotices.NotificationHandler", "Body").Contains("Localize")
+                          && KmhIlReader.CallsMadeBy("KMHPatch.Features.Treasury.TreasuryHandler", "OnDepositApproval").Contains("Localize")
+                          && KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.ChatVideoServer", "OnResolved").Contains("Localize")
+                          && KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.ChatMediaRefreshClient", "OnRefreshed").Contains("Localize")
+                          && KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.ChatMediaClient", "OnMeta").Contains("Localize");
+                r.Add(("text: the server's sentences of this release are each recognised, a refusal inside \"Build failed\" too, in notices and video replies; their parts come out inert, other text as sent",
+                       missed.Count == 0 && nested >= 0 && inner && inert && untouched && wired,
+                       $"unrecognised {missed.Count} ({string.Join(", ", missed.GetRange(0, Math.Min(4, missed.Count)))}), nested {nested >= 0 && inner}, inert {inert} ({marked}), untouched {untouched}, wired {wired}"));
+            }
         }
 
         // Global Chat talks to Global directly, so none of this may depend on a server connection.
@@ -8791,6 +9085,58 @@ namespace KMHPatch.Diagnostics
                            StringComparison.OrdinalIgnoreCase) >= 0
                        && Features.Global.GlobalChatClient.Explain("KMH-GCH-905").Length > 0
                        && Features.Global.GlobalChatClient.Explain("").Length == 0, ""));
+
+                Features.Global.GlobalChatClient.TakeFailedDraft();
+                // Driven as a send's answer arrives: a refusal, then a yes that must leave nothing behind.
+                Features.Global.GlobalChatClient.Answered("selftest draft", new Features.Global.GlobalHttp.Result { Ok = false, Status = 403, ErrorCode = "KMH-GCH-905" });
+                Features.Global.GlobalChatClient.Answered("selftest taken", new Features.Global.GlobalHttp.Result { Ok = true, Status = 200 });
+                string back = Features.Chat.ChatPanel.WithFailedDraft(""), again = Features.Global.GlobalChatClient.TakeFailedDraft();
+                bool explained = Features.Global.GlobalChatClient.Explain(Features.Global.GlobalChatClient.Unreachable).Length > 0;
+                bool sendWired = KmhIlReader.CallsMadeBy("KMHPatch.Features.Global.GlobalChatClient", "Send").Contains("Answered");
+                bool panelRestores = KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.ChatPanel", "DrawBody").Contains("WithFailedDraft");
+                bool headerShowsGlobal = KmhIlReader.CallsMadeBy("KMHPatch.Features.Comms.Dialog_KMHComms", "DrawContents").Contains("get_Badge");
+                r.Add(("global chat: a message Global refused or never got is reported, its words return to the box once, and the header shows Global Chat's own connection",
+                       back == "selftest draft" && again.Length == 0 && explained && sendWired && panelRestores && headerShowsGlobal,
+                       $"draft back={back == "selftest draft"} only once={again.Length == 0} unreachable explained={explained} send reports={sendWired} "
+                     + $"panel restores={panelRestores} header badge={headerShowsGlobal}"));
+
+                var linkedLine = Features.Chat.GlobalChatBridge.ToMessage(new Features.Global.GlobalChatEntry
+                    { MessageId = "m-linked", UserId = "u-linked", Username = "Linked1", Body = "x", OriginServerName = "Discord", RelaySource = "discord_linked", SentAtUnix = 1 });
+                var unlinkedLine = Features.Chat.GlobalChatBridge.ToMessage(new Features.Global.GlobalChatEntry
+                    { MessageId = "m-free", UserId = "", Username = "Wanderer", Body = "x", OriginServerName = "Discord", RelaySource = "discord", SentAtUnix = 1 });
+                r.Add(("global chat: a Discord member who linked their account shows as that verified account with the Discord mark; anyone else stays unverified",
+                       linkedLine.FromDiscord && linkedLine.SenderVerified && linkedLine.SenderGlobalId == "u-linked"
+                       && unlinkedLine.FromDiscord && unlinkedLine.UnverifiedSender && unlinkedLine.SenderGlobalId.Length == 0,
+                       $"linked: discord={linkedLine.FromDiscord} verified={linkedLine.SenderVerified} id={linkedLine.SenderGlobalId}; "
+                     + $"unlinked: discord={unlinkedLine.FromDiscord} unverified={unlinkedLine.UnverifiedSender}"));
+
+                Notifications.KmhNotifications.ResetGlobalToastForTest();
+                DateTime toastAt = DateTime.UtcNow;
+                string toastFirst = Notifications.KmhNotifications.GlobalToast("a", toastAt);
+                string held1 = Notifications.KmhNotifications.GlobalToast("b", toastAt.AddSeconds(2));
+                string held2 = Notifications.KmhNotifications.GlobalToast("c", toastAt.AddSeconds(4));
+                string next = Notifications.KmhNotifications.GlobalToast("d", toastAt.AddSeconds(Notifications.KmhNotifications.GlobalToastSeconds + 1));
+                Notifications.KmhNotifications.ResetGlobalToastForTest();
+                r.Add(("global chat: a busy Global Chat shows one toast per window, and the next one counts the lines it held back",
+                       toastFirst == "a" && held1 == null && held2 == null && next != null && next.StartsWith("d") && next.Contains("2"),
+                       $"first={toastFirst ?? "held"} then={held1 ?? "held"},{held2 ?? "held"} next={next ?? "held"}"));
+
+                KMHPatchSettings st = KMHPatchMod.Settings;
+                long hadMark = st?.GlobalChatReadThrough ?? 0;
+                bool unreadKept = false, oldRead = false;
+                if (st != null)
+                {
+                    long mark = DateTime.UtcNow.Ticks + TimeSpan.TicksPerSecond;
+                    st.GlobalChatReadThrough = mark;
+                    Features.Chat.ChatCache.Append(new Features.Chat.Dto.ChatMessage { Id = mark - 5, Channel = Features.Chat.ChatChannels.Global, FromUsername = "SelfTest", Body = "read before" }, notify: false);
+                    Features.Chat.ChatCache.Append(new Features.Chat.Dto.ChatMessage { Id = mark + 5, Channel = Features.Chat.ChatChannels.Global, FromUsername = "SelfTest", Body = "came while closed" }, notify: false);
+                    unreadKept = Features.Chat.ChatCache.Unread(Features.Chat.ChatChannels.Global) >= 1;
+                    Features.Chat.ChatCache.RemoveWhere(Features.Chat.ChatChannels.Global, m => m.Id == mark + 5 || m.Id == mark - 5);
+                    oldRead = true;
+                    st.GlobalChatReadThrough = hadMark;
+                }
+                r.Add(("global chat: lines newer than what was read the last time the game ran stay unread when history loads",
+                       st != null && unreadKept && oldRead, st == null ? "no settings" : $"unread after a history load past the mark={unreadKept}"));
 
                 bool distinct = Features.Chat.ChatChannels.IsGlobal(Features.Chat.ChatChannels.Global)
                              && !Features.Chat.ChatChannels.IsGlobal(Features.Chat.ChatChannels.Server)

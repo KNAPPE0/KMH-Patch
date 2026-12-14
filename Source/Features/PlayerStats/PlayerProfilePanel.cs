@@ -58,6 +58,8 @@ namespace KMHPatch.Features.PlayerStats
 
         private List<(string title, int rank, int total, bool reported)> _ranks; private string _ranksKey = "";
 
+        private DateTime _askedUtc = DateTime.MinValue;
+
         public PlayerProfilePanel(string username, string focusColonist = null, string colonistId = null) => Focus(username, focusColonist, colonistId);
 
         // Retargets in place, so clicking down a board never stacks windows.
@@ -71,7 +73,7 @@ namespace KMHPatch.Features.PlayerStats
             else if (!same) _tab = Tab.Overview;
             if (!same) { _scroll = Vector2.zero; _colScroll = Vector2.zero; CloseChild(); }
             // Asked only when old: a click down the board must not send a request per row.
-            if ((DateTime.UtcNow - PlayerStatsCache.LastUpdatedUtc).TotalSeconds > 15) PlayerStatsHandler.RequestSnapshot();
+            if ((DateTime.UtcNow - PlayerStatsCache.LastUpdatedUtc).TotalSeconds > 15) { PlayerStatsHandler.RequestSnapshot(); if (_askedUtc == DateTime.MinValue) _askedUtc = DateTime.UtcNow; }
             if ((DateTime.UtcNow - ColonistRosterCache.LastUpdatedUtc).TotalSeconds > 15) PlayerStatsHandler.RequestColonistRoster();
         }
 
@@ -111,7 +113,13 @@ namespace KMHPatch.Features.PlayerStats
             if (e == null)
             {
                 Rect msg = new Rect(0f, y + 4f, r.width, 40f);
-                if (PlayerStatsCache.LastUpdatedUtc == DateTime.MinValue) DialogLayout.DrawWaiting(msg, KmhText.Get("KMH_PP_Asking", "Asking the server for player stats…"));
+                if (PlayerStatsCache.LastUpdatedUtc == DateTime.MinValue)
+                {
+                    string asking = KmhText.Get("KMH_PP_Asking", "Asking the server for player stats…");
+                    bool late = _askedUtc != DateTime.MinValue && (DateTime.UtcNow - _askedUtc).TotalSeconds >= 15;
+                    if (!late && Window_KMHBase.FeatureOff("standings") == null) DialogLayout.DrawWaiting(msg, asking);
+                    else DialogLayout.LabelWrapped(0f, y + 4f, r.width, "<color=#A9AFB9>" + Window_KMHBase.WaitingText("standings", late, asking) + "</color>");
+                }
                 else DialogLayout.LabelWrapped(0f, y + 4f, r.width, "<color=#A9AFB9>" + KmhText.Get("KMH_PP_NoStats", "No stats for this player on this server yet.") + "</color>");
                 return close;
             }
@@ -424,7 +432,7 @@ namespace KMHPatch.Features.PlayerStats
                     foreach (Seasons.Dto.SeasonRecordDto rec in arch.ServerRecords ?? new List<Seasons.Dto.SeasonRecordDto>())
                     {
                         if (rec == null || !KmhSession.Same(rec.Holder, e.Username)) continue;
-                        R($"<b>{rec.Category}</b>  " + Muted("· " + KmhDisplayText.Inert(rec.Detail)
+                        R($"<b>{Leaderboards.LeaderboardText.RecordCategory(rec.Category)}</b>  " + Muted("· " + Leaderboards.LeaderboardText.RecordDetail(rec.Detail)
                           + (rec.Season > 0 ? " · " + KmhText.Get("KMH_PP_SeasonLower", "season {0}", rec.Season) : "")));
                         held++;
                     }
@@ -439,7 +447,7 @@ namespace KMHPatch.Features.PlayerStats
                         foreach (Seasons.Dto.SeasonRecordDto rec in past.Records)
                         {
                             if (rec == null || !KmhSession.Same(rec.Holder, e.Username)) continue;
-                            R(KmhText.Get("KMH_PP_Season", "Season {0}", past.Season) + sep + $"<b>{rec.Category}</b>  " + Muted("· " + KmhDisplayText.Inert(rec.Detail)));
+                            R(KmhText.Get("KMH_PP_Season", "Season {0}", past.Season) + sep + $"<b>{Leaderboards.LeaderboardText.RecordCategory(rec.Category)}</b>  " + Muted("· " + Leaderboards.LeaderboardText.RecordDetail(rec.Detail)));
                             placed++;
                         }
                     }

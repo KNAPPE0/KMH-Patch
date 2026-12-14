@@ -88,7 +88,7 @@ namespace KMHPatch.Features.Chat
 
             if (!ChatVideoServer.Available)
             {
-                _byId[id] = new Entry { WatchUrl = watchUrl, Error = "Can't play here: this server does not serve video" };
+                _byId[id] = new Entry { WatchUrl = watchUrl, Error = CantPlay(UI.KmhText.Get("KMH_YouTube_NoVideo", "this server does not serve video")) };
                 return;
             }
 
@@ -107,12 +107,15 @@ namespace KMHPatch.Features.Chat
             string id = VideoIdOf(watchUrl);
             if (id.Length == 0 || !_byId.TryGetValue(id, out Entry e)) return null;
             if (e.Download != null)
-                return $"Downloading… {Mathf.RoundToInt(e.Download.Progress * 100f)}% ({e.Download.Megabytes} MB) - click to stop";
-            if (e.Queued != null) return "Waiting for another download to finish… - click to cancel";
-            if (StillStopping(e.Stopping)) return "Stopping…";
-            if (e.Loading) return "The server is fetching it…";
+                return UI.KmhText.Get("KMH_VideoPrep_DownloadingPct", "Downloading… {0}% ({1} MB){2} - click to stop",
+                                      Mathf.RoundToInt(e.Download.Progress * 100f), e.Download.Megabytes, "");
+            if (e.Queued != null) return UI.KmhText.Get("KMH_VideoPrep_Queued", "Waiting for another download to finish…{0} - click to cancel", "");
+            if (StillStopping(e.Stopping)) return UI.KmhText.Get("KMH_YouTube_Stopping", "Stopping…");
+            if (e.Loading) return UI.KmhText.Get("KMH_VideoPrep_Fetching", "The server is fetching it…");
             return e.Error;
         }
+
+        private static string CantPlay(string why) => UI.KmhText.Get("KMH_VideoPrep_CantPlay", "Can't play here: {0}", why);
 
         public static bool CanStop(string watchUrl)
         {
@@ -135,7 +138,7 @@ namespace KMHPatch.Features.Chat
             e.Queued = null;
             e.Loading = false;
             e.PlayWhenReady = false;
-            e.Error = "Stopped.";
+            e.Error = UI.KmhText.Get("KMH_YouTube_Stopped", "Stopped.");
             KmhLog.Info($"YouTube: {id} - stopped by the player");
         }
 
@@ -185,7 +188,7 @@ namespace KMHPatch.Features.Chat
                     && Time.realtimeSinceStartup - e.AskedAt > ServerWaitSeconds)
                 {
                     ChatVideoServer.Forget(e.WatchUrl);
-                    e.FromServer.Error = "the server did not answer";
+                    e.FromServer.Error = UI.KmhText.Get("KMH_YouTube_NoAnswer", "the server did not answer");
                     e.FromServer.Done  = true;
                 }
                 if (e.FromServer == null || !e.FromServer.Done) continue;
@@ -198,7 +201,7 @@ namespace KMHPatch.Features.Chat
                 {
                     e.Loading = false;
                     KmhLog.Warn($"YouTube: the server could not serve {kv.Key} - {got.Error}");
-                    e.Error = "Can't play here: " + got.Error;
+                    e.Error = CantPlay(UI.KmhServerText.Localize(got.Error));
                     return;
                 }
 
@@ -225,7 +228,7 @@ namespace KMHPatch.Features.Chat
                 if (got.Error.Length > 0)
                 {
                     KmhLog.Warn($"YouTube: could not pull down {kv.Key} - {got.Error}");
-                    e.Error = "Can't play here: " + got.Error;
+                    e.Error = CantPlay(got.Error);
                     return;
                 }
 

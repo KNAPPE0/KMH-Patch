@@ -3,18 +3,306 @@
 All notable changes to the KMH: Colony Nexus client mod (called KMH Patch before v1.3.1). Versions follow the
 KMH build number shared with the Colony Nexus Server Addon.
 
+## v1.4.0.1, build rel-308
+
+Colony Nexus v1.4.0.1. Its exact build identifier is rel-308 (the same build as the rel-308 server addon); it replaces
+build rel-307, which stays downloadable but is superseded. Together with the rel-307 notes below, this section lists
+every change from v1.4.0. No new settings.
+
+**Compatibility.** It speaks Colony Nexus protocol v4, so the server and its players must both be on v1.4.0.1 rel-308
+(see Builds). Protocol compatibility is separate from save compatibility: saves stay compatible both ways.
+**Tested** with RimWorld 1.7 on RimWorld Together 26.11.21.1 (real games) and 26.11.2.1 (the server's in-process
+checks), and RimWorld 1.6 on RimWorld Together 26.10.15.1. RimWorld Together 26.10.20.1 is supported but was not
+tested for this build.
+
+**Final hardening round:** a server save on Windows no longer fails while a backup is copying the same file; gifts
+and trades get the fixes under "Trades, gifts and the market" (the gift re-offer and counter-offer fixes use a new
+protocol v4 message); guild contribution records under "Guilds, contracts and rankings".
+
+**The last planned release for RimWorld 1.6.** This build supports RimWorld 1.6 and 1.7 alike. Later versions of
+Colony Nexus will support RimWorld 1.7 only; v1.4.0.1 and its downloads stay available for 1.6 players.
+
+### Builds
+
+- **The server browser shows each server's exact build**, such as 1.4.0.1 (rel-308), and says when it is older than
+  yours (what was added since is off there) or newer (it may ask you to update). Servers from before rel-308 report
+  their version alone. Before, every v1.4.0 and v1.4.0.1 server read 1.4.0.
+- **The Colony Nexus protocol is now v4.** v1.4.0 and rel-307 speak v3, and the two do not mix. An older copy of the
+  mod on a rel-308 server is refused with its own message: "This server runs a newer Colony Nexus ... Update Colony
+  Nexus through the Steam Workshop and restart RimWorld". This build on a v1.4.0 or rel-307 server says "This server
+  runs an older Colony Nexus ... Ask the server owner to update", and the server browser marks such servers as
+  protocol-mismatched. Saves and player data are not affected.
+- **A server that refuses an outdated build says why**, in your language (English, German or Spanish).
+- Your game's log names each server's build the first time you join it.
+
+### Videos in chat
+
+- **Videos in any common format play in the game**, within the server's limits (10 minutes and 1024 MB by default).
+  MP4, WebM, MOV, MKV and AVI files with H.264, HEVC, VP8, VP9 or AV1 pictures, including HDR, phone videos (portrait,
+  variable frame rate) and videos without sound. RimWorld itself plays only a few of these, so the server you are on
+  converts the rest into one your game plays (MP4 with H.264 and AAC; WebM with VP8 on RimWorld 1.6 for Linux), judged
+  from the file itself rather than its name.
+- **This works in every chat:** server and guild chat, Global Chat, direct messages on a server and across servers,
+  and Discord attachments. Conversion is done by the server you are playing on, so videos play while you are on a
+  rel-308 server; on the main menu and on older servers they stay links you can open.
+- **Click a video to play it.** It shows its progress (fetching, converting, downloading), then a thumbnail and its
+  length. A video that cannot be played says why and offers Retry, and Open in browser for a web link.
+- A Discord attachment whose link expired, video or picture, is fetched again with a fresh link, for players allowed
+  to see that channel.
+- Retry clears the old error, phone (portrait) videos show their thumbnail, and a server reached by an IPv6 address
+  plays videos too.
+- The server needs its media tools (yt-dlp, ffmpeg and ffprobe), which its setup now installs by default.
+- **A video's sound follows RimWorld's master volume once.** It was applied twice, so at half volume a video played at
+  a quarter, and at low settings it was barely audible.
+- **The seek bar now shows on RimWorld 1.7**, where it was hidden.
+- **Without an H.264 decoder** (for example on a Windows N edition), a video is fetched again in VP8: on RimWorld 1.6
+  with sound, on RimWorld 1.7 without sound and marked "no sound". This fallback has not been tested on Linux or macOS.
+
+### Global Chat
+
+- **Global Chat keeps its messages when you join, leave or switch servers.** In build rel-307 joining a server emptied
+  Global Chat in your game, which then said "No messages yet" until someone wrote again; nothing was lost on Global.
+- **Global Chat shows its own connection** (connected, connecting, reconnecting, unreachable) in Communications and on
+  the main menu. Before, the header showed the server's connection, so it could read "waiting" while Global Chat worked.
+- **A message Global Chat did not take is reported, and its words go back into the box** so you can send it again.
+- **The main menu's Global Chat button shows how many accounts have Global Chat open right now**, counting each
+  account once however many games it has open (test accounts included).
+- **A busy Global Chat no longer buries you in notifications:** at most one every ten seconds, the next one saying how
+  many more arrived. A message that mentions you always shows at once.
+- **Global Chat messages that arrived while your game was closed show as unread.**
+- **Global Chat can be joined to the official Colony Nexus Discord's Global Chat channel**, once that relay is
+  switched on, from the main menu as much as from any server. What you write appears there, and what members write
+  there appears in Global Chat, marked as from Discord. A member who linked their Colony Nexus account appears as that
+  account; anyone else is shown as an unverified Discord member and can never take a player's or staff member's name.
+  Pictures and videos posted there arrive as Discord links that stop working after about a day; videos play while you
+  are on a rel-308 server. Global Chat keeps working if Discord is down. The relay is paced to Discord's limits and
+  marks each line so a retry is not posted twice; a second line sent quickly is no longer dropped, and lines after a
+  pause are no longer skipped. After an outage it carries across only the last 15 minutes in each direction, and it
+  never replays older Discord history. Deleting a line on one side does not delete it on the other.
+
+### Sites
+
+- **You can assign several colonists to one site.** Assign stays available until you reach the server's per-player
+  limit (three by default, set by the server owner) or the site's housing is full, and the Sites window shows how many of
+  your colonists work there. Before, it disappeared after your first colonist.
+- **A colonist moves into a site only once the server has accepted them.** If the server refuses, or the request never
+  arrives, the colonist stays with their caravan and the game says so. Before, the colonist moved in at once and the
+  game reported success before the server answered.
+- **Recall all brings every one of your colonists home**, not only the first. A colonist that cannot be brought back
+  keeps their place at the site instead of being dropped, and the window tells you.
+- **Two players' colonists can work the same site even when their games gave them the same internal id.** Before, the
+  second was refused as "already working this site for another player".
+- A colonist enters a site only from a caravan on the site's tile; an acceptance that arrives after the caravan moved
+  on no longer pulls the colonist out of it.
+- **Remove site checks first, then recalls.** A site with stored goods, or a guild site you lack the rank for, is
+  refused before anyone is recalled.
+- When housing is demolished or a guild perk is lost, workers above the new limit pause until a place is free, instead
+  of producing on. A site's output no longer fills the deliveries you are owed; past half of that list it goes to your
+  vault, so your own withdrawals still go through.
+- **Sites and the guild hall go on the planet's surface only.** With Odyssey, a tile picked in orbit, a caravan in orbit
+  or a colony in orbit is refused with a message before anything is sent or paid; a guild founded while every colony
+  is in orbit starts without a hall. Before, the site was built, and charged for, on the unrelated surface tile with
+  the same number.
+
+### Quest sites
+
+- **On a rel-308 server, every player's quest sites show on everyone's world map.** This covers quest sites (the world
+  sites a quest creates), not every quest object: peace talks and other quest objects stay private. Another player's
+  quest site appears
+  as a marker naming its owner. Nothing in it can be entered, attacked or looted, and it shows no objective, reward or
+  contents; the quest stays in its owner's game. While it lasts, your game (client-side) does not let you settle, land a
+  gravship or pods to found a colony, or build a site or outpost on its tile, and your own new quest sites avoid those
+  tiles. Server-enforced: the server refuses Colony Nexus sites, outposts, guild halls and map objects there, and, with
+  RimWorld Together 26.10.15.1 or newer, a new settlement too. Client-only: RimWorld Together's own site building, and
+  settlements on servers running older RimWorld Together generations. A quest site appears for the others as soon as
+  it is created and disappears as soon as it ends; a join brings the current list. Quest sites
+  made before the server's update keep their maps, colonists, loot and progress, become their owners' markers for
+  everyone else, and are no longer handed to other players as copies they could enter. On an older server your quest
+  sites stay private, as in rel-307.
+- **Finishing a quest site no longer disconnects you on a v1.4.0 or plain RimWorld Together server.** Build rel-307
+  keeps your quest sites off the server but still told it when one ended, and a server without the v1.4.0.1 add-on
+  disconnects a player who removes a site it never had (an "illegal action"), for example on the way home from a won
+  fight. Your game now reports a finished quest site only when the server listed it when you joined.
+
+### Fixed
+
+- **Colony Nexus's per-frame work runs in full again.** In build rel-307 the last few steps never ran: loading other
+  players' settlement icons before the first world update, and keeping site and road markers current while the game is
+  paused or on the world map (they were updated only while time ran or when the server sent a new list).
+- **Things that come back to you by drop pod no longer crash through a roof.** A send that was refused or never
+  answered, and gifts that came back, landed on the trade drop spot even when it was indoors, breaking through the roof
+  above it. They now land in the open nearby.
+- Site and road markers and quest-site markers are no longer updated while a world loads (RimWorld 1.7 loads it on
+  another thread); they catch up as soon as the load ends.
+- **Logging in does less work, and your game log no longer fills with false "Removed settlement" warnings.** RimWorld
+  Together's login cleanup re-ran its whole settlement check once for every settlement in the world. Each time it tried
+  again to remove the objects Colony Nexus keeps (for example Odyssey's orbital settlements) and reported them as
+  removed: about 2,400 warnings with stack traces per login on a world with ten orbital settlements. Now each check runs
+  once per login, and the objects Colony Nexus keeps are left out of RimWorld Together's list, so they are neither
+  retried nor reported. The objects were always kept. Anything RimWorld Together really removes is still removed and
+  reported.
+- **A crash right after a gravship landing could bring the colony back without its colonists.** The landing was saved
+  at once, while its arrival was still playing and before the colonists and the grav engine were on the map. Loading
+  the server's copy after a crash then gave an empty colony. The landing is now saved as soon as the arrival ends, as
+  RimWorld itself does.
+
+### Trades, gifts and the market
+
+- **Market silver or a purchase can no longer be collected twice after a crash.** When the server undoes a market
+  payment, a purchase, a gift or a trade because your game's save never arrived, your next login loads the server's
+  copy of your colony instead of the copy on this computer, which may already hold the silver or item, and keeps
+  doing so until a save from that copy reaches the server. RimWorld Together's own save setting still wins.
+- **Your own copy is kept, checked, before the server's replaces it.** It goes to
+  `SaveData/ColonyNexus/SaveBackups` and is compared byte for byte with what was written; if it cannot be kept, the
+  load stops and you return to the main menu with your copy untouched. It is removed only when the server's copy turns
+  out byte-identical. Otherwise it stays, with a letter saying where, whether yours was further along, at the same
+  point or could not be read; a load cut short is caught at the next start. The newest 10 per colony are kept.
+- **A gift whose sender leaves before saving stays with the sender**, and the sender's next load is the copy that still
+  has it. Before, the sender could load a copy without the things while the gift was dropped.
+- **A second gift with exactly the same contents is no longer thrown away** as a repeat of the first. The server
+  announces each delivery by its own id; your game confirms the ones its save already holds and asks only for the
+  rest, so every copy arrives once and a late re-offer is never placed twice.
+- **A gift is confirmed on RimWorld Together's own connection, right behind the save upload that holds it**, so the
+  server always handles that save first. Before, the confirmation took the Colony Nexus link and could overtake the
+  save; a crash during that upload, or a save that was already uploading when the gift arrived, could then lose it.
+  The same goes for a declined gift and a trade answer; "held" still takes the Colony Nexus link.
+- **Direct trades are paused on servers that keep them off** (the default). A trade request comes back with your
+  things and a notice that trades are off; gifts and both markets still work.
+- **Open trade offers keep their things** (servers that turn direct trades on). "Connection lost. Save game? Yes" puts your own unanswered offer back before
+  it saves. If you leave or crash with an offer open, the server now closes the trade and returns your things, whether
+  or not you chose "Yes"; your next load then uses the server's copy, so play since your last save upload is lost. If
+  the player who made a counter-offer leaves, your original offer comes back to you, and their counter items are owed
+  back to them (their next load uses the server's copy, so the items exist once). A counter-offer for a trade that is
+  no longer open is refused ("This trade is no longer open, so nothing was exchanged"). Your game confirms a trade
+  answer only behind the save that holds it; one it never confirmed is owed back to you. Trades open when the server
+  stops are returned to both sides at its next start. Still open: if the other player accepts at the same moment the
+  counter-offerer disconnects, the counter items can end up with both.
+- **A server holding too many transfers refuses new ones** with your things back and a notice, instead of dropping
+  older stored copies.
+- A gift owed to you while you are away, with its things, is kept until you collect it. A gift that was never
+  delivered to a player who never comes back returns to its sender after 30 days.
+- **A deposit you made from one colony is no longer undone by a save from another of your colonies.** A deposit the
+  server approved whose vault write then failed is held and completed at the server's next start, not dropped.
+- A mail attachment that was withdrawn, returned, or removed by a reset of the sender's data now says so, instead of
+  "returned to sender" in every case.
+
+### Guilds, contracts and rankings
+
+- **Contracts count only between two verified players.** Reputation from a contract needs two different verified
+  accounts, and "Contracts posted" now counts contracts that another player completed, so a free post and cancel, or a
+  contract completed by your own second name, earns nothing.
+- **A contract poster's reset pays work already submitted** from the contract's own escrow, as an approval would; a
+  claim not yet submitted ends, and its claimer is told.
+- Players not seen since a season reset can be invited to a guild and sent mail again.
+- **Leaving a guild as its last member says that it disbands the guild**: the vault comes back to your Treasury, and
+  perks, chat and alliances end. The member's leave text says what stays with the others.
+- Silver handed back when a guild disbands no longer counts as "Silver donated". A member who takes silver back out of
+  the vault no longer keeps credit for it in vault shares. A refunded federation escrow restores the member's
+  contribution credit, a withdrawal by another name of the same Colony Nexus account counts against that account's
+  "Silver donated", and contribution changes are saved at once. The silver itself was always correct; these are
+  records and statistics. Still open: when a different player withdraws a friend's donation, the donor keeps the
+  "Silver donated" credit (statistic only).
+- A new guild's hall is never placed on another player's quest-site tile.
+
+### Notices and windows
+
+- **Economy notices no longer arrive as a pile of letters.** While you are online, at most one letter a minute is
+  shown; a burst of sales, outbids or mail arrives as one letter that says how many. Guild and direct-message pop-ups
+  show at most one every ten seconds per conversation.
+- **Windows for a feature the server has turned off say so** instead of loading forever: the guild hall, leaderboards,
+  player profiles, the market, auctions, the Want Board and the Quest Board. RimWorld Together's own Guild and
+  Leaderboard buttons open its own windows when Colony Nexus's are off.
+- A window waiting for the server says when no answer has come, and the admin's server settings no longer stay locked
+  after a lost reply; your edits are kept so you can press Apply again.
+- **RimWorld 1.7 no longer cuts off the last line of text with bold words** in chat, the account window and the
+  Config Enforcement windows.
+- A refused join now tells you why on the main menu; the message no longer vanishes with the connection.
+
+### Direct messages across servers
+
+- **New direct messages from other servers raise a notification**, naming the sender and how many arrived.
+- Closing Communications on such a conversation stops marking its new messages as read.
+- Pop out on such a conversation no longer sends your message to the game server instead of through Global.
+- Older messages you loaded stay when new ones arrive.
+
+### Vault and guild storage
+
+- **Stacks of the same item now merge in storage and show as one entry.** Food, meat, medicine and other stacks that
+  differed only in when they were made (or where they lay) were kept as separate 75-unit entries. Items that really
+  differ (quality, material, ingredients, food poisoning, quest items) still stay apart; wear is averaged when stacks
+  merge. A withdrawal takes from several stacks when one is not enough.
+
+### Food in the Treasury, guild vault, market, auctions and mail
+
+- **Meals say what they are made of and how fresh they are.** Wherever the economy windows list goods (your Treasury,
+  the item picker, the guild vault, the Marketplace, auctions and mail), food is followed by a short grey note with its
+  ingredients and when it spoils, for example "· rice, corn · spoils in 4.5d". A row holding stacks of different
+  freshness shows the range from the freshest to the stalest ("spoils in 1.2d-4.5d"), never an average, and food
+  that has begun to rot says so. The tooltip lists the same in RimWorld's own words. Gear and other goods look as
+  before.
+- **Search finds ingredients.** The filter boxes of the item picker, the Marketplace and auctions also match ingredient
+  names, so "rice" finds every meal made with rice.
+- **Meals made of different things stay apart.** A meal of meat and rice and one of corn are two rows you can tell
+  apart and buy on their own, even where RimWorld would stack them. Stacks of the same meal are one row, however many
+  physical stacks it spans.
+- **Nothing to redo after updating.** Food deposited or listed with v1.4.0 shows its ingredients and freshness straight
+  away, read from what the server already holds; food stored without any freshness record shows as fresh, the state it
+  is delivered in. An older server simply sends no notes, and nothing is guessed.
+
+### Sign-in and Discord
+
+- **A game on another PC, or after a reinstall, gets this server's outage key at its next sign-in**, instead of up to a
+  day later. That key is what lets you keep playing on the server while Colony Nexus Global is unreachable.
+- **Linking or unlinking Discord during a game reaches the server at once.** If Colony Nexus Global is busy or
+  unreachable, your game tries again a few times at the pace Global asks for; otherwise the server learns of it at your
+  next join.
+- **An expired sign-in says so**: "Your Colony Nexus sign-in has expired. Sign in with Steam again under Account &
+  links." Before, every join only read "unconfirmed".
+- **Prepare and join:** a moment when Colony Nexus Global does not answer is waited out instead of reported as a change
+  to the server's mod list; a second Prepare and join in one session works; after "Don't join yet" a Join now button
+  is offered; and Retry after a restart can restart again when the setup did not load. Old RimWorld Together downloads
+  are cleaned up, keeping the one in use and the two newest.
+- A Discord link finished in the browser after the game stopped waiting is picked up the next time you open Account &
+  links.
+- Unlinking Discord is refused while your account is muted or banned in Global Chat, with a message saying so.
+- Your game no longer sends your Steam name to Colony Nexus Global for the username suggestion.
+
+### Servers that keep their address private
+
+- **You can join a Colony Nexus server that keeps its address private with RimWorld Together's own Direct Connect**,
+  signed in and verified as through the browser, also when you type the server's address as a name. Before, only the
+  bare IP address worked, and the server told you to use the browser, which cannot join such a server.
+- **Where the browser cannot join a server, it says why**: its owner keeps the address private, so ask them for it and
+  use Direct Connect. If your address still cannot be matched, the message names the owner to ask, never the browser.
+- **The server's sign-in messages are shown in your language** (English, German or Spanish).
+- Connected Treasury withdrawals on such a server are matched the same way as joins.
+
+### Languages and What's New
+
+- **Everything new in this build is in English, German and Spanish**, and so are the sign-in texts of build rel-307,
+  which shipped in English only.
+- **Much more of Colony Nexus is now translated**: Welcome, the tutorial guide, About, the Quest Board, Sites, Treasury,
+  guilds, the market, auctions, the Want Board, Prepare and join, Account & links, Config Enforcement's player windows, the colonist
+  profile, Roadworks and the admin windows.
+- **Most server messages are shown in your language.** The server writes in English; your game now translates most of
+  its notices, letters and refusals about the economy, guilds, sites, roads, chat, videos, quest sites and sign-in.
+  Not everything is translated: item names and amounts inside them stay in English, a message your game does not know
+  is shown as written, and the admin's Config Enforcement window is still English.
+- **What's New opens once for this build**, even though the version number has not changed.
+
 ## v1.4.0.1
 
 Steam sign-in for Colony Nexus servers, and RimWorld Together synchronization fixes for v1.4.0 (build rel-307, the same
-build as the v1.4.0.1 server addon). It still speaks protocol v3 and plays on v1.4.0 and v1.3.1 servers once you are
-signed in. The save, restart and transfer fixes need the server addon on v1.4.0.1 too. No new settings. Saves stay
+build as the v1.4.0.1 server addon). Build rel-307 still spoke protocol v3 and played on v1.4.0 and v1.3.1 servers once
+you were signed in; build rel-308 speaks protocol v4 (see above). The save, restart and transfer fixes need the server addon on v1.4.0.1 too. No new settings. Saves stay
 compatible both ways.
 
 ### Steam sign-in
 
 - **Colony Nexus servers now admit only players signed in with Steam.** Sign in once under Account & links and Colony
-  Nexus keeps you signed in on this PC. Until then, joining a Colony Nexus server, the server browser, Global chat and
-  friends stay locked, and the account window asks you to sign in. Single-player RimWorld and RimWorld Together's own
+  Nexus keeps you signed in on this PC. Until then, joining a Colony Nexus server, Global chat and friends stay locked,
+  and the account window asks you to sign in. The server browser still lists servers without a sign-in; its Join asks
+  you to sign in first. Single-player RimWorld and RimWorld Together's own
   features are not affected.
 - **A v1.4.0.1 server admits only this release.** It refuses an older client with a message asking you to update.
 - **Players who share an internet address can all join.** Colony Nexus Global confirms only so many joins a minute
@@ -75,7 +363,8 @@ compatible both ways.
   30 s.
 - **A crash right after receiving a gift could lose it.** The client confirmed the gift before the save that held it,
   and the server then dropped its copy. It now confirms only after that save is uploaded, and saves at once when a
-  gift comes back or is declined. A gift delivered twice is recognised and kept once.
+  gift comes back or is declined. A gift delivered twice is recognised and kept once (rel-308 limits this to a gift the
+  server offers again shortly after you load; see above).
 - **Market silver and purchases could be lost or doubled by a crash.** Collected silver and a bought item now tell the
   server once they are placed and the game saves at once; a v1.4.0.1 server keeps either until that save arrives.
 
@@ -98,7 +387,8 @@ compatible both ways.
   RimWorld Together closed the link after 60 s without a packet; the clock is now reset after a long upload.
 - A connection lost mid-packet now ends the session after 90 s instead of hanging.
 - RimWorld Together re-runs its login sweep once per world object. A kept object is now logged once per login, not
-  hundreds of times.
+  hundreds of times, and RimWorld Together's own "Removed settlement" or "Removed site" line is no longer written for an
+  object that was kept. On a world with ten orbit settlements that was about 2,250 false lines and 4 MB of log per join.
 - The hold for world changes is bounded (20,000 packets, 128 MiB), and changes held from an earlier connection are
   dropped instead of replayed. If the bound is reached, a message after the load says how many changes were missed.
 - Settlement icons load on the main thread, and a settlement with an unset icon is shown instead of hidden.
@@ -122,6 +412,9 @@ compatible both ways.
 - PRIVACY.md now says that a Discord link made with a code on a server shows that Discord name to everyone there, and
   to anyone asking its Discord bot with `!kmh-whois`.
 - What's New describes the hotfix, in English, German and Spanish.
+- **Licence:** a new Section 10 lets the v1.4.0.1 code listed in REUSE-MANIFEST.md be reused for non-commercial
+  projects, with credit and under the conditions it states; everything else stays under the KMH Project Proprietary
+  License. About/LICENSE now matches the repository's LICENSE, and the mod includes REUSE-MANIFEST.md.
 
 ## v1.4.0
 

@@ -40,9 +40,9 @@ namespace KMHPatch.Features.Delivery
 
         // Some of it landed before a stack failed: recorded as received so a replay cannot place it again.
         public static void PartlyDelivered(string desc, string failed)
-            => Notifications.KmhNotifications.Alert("Withdrawal partly delivered",
-                $"Colony Nexus delivered part of {desc}, but {failed} could not be placed. It is not sent again, so nothing is " +
-                "duplicated. Take a screenshot and ask the server owner to restore what is missing.");
+            => Notifications.KmhNotifications.Alert(UI.KmhText.Get("KMH_Grant_PartlyTitle", "Withdrawal partly delivered"),
+                UI.KmhText.Get("KMH_Grant_PartlyBody", "Colony Nexus delivered part of {0}, but {1} could not be placed. It is not sent again, so nothing is " +
+                "duplicated. Take a screenshot and ask the server owner to restore what is missing.", desc, failed));
     }
 
     // A grant is acknowledged once anything of it landed, so a replay never places it twice; nothing placed stays owed.

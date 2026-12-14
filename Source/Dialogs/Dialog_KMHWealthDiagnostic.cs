@@ -28,46 +28,63 @@ namespace KMHPatch.Dialogs
 
         protected override void DrawContents(Rect rect)
         {
-            if (KmhStack.Page(rect, "Colony Nexus storyteller wealth", ref _scroll, Body)) Close();
+            if (KmhStack.Page(rect, KmhText.Get("KMH_WealthDiag_Title", "Colony Nexus storyteller wealth"), ref _scroll, Body)) Close();
         }
 
         private void Body(KmhStack st)
         {
             if (!KmhWealthLedger.Enabled)
             {
-                st.Header("Off-map wealth");
-                st.Label("<color=#C8A24A>The server has turned the wealth feature off, so Colony Nexus adds nothing to threat scaling.</color>");
+                st.Header(KmhText.Get("KMH_WealthDiag_OffMap", "Off-map wealth"));
+                st.Label("<color=#C8A24A>" + KmhText.Get("KMH_WealthDiag_Off", "The server has turned the wealth feature off, so Colony Nexus adds nothing to threat scaling.") + "</color>");
                 return;
             }
 
-            st.Header("Colony Nexus off-map holdings");
+            st.Header(KmhText.Get("KMH_WealthDiag_Holdings", "Colony Nexus off-map holdings"));
 
             List<KeyValuePair<string, float>> parts = KmhWealthLedger.Breakdown();
             float kmh = 0f;
             foreach (KeyValuePair<string, float> p in parts)
             {
                 kmh += p.Value;
-                Money(st, p.Key, p.Value, p.Value <= 0f);
+                Money(st, SourceLabel(p.Key), p.Value, p.Value <= 0f);
             }
 
             st.Gap(6f);
-            Money(st, "Colony Nexus contribution", kmh, false);
+            Money(st, KmhText.Get("KMH_WealthDiag_Contribution", "Colony Nexus contribution"), kmh, false);
 
-            st.Header("Storyteller");
+            st.Header(KmhText.Get("KMH_WealthDiag_Storyteller", "Storyteller"));
             Map map = Find.CurrentMap;
             if (map?.wealthWatcher == null)
             {
-                st.Label("<color=#9A9A9A>No active map.</color>");
+                st.Label("<color=#9A9A9A>" + KmhText.Get("KMH_WealthDiag_NoMap", "No active map.") + "</color>");
                 return;
             }
 
             float vanilla = map.wealthWatcher.WealthTotal;
-            Money(st, "Map wealth (vanilla)", vanilla, false);
-            Money(st, "Read by the storyteller", map.PlayerWealthForStoryteller, false);
+            Money(st, KmhText.Get("KMH_WealthDiag_MapWealth", "Map wealth (vanilla)"), vanilla, false);
+            Money(st, KmhText.Get("KMH_WealthDiag_ReadByStoryteller", "Read by the storyteller"), map.PlayerWealthForStoryteller, false);
 
             st.Gap(6f);
-            st.Label("<color=#9A9A9A>Map wealth is recounted by RimWorld on its own schedule, so it lags a deposit. "
-                   + "The Colony Nexus figure is added on every read and follows the treasury within a second.</color>");
+            st.Label("<color=#9A9A9A>" + KmhText.Get("KMH_WealthDiag_Lag", "Map wealth is recounted by RimWorld on its own schedule, so it lags a deposit. The Colony Nexus figure is added on every read and follows the treasury within a second.") + "</color>");
+        }
+
+        // Source names are ids another mod may register; only the built-in ones have a translation.
+        private static string SourceLabel(string name)
+        {
+            switch (name)
+            {
+                case "Auctions":     return KmhText.Get("KMH_Report_Area_Auctions", name);
+                case "Guild vault":  return KmhText.Get("KMH_WealthDiag_GuildVault", name);
+                case "Mail":         return KmhText.Get("KMH_Report_Area_Mail", name);
+                case "Marketplace":  return KmhText.Get("KMH_Report_Area_Marketplace", name);
+                case "Quests":       return KmhText.Get("KMH_Report_Area_Quests", name);
+                case "Roadworks":    return KmhText.Get("KMH_Report_Area_Roadworks", name);
+                case "Site storage": return KmhText.Get("KMH_WealthDiag_SiteStorage", name);
+                case "Treasury":     return KmhText.Get("KMH_Report_Area_Treasury", name);
+                case "Want Board":   return KmhText.Get("KMH_Report_Area_WantBoard", name);
+                default:             return KmhDisplayText.Inert(name ?? "?", 60);
+            }
         }
 
         private static void Money(KmhStack st, string label, float value, bool dim)

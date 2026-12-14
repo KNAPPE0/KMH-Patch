@@ -52,6 +52,8 @@ namespace KMHPatch.Features.Roadworks
         {
             WorldComponent_KMHRoads c = _instance;
             if (c == null || Find.World == null || Find.WorldGrid == null) return;
+            // Not during a load; the per-frame driver catches up once it ends.
+            if (LongEventHandler.AnyEventNowOrWaiting) return;
             if (RealTime.LastRealTime - c._lastRealTime < minIntervalSeconds) return;
             c._lastRealTime = RealTime.LastRealTime;
             c.Reconcile();

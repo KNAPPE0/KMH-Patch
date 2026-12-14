@@ -27,14 +27,14 @@ namespace KMHPatch.Features.Guilds
 
         protected override void DrawContents(Rect rect)
         {
-            float y = DialogLayout.DrawTitle(rect, "Join a guild");
+            float y = DialogLayout.DrawTitle(rect, KmhText.Get("KMH_GH_JoinGuild", "Join a guild"));
 
             // Never promises "instantly": an owner can require proximity to the hall, and that rule is not on the snapshot.
             y += DialogLayout.LabelWrapped(0f, y, rect.width,
-                "<color=#A9AFB9>Open guilds take you without an invite; invite-only guilds need one from a guild Moderator or above. " +
-                "Some servers also require you to be near the guild's hall.</color>") + 4f;
+                "<color=#A9AFB9>" + KmhText.Get("KMH_GuildPick_Intro", "Open guilds take you without an invite; invite-only guilds need one from a guild Moderator or above. " +
+                "Some servers also require you to be near the guild's hall.") + "</color>") + 4f;
 
-            _search = DialogLayout.SearchField(new Rect(0f, y, rect.width, 28f), _search, "Search guilds");
+            _search = DialogLayout.SearchField(new Rect(0f, y, rect.width, 28f), _search, KmhText.Get("KMH_GuildPick_Search", "Search guilds"));
             y += 34f;
 
             List<GuildLeaderboardEntry> all = GuildLeaderboardCache.Snapshot?.Guilds;
@@ -60,12 +60,15 @@ namespace KMHPatch.Features.Guilds
                 Rect row = new Rect(0f, yy, inner.width, rowH - 2f);
                 if (yy % (rowH * 2) < rowH) Widgets.DrawLightHighlight(row);
 
-                string tag = g.OpenJoin ? "<color=#4cc38a>open</color>" : "<color=#A9AFB9>invite-only</color>";
+                string tag = g.OpenJoin ? "<color=#4cc38a>" + KmhText.Get("KMH_GuildPick_TagOpen", "open") + "</color>"
+                                        : "<color=#A9AFB9>" + KmhText.Get("KMH_GuildPick_TagInvite", "invite-only") + "</color>";
+                string members = g.MemberCount == 1 ? KmhText.Get("KMH_GuildPick_MemberOne", "({0} member)", g.MemberCount)
+                                                    : KmhText.Get("KMH_GuildPick_MemberMany", "({0} members)", g.MemberCount);
                 DialogLayout.LabelTrunc(new Rect(6f, yy + 6f, inner.width - 100f, 22f),
-                    $"<b>{KmhDisplayText.GuildName(g.Name)}</b>  <color=#A9AFB9>({g.MemberCount} member{(g.MemberCount == 1 ? "" : "s")})</color>  {tag}");
+                    $"<b>{KmhDisplayText.GuildName(g.Name)}</b>  <color=#A9AFB9>{members}</color>  {tag}");
                 if (g.OpenJoin)
                 {
-                    if (Widgets.ButtonText(new Rect(inner.width - 84f, yy + 3f, 80f, 26f), "Join"))
+                    if (Widgets.ButtonText(new Rect(inner.width - 84f, yy + 3f, 80f, 26f), KmhText.Get("KMH_Browser_Join", "Join")))
                     {
                         GuildHandler.TryJoin(g.Name);
                         Close();
@@ -82,8 +85,8 @@ namespace KMHPatch.Features.Guilds
 
         // Null means still loading; reading Count on it would throw and swap the dialog for the error panel.
         internal static string EmptyLabel(List<GuildLeaderboardEntry> all)
-            => all == null ? "<color=#A9AFB9>Loading guilds…</color>"
+            => all == null ? "<color=#A9AFB9>" + KmhText.Get("KMH_GuildPick_Loading", "Loading guilds…") + "</color>"
              : all.Count == 0 ? "<color=#A9AFB9>" + KmhText.Get("KMH_Guild_PickerNone", "No guilds on this server yet. Create one in the Guild Hall.") + "</color>"
-             : "<color=#A9AFB9>No guild matches that search.</color>";
+             : "<color=#A9AFB9>" + KmhText.Get("KMH_GuildPick_NoMatch", "No guild matches that search.") + "</color>";
     }
 }

@@ -50,6 +50,24 @@ namespace KMHPatch
         protected bool WaitedTooLong => !HasReceivedData && _firstRequestUtc != DateTime.MinValue
                                         && (DateTime.UtcNow - _firstRequestUtc).TotalSeconds >= NoResponseSeconds;
 
+        // A server with the feature off drops the request unanswered, so say that instead of loading forever.
+        protected string LoadingText(string feature, string loading)
+            => WaitingText(feature, WaitedTooLong, loading);
+
+        // Null while the feature is on; otherwise the reason a button for it is greyed out.
+        internal static string FeatureOff(string feature)
+            => string.IsNullOrEmpty(feature) || Features.KmhFeatures.IsEnabled(feature)
+                ? null : KmhText.Get("KMH_UI_FeatureOff", "This is turned off on this server.");
+
+        internal static string WaitingText(string feature, bool waitedTooLong, string loading)
+        {
+            string off = FeatureOff(feature);
+            if (off != null) return off;
+            if (waitedTooLong)
+                return KmhText.Get("KMH_UI_NoAnswer", "The server has not answered yet. This window keeps asking; if nothing comes, reconnect.");
+            return loading;
+        }
+
         protected int SecondsSinceRefresh
             => HasReceivedData ? Math.Max(0, (int)(DateTime.UtcNow - _lastRefreshUtc).TotalSeconds) : 0;
 

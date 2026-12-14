@@ -23,13 +23,13 @@ namespace KMHPatch.Diagnostics
             string server = $"'{KmhServerLabel.Current()}'";
 
             Find.WindowStack.Add(new Dialog_MessageBox(
-                $"{server} has asked to receive your Colony Nexus log to help diagnose a problem.\n\n" +
-                "<b>Nothing has been sent.</b> Your log stays on your machine unless you agree.\n\n" +
-                "Sharing sends Colony Nexus log lines only - never chat, saves, or hardware/system information. " +
-                "You can stop at any time from the Colony Nexus tab under Advanced & tools.",
-                "Share for this session", () => { KmhDebugUplink.GrantForSession(); _open = false; },
-                "Not now",                () => { KmhDebugUplink.DeclineForSession(); _open = false; },
-                "Colony Nexus log sharing requested")
+                UI.KmhText.Get("KMH_LogShare_Asked", "{0} has asked to receive your Colony Nexus log to help diagnose a problem.", server) + "\n\n"
+                + UI.KmhText.Get("KMH_LogShare_NothingSent", "<b>Nothing has been sent.</b> Your log stays on your machine unless you agree.") + "\n\n"
+                + UI.KmhText.Get("KMH_LogShare_What", "Sharing sends Colony Nexus log lines only - never chat, saves, or hardware/system information. " +
+                "You can stop at any time from the Colony Nexus tab under Advanced & tools."),
+                UI.KmhText.Get("KMH_LogShare_Share", "Share for this session"), () => { KmhDebugUplink.GrantForSession(); _open = false; },
+                UI.KmhText.Get("KMH_Steam_NotNow", "Not now"),                () => { KmhDebugUplink.DeclineForSession(); _open = false; },
+                UI.KmhText.Get("KMH_LogShare_Title", "Colony Nexus log sharing requested"))
             { closeOnClickedOutside = false });
         }
 

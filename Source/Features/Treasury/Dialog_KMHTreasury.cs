@@ -214,18 +214,22 @@ namespace KMHPatch.Features.Treasury
                 float textX = 4f + iconSize + UI.KmhItemInfo.Size + 8f;
                 Rect textRect = new Rect(textX, ly + 4f, viewRect.width - iconSize - UI.KmhItemInfo.Size - 22f, rowH - 8f);
 
+                string defName = vr.Payload != null ? vr.Payload.DefName : vr.Key;
+                KMHPatch.Items.KmhItemFacts facts = vr.Payload != null ? vr.Payload.Facts : UI.KmhItemFactsText.ForPlainKey(vr.Key);
                 if (vr.Payload != null)
                 {
                     UI.KmhItemInfo.ButtonForDef(4f + iconSize + 4f, ly + 2f, vr.Payload.DefName, vr.Payload.StuffDefName);
                     DialogLayout.LabelTrunc(textRect,
-                        $"{UI.KmhItemRow.PayloadLabel(vr.Payload)}{UI.KmhItemRow.PayloadSuffix(vr.Payload)}   <color=#A9AFB9>x{vr.Payload.StackCount}</color>");
+                        $"{UI.KmhItemRow.PayloadLabel(vr.Payload)}{UI.KmhItemRow.PayloadSuffix(vr.Payload)}{UI.KmhItemFactsText.Brief(defName, facts)}   <color=#A9AFB9>x{vr.Payload.StackCount}</color>");
                 }
                 else
                 {
                     UI.KmhItemInfo.ButtonForKey(4f + iconSize + 4f, ly + 2f, vr.Key);
                     DialogLayout.LabelTrunc(textRect,
-                        $"{ItemLabels.ResolveLabel(vr.Key)}   <color=#A9AFB9>x{vr.Count}</color>");
+                        $"{ItemLabels.ResolveLabel(vr.Key)}{UI.KmhItemFactsText.Brief(defName, facts)}   <color=#A9AFB9>x{vr.Count}</color>");
                 }
+                string factsTip = UI.KmhItemFactsText.Tip(defName, facts);
+                if (factsTip.Length > 0 && Mouse.IsOver(textRect)) TooltipHandler.TipRegion(textRect, factsTip);
             }
             if (count == 0)
             {

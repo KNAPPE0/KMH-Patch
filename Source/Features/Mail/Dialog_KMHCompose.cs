@@ -61,10 +61,11 @@ namespace KMHPatch.Features.Mail
             // Floored: below ~244px this subtraction goes negative and the field draws inside-out.
             float silverW = Mathf.Max(40f, rect.width - labelW - hintW - 4f);
             _attach = Widgets.TextField(new Rect(labelW, y, silverW, 26f), _attach ?? "");
-            long have = PersonalSilver();
+            long have = PersonalSilver(), pendingSilver = TreasuryCache.PendingSilver();
             Color oc = GUI.color; GUI.color = DialogLayout.MutedColor;
+            string pendingTail = pendingSilver > 0 ? KmhText.Get("KMH_Dash_Pending", "{0} pending", SilverFmt.Format(pendingSilver)) : "";
             DialogLayout.LabelTrunc(new Rect(rect.width - hintW, y + 4f, hintW, 22f),
-                have > 0 ? $"you have {SilverFmt.Format(have)}" : "", TextAnchor.MiddleRight);
+                have > 0 ? $"you have {SilverFmt.Format(have)}" + (pendingTail.Length > 0 ? " · " + pendingTail : "") : pendingTail, TextAnchor.MiddleRight);
             GUI.color = oc;
             y += 32f;
 

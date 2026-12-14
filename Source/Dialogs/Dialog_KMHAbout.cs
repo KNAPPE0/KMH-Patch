@@ -39,30 +39,30 @@ namespace KMHPatch.Dialogs
             Text.Font = GameFont.Small;
 
             listing.Gap(6f);
-            listing.Label(
+            listing.Label(UI.KmhText.Get("KMH_About_Body",
                 "Colony Nexus is a community feature pack for the official RimWorld Together mod: " +
                 "a marketplace, auctions and a want board, personal and guild treasuries, " +
                 "quests, guilds, production sites, roadworks, frontier outposts, chat and " +
                 "player mail, and server-wide events. It runs as a separate patch - no " +
-                "RimWorld Together files are modified."
+                "RimWorld Together files are modified.")
             );
 
             listing.GapLine(12f);
 
             // The build tag tells builds apart; the assembly version is the same for every build.
-            listing.Label($"Version: {SubProtocol.KmhProtocol.DisplayVersion} · {SubProtocol.KmhProtocol.UiBuildTag}");
-            listing.Label($"Package: {Constants.PackageId}");
+            listing.Label(UI.KmhText.Get("KMH_About_Version", "Version: {0}", $"{SubProtocol.KmhProtocol.DisplayVersion} · {SubProtocol.KmhProtocol.UiBuildTag}"));
+            listing.Label(UI.KmhText.Get("KMH_About_Package", "Package: {0}", Constants.PackageId));
 
             listing.Gap(12f);
 
-            ButtonThenGap(listing, "Patch GitHub (client mod)", () => Application.OpenURL(Constants.GitHubUrl));
-            ButtonThenGap(listing, "Server Addon GitHub", () => Application.OpenURL(Constants.GitHubServerUrl));
-            ButtonThenGap(listing, "Open Discord server", () => Application.OpenURL(Constants.DiscordUrl));
-            ButtonThenGap(listing, "Show welcome dialog again", () => Find.WindowStack.Add(new Dialog_KMHWelcome()));
-            ButtonThenGap(listing, "What's new in this version", () => Find.WindowStack.Add(new Dialog_KMHWhatsNew()));
-            ButtonThenGap(listing, "Open Colony Nexus log folder", () => Application.OpenURL(KmhLog.LogFolderPath));
+            ButtonThenGap(listing, UI.KmhText.Get("KMH_About_PatchGitHub", "Patch GitHub (client mod)"), () => Application.OpenURL(Constants.GitHubUrl));
+            ButtonThenGap(listing, UI.KmhText.Get("KMH_About_ServerGitHub", "Server Addon GitHub"), () => Application.OpenURL(Constants.GitHubServerUrl));
+            ButtonThenGap(listing, UI.KmhText.Get("KMH_About_OpenDiscord", "Open Discord server"), () => Application.OpenURL(Constants.DiscordUrl));
+            ButtonThenGap(listing, UI.KmhText.Get("KMH_About_WelcomeAgain", "Show welcome dialog again"), () => Find.WindowStack.Add(new Dialog_KMHWelcome()));
+            ButtonThenGap(listing, UI.KmhText.Get("KMH_About_WhatsNew", "What's new in this version"), () => Find.WindowStack.Add(new Dialog_KMHWhatsNew()));
+            ButtonThenGap(listing, UI.KmhText.Get("KMH_Settings_OpenLogFolder", "Open Colony Nexus log folder"), () => Application.OpenURL(KmhLog.LogFolderPath));
 
-            if (listing.ButtonText("View Colony Nexus log in-game"))
+            if (listing.ButtonText(UI.KmhText.Get("KMH_About_ViewLog", "View Colony Nexus log in-game")))
             {
                 Find.WindowStack.Add(new Dialog_KMHLogViewer());
             }

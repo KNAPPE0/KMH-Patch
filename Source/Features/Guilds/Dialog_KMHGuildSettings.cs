@@ -40,39 +40,38 @@ namespace KMHPatch.Features.Guilds
 
         protected override void DrawContents(Rect rect)
         {
-            float y = DialogLayout.DrawTitle(rect, "Guild settings");
+            float y = DialogLayout.DrawTitle(rect, KmhText.Get("KMH_GuildSet_Title", "Guild settings"));
             DialogLayout.DrawSectionDivider(rect, ref y);
 
             Color oldCol = GUI.color;
             GUI.color = DialogLayout.MutedColor;
             y += DialogLayout.LabelWrapped(0f, y, rect.width,
-                "Tax percents apply to every member's earnings. " +
-                "Per-rank caps: -1 unlimited, 0 disabled.") + 4f;
+                KmhText.Get("KMH_GuildSet_Intro", "Tax percents apply to every member's earnings. Per-rank caps: -1 unlimited, 0 disabled.")) + 4f;
             GUI.color = oldCol;
 
             Text.Font = GameFont.Medium;
-            DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f), "Tax rates");
+            DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f), KmhText.Get("KMH_GuildSet_TaxRates", "Tax rates"));
             Text.Font = GameFont.Small;
             y += 26f;
-            y = DrawNumberRow(rect, y, "Site reward silver tax %",        ref _siteTax);
-            y = DrawNumberRow(rect, y, "Marketplace sale tax %",          ref _marketTax);
+            y = DrawNumberRow(rect, y, KmhText.Get("KMH_GuildSet_SiteTax", "Site reward silver tax %"), ref _siteTax);
+            y = DrawNumberRow(rect, y, KmhText.Get("KMH_GuildSet_MarketTax", "Marketplace sale tax %"), ref _marketTax);
 
             y += 8f;
 
             Text.Font = GameFont.Medium;
-            DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f), "Daily withdraw caps (silver)");
+            DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f), KmhText.Get("KMH_GuildSet_DailyCaps", "Daily withdraw caps (silver)"));
             Text.Font = GameFont.Small;
             y += 26f;
-            y = DrawNumberRow(rect, y, "Member cap",    ref _memberCap);
-            y = DrawNumberRow(rect, y, "Officer cap",   ref _officerCap);
-            y = DrawNumberRow(rect, y, "Moderator cap", ref _modCap);
-            y = DrawNumberRow(rect, y, "Admin cap",     ref _adminCap);
+            y = DrawNumberRow(rect, y, CapMember,  ref _memberCap);
+            y = DrawNumberRow(rect, y, CapOfficer, ref _officerCap);
+            y = DrawNumberRow(rect, y, CapMod,     ref _modCap);
+            y = DrawNumberRow(rect, y, CapAdmin,   ref _adminCap);
 
             y += 8f;
 
             bool defaultGuildOnly = _draft.DefaultListingsGuildOnly;
             Widgets.CheckboxLabeled(new Rect(0f, y, rect.width, 24f),
-                "Default new listings to guild-only",
+                KmhText.Get("KMH_GuildSet_DefaultGuildOnly", "Default new listings to guild-only"),
                 ref defaultGuildOnly);
             _draft.DefaultListingsGuildOnly = defaultGuildOnly;
             y += 28f;
@@ -81,11 +80,11 @@ namespace KMHPatch.Features.Guilds
             const float btnH = 32f;
             float btnY = rect.height - btnH - 4f;
 
-            if (Widgets.ButtonText(new Rect(0f, btnY, btnW, btnH), "Cancel"))
+            if (Widgets.ButtonText(new Rect(0f, btnY, btnW, btnH), KmhText.Get("KMH_Common_Cancel", "Cancel")))
             {
                 Close();
             }
-            if (Widgets.ButtonText(new Rect(rect.width - btnW, btnY, btnW, btnH), "Save"))
+            if (Widgets.ButtonText(new Rect(rect.width - btnW, btnY, btnW, btnH), KmhText.Get("KMH_GH_Save", "Save")))
             {
                 if (TryCommitDraft())
                 {
@@ -94,6 +93,11 @@ namespace KMHPatch.Features.Guilds
                 }
             }
         }
+
+        private static string CapMember  => KmhText.Get("KMH_GuildSet_CapMember", "Member cap");
+        private static string CapOfficer => KmhText.Get("KMH_GuildSet_CapOfficer", "Officer cap");
+        private static string CapMod     => KmhText.Get("KMH_GuildSet_CapModerator", "Moderator cap");
+        private static string CapAdmin   => KmhText.Get("KMH_GuildSet_CapAdmin", "Admin cap");
 
         private static float DrawNumberRow(Rect rect, float y, string label, ref string value)
         {
@@ -109,21 +113,21 @@ namespace KMHPatch.Features.Guilds
 
         private bool TryCommitDraft()
         {
-            if (!TryParseInt(_siteTax,   out int siteTax,   nonNegative: true,  fieldName: "Site reward tax")) return false;
-            if (!TryParseInt(_marketTax, out int marketTax, nonNegative: true,  fieldName: "Marketplace sale tax")) return false;
+            if (!TryParseInt(_siteTax,   out int siteTax,   nonNegative: true,  fieldName: KmhText.Get("KMH_GuildSet_SiteTaxShort", "Site reward tax"))) return false;
+            if (!TryParseInt(_marketTax, out int marketTax, nonNegative: true,  fieldName: KmhText.Get("KMH_GuildSet_MarketTaxShort", "Marketplace sale tax"))) return false;
             if (siteTax > 50 || marketTax > 50)
             {
-                Notifications.KmhNotifications.Rejected("Tax percents must be 0..50");
+                Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_GuildSet_TaxRange", "Tax percents must be 0..50"));
                 return false;
             }
-            if (!TryParseInt(_memberCap,  out int memberCap,  nonNegative: false, fieldName: "Member cap"))    return false;
-            if (!TryParseInt(_officerCap, out int officerCap, nonNegative: false, fieldName: "Officer cap"))   return false;
-            if (!TryParseInt(_modCap,     out int modCap,     nonNegative: false, fieldName: "Moderator cap")) return false;
-            if (!TryParseInt(_adminCap,   out int adminCap,   nonNegative: false, fieldName: "Admin cap"))     return false;
+            if (!TryParseInt(_memberCap,  out int memberCap,  nonNegative: false, fieldName: CapMember))  return false;
+            if (!TryParseInt(_officerCap, out int officerCap, nonNegative: false, fieldName: CapOfficer)) return false;
+            if (!TryParseInt(_modCap,     out int modCap,     nonNegative: false, fieldName: CapMod))     return false;
+            if (!TryParseInt(_adminCap,   out int adminCap,   nonNegative: false, fieldName: CapAdmin))   return false;
 
             if (memberCap  < -1 || officerCap < -1 || modCap < -1 || adminCap < -1)
             {
-                Notifications.KmhNotifications.Rejected("Caps must be -1, 0, or positive");
+                Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_GuildSet_CapsRange", "Caps must be -1, 0, or positive"));
                 return false;
             }
 
@@ -140,12 +144,12 @@ namespace KMHPatch.Features.Guilds
         {
             if (!int.TryParse((s ?? "").Trim(), out value))
             {
-                Notifications.KmhNotifications.Rejected($"{fieldName}: enter a whole number");
+                Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_GuildSet_WholeNumber", "{0}: enter a whole number", fieldName));
                 return false;
             }
             if (nonNegative && value < 0)
             {
-                Notifications.KmhNotifications.Rejected($"{fieldName}: cannot be negative");
+                Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_GuildSet_NotNegative", "{0}: cannot be negative", fieldName));
                 return false;
             }
             return true;

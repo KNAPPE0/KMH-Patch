@@ -37,5 +37,8 @@ namespace KMHPatch.Items
         [JsonProperty("splittable")]         public bool Splittable       { get; set; } = false;
         // -1 when not rottable; re-applied on withdraw so freshness survives the trip.
         [JsonProperty("rot_progress_ticks")] public long RotProgressTicks { get; set; } = -1;
+
+        // Set by the server on what it shows; never sent back with a deposit.
+        [JsonProperty("facts", NullValueHandling = NullValueHandling.Ignore)] public KmhItemFacts Facts { get; set; }
     }
 }

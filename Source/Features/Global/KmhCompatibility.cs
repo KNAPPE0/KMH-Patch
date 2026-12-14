@@ -33,6 +33,37 @@ namespace KMHPatch.Features.Global
         // The mod verdict on its own, so a version or address problem shown first cannot hide the mod-list fix.
         public static CompatState ModStateOf(ServerCardDto card) => card == null ? CompatState.Checking : ModState(card);
 
+        // "1.4.0.1+rel-308" as "1.4.0.1 (rel-308)", with how it stands against this client's own build.
+        internal static string BuildLabel(string listed)
+        {
+            string shown = UI.KmhDisplayText.InertLine(listed ?? "", 40);
+            if (!TryBuild(shown, out System.Version release, out int tag)) return shown;
+            string label = tag >= 0 ? shown.Substring(0, shown.IndexOf('+')) + $" (rel-{tag})" : shown;
+            TryBuild(SubProtocol.KmhProtocol.ClientBuild, out System.Version mine, out int myTag);
+            int cmp = CompareBuild(release, tag, mine, myTag);
+            if (cmp < 0) return label + "  (" + UI.KmhText.Get("KMH_Browser_BuildOlder", "older than yours: features added since are off there") + ")";
+            if (cmp > 0) return label + "  (" + UI.KmhText.Get("KMH_Browser_BuildNewer", "newer than yours: it may ask you to update") + ")";
+            return label;
+        }
+
+        // A release with no tag is older than any tagged build of it: tags started with the builds that report them.
+        internal static int CompareBuild(System.Version release, int tag, System.Version otherRelease, int otherTag)
+        {
+            int byRelease = release.CompareTo(otherRelease);
+            return byRelease != 0 ? byRelease : tag.CompareTo(otherTag);
+        }
+
+        internal static bool TryBuild(string text, out System.Version release, out int tag)
+        {
+            release = null; tag = -1;
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^(\d{1,5}(?:\.\d{1,5}){1,3})(?:\+rel-(\d{1,6}))?$");
+            if (!m.Success) return false;
+            System.Version v = System.Version.Parse(m.Groups[1].Value);
+            release = new System.Version(v.Major, v.Minor, System.Math.Max(v.Build, 0), System.Math.Max(v.Revision, 0));
+            if (m.Groups[2].Success) tag = int.Parse(m.Groups[2].Value);
+            return true;
+        }
+
         public static CompatState Evaluate(ServerCardDto card)
         {
             if (card == null) return CompatState.Checking;
@@ -83,7 +114,7 @@ namespace KMHPatch.Features.Global
                     return KmhText.Get("KMH_Browser_Compat_GameVersion", "Needs RimWorld {0}", Show(Compat.KmhGameVersion.MajorMinorOf(card.RimWorldVersion)));
                 case CompatState.ProtocolMismatch:   return KmhText.Get("KMH_Browser_Compat_Protocol", "Colony Nexus version differs");
                 case CompatState.RwtUnsupported:     return KmhText.Get("KMH_Browser_Compat_Rwt", "RimWorld Together differs");
-                case CompatState.NoAddress:          return KmhText.Get("KMH_Browser_Compat_NoAddress", "No address published");
+                case CompatState.NoAddress:          return KmhText.Get("KMH_Browser_Compat_NoAddress", "Address private");
                 case CompatState.Full:               return KmhText.Get("KMH_Browser_Compat_Full", "Server full");
                 case CompatState.ModsUnavailable:    return KmhText.Get("KMH_Browser_Compat_ModsUnavailable", "Mod list unavailable");
                 case CompatState.ModsAction:         return KmhText.Get("KMH_Browser_Compat_ModsAction", "Mods need changing");
@@ -124,7 +155,7 @@ namespace KMHPatch.Features.Global
                         : rwt;
                 case CompatState.NoAddress:
                     return KmhText.Get("KMH_Browser_Why_NoAddress",
-                        "The owner has not published a connection address for this server, so it cannot be joined from the browser. Ask them for the address and use RimWorld Together's own connect screen.");
+                        "The owner keeps this server's address private, so the browser cannot join it. Ask them for the address and use Direct Connect in RimWorld Together; you are signed in there the same way.");
                 case CompatState.Full:
                     return KmhText.Get("KMH_Browser_Why_Full", "Every player slot on this server is taken right now.");
                 case CompatState.ModsUnavailable:

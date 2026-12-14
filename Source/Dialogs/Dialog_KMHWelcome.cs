@@ -35,23 +35,23 @@ namespace KMHPatch.Dialogs
 
             if (step == Step.KMH)
             {
-                _title       = $"Welcome to {Constants.BrandName}";
+                _title       = KmhText.Get("KMH_Welcome_Title", "Welcome to {0}", Constants.BrandName);
                 _description =
-                    "A community feature pack for the official RimWorld Together mod. It adds a " +
+                    KmhText.Get("KMH_Welcome_Body", "A community feature pack for the official RimWorld Together mod. It adds a " +
                     "Colony Nexus tab with a marketplace, auctions and a want board, personal and guild " +
                     "treasuries, a quest board, guilds, production sites, roadworks, frontier " +
-                    "outposts, chat and player mail, and server-wide events.\n\n" +
-                    "It runs as a clean-room patch - no RWT files are modified or bundled - and " +
-                    "only activates on a Colony Nexus server.";
+                    "outposts, chat and player mail, and server-wide events.") + "\n\n" +
+                    KmhText.Get("KMH_Welcome_CleanRoom", "It runs as a clean-room patch - no RWT files are modified or bundled - and " +
+                    "only activates on a Colony Nexus server.");
             }
             else
             {
-                _title       = "Built on the official RimWorld Together";
+                _title       = KmhText.Get("KMH_Welcome_RwtTitle", "Built on the official RimWorld Together");
                 _description =
-                    "Colony Nexus wouldn't exist without the original RimWorld " +
+                    KmhText.Get("KMH_Welcome_RwtBody", "Colony Nexus wouldn't exist without the original RimWorld " +
                     "Together mod by Nova and Company. If you enjoy Colony Nexus, please " +
                     "show the official team some love by visiting their links " +
-                    "below.";
+                    "below.");
             }
 
             // Accept/cancel handled manually, or OK would close instead of chaining to step 2.
@@ -109,14 +109,14 @@ namespace KMHPatch.Dialogs
                       ("Colony Nexus Discord",         Constants.DiscordUrl),
                       ("Colony Nexus (GitHub)",        Constants.GitHubUrl),
                       ("Colony Nexus Server (GitHub)", Constants.GitHubServerUrl),
-                      ("Colony Nexus on Steam",        Constants.SteamWorkshopUrl),
+                      (KmhText.Get("KMH_Welcome_LinkSteam", "Colony Nexus on Steam"), Constants.SteamWorkshopUrl),
                   }
                 : new[]
                   {
-                      ("Official RWT Discord",    Constants.OfficialRwtDiscordUrl),
-                      ("Official RWT GitHub",     Constants.OfficialRwtGitHubUrl),
-                      ("Official Steam Workshop", Constants.OfficialRwtSteamWorkshopUrl),
-                      ("Support RWT (Ko-fi)",     Constants.OfficialRwtKofiUrl),
+                      (KmhText.Get("KMH_Welcome_LinkRwtDiscord", "Official RWT Discord"),    Constants.OfficialRwtDiscordUrl),
+                      (KmhText.Get("KMH_Welcome_LinkRwtGitHub", "Official RWT GitHub"),      Constants.OfficialRwtGitHubUrl),
+                      (KmhText.Get("KMH_Welcome_LinkRwtWorkshop", "Official Steam Workshop"), Constants.OfficialRwtSteamWorkshopUrl),
+                      (KmhText.Get("KMH_Welcome_LinkRwtKofi", "Support RWT (Ko-fi)"),       Constants.OfficialRwtKofiUrl),
                   };
 
             float viewW = Mathf.Max(1f, area.width - DialogLayout.ScrollbarReserveWidth);

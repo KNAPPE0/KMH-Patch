@@ -23,13 +23,18 @@ namespace KMHPatch.Compat
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void ReverbZoneMix(AudioSource a, float value) => a.reverbZoneMix = value;
 
-        // False where the player cannot say: a seek bar is then hidden rather than drawn dead.
+        // Unity answers per file. Waylith (RimWorld 1.7) has no canSetTime but seeks every file it plays (time -> Seek), so
+        // there a missing member means yes; hiding the bar left 1.7 players unable to seek at all.
         public static bool CanSetTime(VideoPlayer p)
         {
-            if (p == null || _noCanSetTime) return false;
+            if (p == null) return false;
+            if (_noCanSetTime) return true;
             try { return CanSetTimeOf(p); }
-            catch (MissingMemberException) { _noCanSetTime = true; return false; }
+            catch (MissingMemberException) { _noCanSetTime = true; return true; }
         }
+
+        internal static bool SeeksWithoutCanSetTime => typeof(VideoPlayer).GetProperty("canSetTime") == null
+                                                    && typeof(VideoPlayer).GetProperty("time")?.GetSetMethod() != null;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static bool CanSetTimeOf(VideoPlayer p) => p.canSetTime;

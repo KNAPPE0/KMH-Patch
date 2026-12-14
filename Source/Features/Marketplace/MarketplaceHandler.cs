@@ -36,9 +36,9 @@ namespace KMHPatch.Features.Marketplace
                                           KmhText.Get("KMH_Market_CancelSent", "Cancel request sent"));
 
         private static string PostProblem(string item, int qty, int unitPriceMilli)
-            => string.IsNullOrEmpty(item) ? "Item is missing"
+            => string.IsNullOrEmpty(item) ? KmhText.Get("KMH_TreasuryC_ItemMissing", "Item is missing")
              : qty <= 0 ? QtyAboveZero
-             : unitPriceMilli <= 0 ? "Unit price must be greater than 0"
+             : unitPriceMilli <= 0 ? KmhText.Get("KMH_Market_UnitPricePositive", "Unit price must be greater than 0")
              : null;
 
         // expiresInHours 0 takes the server maximum; above 0 auto-cancels and refunds sooner, and negatives clamp to 0.
@@ -60,7 +60,7 @@ namespace KMHPatch.Features.Marketplace
                 unit_price_silver = (int)System.Math.Round(unitPriceMilli / 1000.0),   // old-server fallback
                 visibility        = visibility ?? KmhVisibility.Public,
                 expires_hours     = expiresInHours < 0 ? 0 : expiresInHours,
-            }, KmhOpId.For($"mkt.post|{itemDefName}|{qty}|{unitPriceMilli}")), $"Posting listing ×{qty}…");
+            }, KmhOpId.For($"mkt.post|{itemDefName}|{qty}|{unitPriceMilli}")), KmhText.Get("KMH_Market_PostingListing", "Posting listing ×{0}…", qty));
         }
 
         public static bool TryPostPayload(string fingerprint, int qty, int unitPriceMilli,
@@ -76,7 +76,7 @@ namespace KMHPatch.Features.Marketplace
                 unit_price_silver = (int)System.Math.Round(unitPriceMilli / 1000.0),   // old-server fallback
                 visibility        = visibility ?? KmhVisibility.Public,
                 expires_hours     = expiresInHours < 0 ? 0 : expiresInHours,
-            }, KmhOpId.For($"mkt.post|{fingerprint}|{qty}|{unitPriceMilli}")), $"Posting listing ×{qty} (full state)…");
+            }, KmhOpId.For($"mkt.post|{fingerprint}|{qty}|{unitPriceMilli}")), KmhText.Get("KMH_Market_PostingListingFull", "Posting listing ×{0} (full state)…", qty));
         }
 
         private static void OnSnapshot(KmhEnvelope env)

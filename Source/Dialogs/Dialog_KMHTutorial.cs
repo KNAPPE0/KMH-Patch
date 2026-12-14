@@ -12,53 +12,54 @@ namespace KMHPatch.Dialogs
         public override Vector2 InitialSize => KMHPatch.UI.DialogLayout.FitToScreen(680f, 640f);
 
         private Vector2 _scroll;
-        private static readonly (string Title, string Body)[] Sections =
+        // Keyed by section; resolved per window so a language change shows on the next open.
+        private static readonly (string Key, string Title, string Body)[] Sections =
         {
-            ("Getting started",
+            ("Start", "Getting started",
              "Colony Nexus adds cross-player systems to a RimWorld Together server: a shared economy, guilds, quests, a living " +
              "world, and player standings. Everything is reached from the Colony Nexus tab at the bottom of the screen. Features " +
              "only appear when you're connected to a server running the Colony Nexus Server Addon - a plain RWT server shows none " +
              "of them. Opening the tab pulls fresh data automatically."),
 
-            ("Controls",
+            ("Controls", "Controls",
              "Where the server allows it, a fourth game speed sits beside RimWorld's time controls, and key 4 selects it. Key 6 " +
              "opens Colony Nexus chat where you left it and closes it again; while you type in a text field it simply types a 6. " +
              "The Colony Nexus tab has a key of its own too, unbound until you set one. Change any of them in RimWorld's keyboard " +
              "settings."),
 
-            ("Treasury - your server bank",
+            ("Treasury", "Treasury - your server bank",
              "Your Treasury is a server-side vault for silver and items, separate from your colony. Deposit from a " +
              "selected caravan or straight from your colony; withdraw to drop it back home. Complex gear (weapons, " +
-             "apparel, minified buildings, quality or modded items) keeps its exact state - damage, taint, quality, " +
-             "material and comp data survive the round-trip, and different states never merge. Plain resources stay " +
-             "compact. Tip: put \"Nexus\" in a stockpile's name (e.g. \"Nexus Depot\") and deliveries go there; older " +
+             "apparel, quality or modded items) keeps its exact state - damage, taint, quality, " +
+             "material and comp data survive the round-trip, and different states never merge. Crated (minified) " +
+             "buildings can't be deposited. Plain resources stay compact. Tip: put \"Nexus\" in a stockpile's name (e.g. \"Nexus Depot\") and deliveries go there; older " +
              "\"KMH\" names still work. " +
              "It's the backbone of trading - you never travel to anyone; all transfers happen on the server ledger. In " +
              "a guild you can also contribute to the guild vault (silver)."),
 
-            ("Marketplace - buy & sell",
+            ("Market", "Marketplace - buy & sell",
              "A server-wide board. Post an item (it's escrowed from your Treasury), set a unit price, and anyone can buy " +
              "it - silver goes to your Treasury minus the house tax, and the buyer receives the item in theirs. Cancel a " +
              "listing to get the exact item back. Guild members can post guild-only listings that only their guild and " +
              "allies see. No guild is required to trade on the public board."),
 
-            ("Auctions - highest bidder wins",
+            ("Auctions", "Auctions - highest bidder wins",
              "List an item for timed bidding. Bidders escrow their silver up front; outbid players are refunded " +
              "automatically. When it ends, the winner gets the item and you get the silver (minus tax); no bids returns " +
              "the item to you. A late bid extends the close (anti-snipe)."),
 
-            ("Want Board - post what you need",
+            ("Wants", "Want Board - post what you need",
              "Post a buy-order: item, quantity, and price-per-unit. You escrow the full silver up front. Sellers fulfill " +
              "it from their Treasury and get paid; unfilled escrow is refunded when it expires. Great for standing orders " +
              "you don't want to babysit."),
 
-            ("Quests & global quests",
+            ("Quests", "Quests & global quests",
              "Post player quests with silver/item bounties for others to claim and complete. Server-wide GLOBAL quests " +
              "(hunt / build / deliver) also roll on their own - progress is tracked automatically: hunts count your kills, " +
              "builds count structures you raise, deliveries you hand in from the Quest Board. Rewards are real silver from " +
              "the server's house pool, shared among contributors."),
 
-            ("Sites - custom production",
+            ("Sites", "Sites - custom production",
              "Build a production Site on the world map that generates a chosen resource over time. Pick the output from a " +
              "curated catalog: outputs are sorted into tiers (Basic, Refined, Advanced, and a disabled-by-default Rare/Tech " +
              "tier) - a Site can't produce weapons, apparel, tech, drugs, genes, or relics. Each output shows its tier, the " +
@@ -68,7 +69,7 @@ namespace KMHPatch.Dialogs
              "Set where rewards go (Treasury, colony, or auto-list on the marketplace); if a " +
              "colony drop can't happen it falls back to your Treasury so nothing is lost."),
 
-            ("Site archetypes, buildings & condition",
+            ("SiteTypes", "Site archetypes, buildings & condition",
              "When you build a Site you pick an archetype - Farmland, Quarry, Woodland, Ranch, Roadworks or Custom. It names the " +
              "site and decides which colonist skill the work uses; Custom keeps whatever the output implies. Sites you " +
              "already own read as Custom and are unchanged. Each site has a couple of building slots (more at higher " +
@@ -77,55 +78,55 @@ namespace KMHPatch.Dialogs
              "A damaged site produces less but never nothing, and you can repair it from the site's building window for a " +
              "price based on the damage. Nothing lowers condition on its own."),
 
-            ("Roadworks - building roads",
+            ("Roadworks", "Roadworks - building roads",
              "From a Roadworks site you can plan real roads on the world map. Pick a destination and Colony Nexus routes it, quotes " +
              "the cost before you commit, and builds Trail, Road or Highway depending on your site's tier. Stretches that " +
              "already have road aren't charged for again, and cancelling returns the silver for anything still unbuilt. " +
              "Colony Nexus only ever writes roads it planned and puts back whatever it replaced if one is removed, so roads from " +
              "worldgen or another mod are left alone."),
 
-            ("Frontier outposts",
+            ("Frontier", "Frontier outposts",
              "The server opens objectives out in the world - the first restores a derelict ruin. Contested and restored " +
              "locations show up in your Sites window beside your own, with what they are, their condition, and how long " +
              "the claim window has left; on the world map they carry their own marker. When the server says you earned " +
              "one, a Claim button takes it for yourself or your guild. Captures are permanent history: losing the place " +
              "later never removes it from your record."),
 
-            ("Guilds",
+            ("Guilds", "Guilds",
              "Create or join a guild for a shared identity, a guild vault, perks, alliances, and guild-only trading. " +
              "Moderators and above invite players from a picker (online or offline - offline invites wait for them); you accept or " +
              "decline invites in the Guild Hall. Join open guilds in one click from the guild picker. Ranks gate who can " +
              "invite, withdraw, buy perks, and manage settings."),
 
-            ("Living world - events & weather",
+            ("World", "Living world - events & weather",
              "The server periodically fires world events: tax holidays, market booms/crashes, resource shortages, double " +
              "worker XP, house stipends, bounties, and GLOBAL WEATHER (auroras, eclipses, cold snaps, heat waves and more) " +
              "that sweep every colony at once. Watch the announcements - some events are the best time to sell or hunt."),
 
-            ("Server Standings",
+            ("Standings", "Server Standings",
              "Leaderboards and record boards: top players and guilds, plus colony/colonist/trade/contract/battle/site and " +
              "reputation records. Reputation rises as you complete quests and honor contracts - it shows as a trust badge " +
              "next to your name in trading dialogs."),
 
-            ("Communications - chat & mail",
+            ("Comms", "Communications - chat & mail",
              "One window for talking to the server: a server-wide channel, your guild channel, and private DMs, plus your " +
              "mailbox. The Colony Nexus tab shows an unread count and glows when something is waiting, and recent chat survives a " +
              "reconnect. Mail reaches players whether they are online or not - pick the recipient from the roster, add a " +
              "subject and message, and reply straight from what you received."),
 
-            ("Sending silver, items & gear by mail",
+            ("Mail", "Sending silver, items & gear by mail",
              "Mail can carry silver, stacked items, and full-state gear straight from your treasury. The goods are held " +
              "safely the moment you send: the recipient accepts them into their own treasury, or declines and they come " +
              "back to you. Nothing is ever lost - an attachment nobody opens returns to you automatically, and you can " +
              "recall your own unopened mail at any time. Some servers charge a small fee to attach goods."),
 
-            ("Keeping it civil",
+            ("Civil", "Keeping it civil",
              "Click any chat message to block that player (you stop seeing their messages and their mail), or unblock them " +
              "later from the Communications window. Set how loud each channel is - silent, popup, or popup with sound - or " +
              "mute everything, in the Colony Nexus mod settings or the button in the Communications window. Server staff can remove " +
              "messages."),
 
-            ("Discord linking",
+            ("Discord", "Discord linking",
              "Link Discord once, under Account & links: Connect Discord opens Discord's own sign-in in your browser, you confirm " +
              "there, then once more here in game. When you join a server with a Discord bot, it asks whether it may use your link " +
              "(Use, or Not on this server); Account & links lists the servers that can see your Discord, each with Revoke. On " +
@@ -134,7 +135,7 @@ namespace KMHPatch.Dialogs
              "link). Servers can also mirror Colony Nexus chat to a Discord channel; relayed messages are tagged so you know where " +
              "they came from."),
 
-            ("Debug logging (for support)",
+            ("Logs", "Debug logging (for support)",
              "If an owner is helping you with a problem they can ask for your Colony Nexus log. Nothing is sent unless you agree: " +
              "when a server asks, you get a one-time prompt with 'Share for this session' or 'Not now', and that choice " +
              "is dropped the moment you disconnect. There's also a standing opt-in in Mod Options if you'd rather share " +
@@ -142,12 +143,19 @@ namespace KMHPatch.Dialogs
              "tools ends it immediately. Only Colony Nexus log lines are sent - never chat, saves, or system information."),
         };
 
-        private static readonly string[] MeasureTexts = System.Array.ConvertAll(Sections, s => $"<b>{s.Title}</b>\n{s.Body}");
-        private static readonly string[] DrawTexts = System.Array.ConvertAll(Sections, s => $"<b><color=#F4B83C>{s.Title}</color></b>\n{s.Body}");
+        private readonly string[] MeasureTexts = new string[Sections.Length];
+        private readonly string[] DrawTexts = new string[Sections.Length];
         private readonly float[] _heights = new float[Sections.Length];
 
         public Dialog_KMHTutorial()
         {
+            for (int i = 0; i < Sections.Length; i++)
+            {
+                string t = KmhText.Get("KMH_Tut_" + Sections[i].Key + "_T", Sections[i].Title);
+                string b = KmhText.Get("KMH_Tut_" + Sections[i].Key + "_B", Sections[i].Body);
+                MeasureTexts[i] = $"<b>{t}</b>\n{b}";
+                DrawTexts[i] = $"<b><color=#F4B83C>{t}</color></b>\n{b}";
+            }
             doCloseX                = true;
             absorbInputAroundWindow = true;
             forcePause              = false;
@@ -157,7 +165,7 @@ namespace KMHPatch.Dialogs
 
         protected override void DrawContents(Rect rect)
         {
-            const string title = "Colony Nexus - How everything works";
+            string title = KmhText.Get("KMH_Tut_Title", "Colony Nexus - How everything works");
             Text.Font = GameFont.Medium;
             Text.Anchor = TextAnchor.UpperCenter;
             // Measured, not fixed: a wrapped title loses its lower line and offsets everything below it.

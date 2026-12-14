@@ -83,22 +83,55 @@ namespace KMHPatch.Features.OfflineNotices
             if (pending.Count > 0) Display(pending, UI.KmhText.Get("KMH_Notice_StoredSource", "Server notice"));
         }
 
+        // At most one letter a minute while online: a burst of sales, outbids or mail is held and shown as one letter.
+        // Held notices stay unshown in the store, so a quit before the flush replays them on the next load.
+        internal const double LetterGapSeconds = 60;
+        private static DateTime _lastLetterUtc = DateTime.MinValue;
+        private static readonly List<NotificationDto> _held = new List<NotificationDto>();
+        private static string _heldServer;
+
+        internal static bool HoldForNow(DateTime lastLetterUtc, DateTime nowUtc) => (nowUtc - lastLetterUtc).TotalSeconds < LetterGapSeconds;
+
+        private static bool IsHeld(NotificationDto n)
+            => !string.IsNullOrEmpty(n.Id) && _held.Exists(h => string.Equals(h.Id, n.Id, StringComparison.Ordinal));
+
         private static void Display(List<NotificationDto> notices, string server)
         {
             // Letters + extension callbacks touch UI/game state - run on the main thread once load has finished.
             LongEventHandler.ExecuteWhenFinished(() =>
             {
                 List<NotificationDto> unshown = PendingNoticeStore.StillUnshown(notices);
+                // The server re-sends unacknowledged notices, so one already held must not be raised twice.
+                unshown.RemoveAll(IsHeld);
                 if (unshown.Count == 0) return;
                 foreach (NotificationDto n in unshown)
                     Extensibility.KmhClientEventBus.Instance.RaiseNotificationReceived(
                         new KMH.Sdk.Client.Events.KmhNotificationReceivedEvent { Title = n.Title ?? "", Body = n.Body ?? "", Tone = n.Tone ?? "", UtcTicks = n.UtcTicks });
-                Show(unshown, server);
+                if (HoldForNow(_lastLetterUtc, DateTime.UtcNow))
+                {
+                    if (_held.Count == 0) _heldServer = server ?? SubProtocol.KmhServerLabel.Current();
+                    _held.AddRange(unshown);
+                    return;
+                }
+                Show(unshown, server, null);
+                _lastLetterUtc = DateTime.UtcNow;
                 PendingNoticeStore.MarkShown(unshown);
             });
         }
 
-        private static void Show(List<NotificationDto> notices, string server)
+        // Per frame: shows what was held once the gap has passed, never during a load.
+        internal static void FlushHeld()
+        {
+            // No game means no letter stack: a flash on the menu would mark them shown and lose them.
+            if (_held.Count == 0 || HoldForNow(_lastLetterUtc, DateTime.UtcNow) || LongEventHandler.AnyEventNowOrWaiting || Current.Game == null) return;
+            var list = new List<NotificationDto>(_held);
+            _held.Clear();
+            Show(list, _heldServer, UI.KmhText.Get("KMH_Notice_Several", "{0} notices", list.Count));
+            _lastLetterUtc = DateTime.UtcNow;
+            PendingNoticeStore.MarkShown(list);
+        }
+
+        private static void Show(List<NotificationDto> notices, string server, string severalTitle)
         {
             if (notices.Count == 1)
             {
@@ -115,12 +148,12 @@ namespace KMHPatch.Features.OfflineNotices
                 if (!string.IsNullOrEmpty(t)) sb.Append(t).Append(": ");
                 sb.AppendLine(Body(n));
             }
-            KmhNotifications.ServerLetter($"While you were away ({notices.Count})", sb.ToString().TrimEnd(), LetterDefOf.NeutralEvent, server);
+            KmhNotifications.ServerLetter(severalTitle ?? $"While you were away ({notices.Count})", sb.ToString().TrimEnd(), LetterDefOf.NeutralEvent, server);
         }
 
         // Notices carry other players' words, a mail subject among them, so they are drawn inert and capped.
-        internal static string Title(NotificationDto n) => string.IsNullOrEmpty(n.Title) ? "Notice" : UI.KmhDisplayText.Inert(n.Title, 80);
-        internal static string Body(NotificationDto n) => UI.KmhDisplayText.Inert(n.Body ?? "", 1000);
+        internal static string Title(NotificationDto n) => string.IsNullOrEmpty(n.Title) ? "Notice" : UI.KmhDisplayText.Inert(UI.KmhServerText.Localize(n.Title), 80);
+        internal static string Body(NotificationDto n) => UI.KmhDisplayText.Inert(UI.KmhServerText.Localize(n.Body ?? ""), 1000);
 
         private static LetterDef ToneToDef(string tone)
         {

@@ -17,8 +17,10 @@ namespace KMHPatch.UI
     {
         private static bool _buildErrorLogged;   // one-shot so a recurring section failure can't flood the log
 
-        private const string DisabledText = "<color=#A9AFB9>disabled by server</color>";
-        private const string LoadingText  = "<color=#A9AFB9>loading…</color>";
+        private static string DisabledText => Muted(KmhText.Get("KMH_Dash_Disabled", "disabled by server"));
+        private static string LoadingText  => Muted(KmhText.Get("KMH_Dash_Loading", "loading…"));
+        private static string Muted(string s) => "<color=#A9AFB9>" + s + "</color>";
+        private static string Accent(string s) => $"<b><color={KmhTheme.Hex(KmhTheme.Accent)}>{s}</color></b>";
         private static bool On(string feature) => Features.KmhFeatures.IsEnabled(feature);
         private static string Me() => KmhSession.Me;
 
@@ -26,14 +28,15 @@ namespace KMHPatch.UI
         private readonly struct Row
         {
             public readonly string Label;
+            public readonly string Key;            // null = Label as written
             public readonly string Feature;        // "" = always-on (no server toggle exists for it)
             public readonly Func<string> Summary;
             public readonly Func<bool> Visible;    // null = always visible
             public readonly Func<string> Tooltip;  // null = no hover detail
-            public readonly Func<string> Title;    // null = Label as written
-            public Row(string label, string feature, Func<string> summary, Func<bool> visible = null,
-                       Func<string> tooltip = null, Func<string> title = null)
-            { Label = label; Feature = feature; Summary = summary; Visible = visible; Tooltip = tooltip; Title = title; }
+            public Row(string key, string label, string feature, Func<string> summary, Func<bool> visible = null,
+                       Func<string> tooltip = null)
+            { Key = key; Label = label; Feature = feature; Summary = summary; Visible = visible; Tooltip = tooltip; }
+            public string Title => Key == null ? Label : KmhText.Get(Key, Label);
         }
 
         private static List<Row> _rows;
@@ -49,28 +52,26 @@ namespace KMHPatch.UI
             if (_rows != null) return _rows;
             _rows = new List<Row>
             {
-                new Row("Transport",     "",            TransportSummary, () => KMHPatchMod.Settings?.UseKmhApiTransport == true),
-                new Row("Treasury",      "treasury",    TreasurySummary),
-                new Row("Guild",         "guilds",      GuildSummary),
-                new Row("Marketplace",   "marketplace", MarketplaceSummary),
-                new Row("Auctions",      "auctions",    AuctionsSummary),
-                new Row("Want Board",    "wantboard",   WantSummary),
-                new Row("Mail",          "mail",        MailSummary),
-                new Row("Chat",          "chat",        ChatSummary),
-                new Row("Federation",    "federation",  FederationSummary,
-                        () => SubProtocol.KmhCapabilities.Has(SubProtocol.KmhCapabilities.Federation),
-                        title: () => KmhText.Get("KMH_Fed_DashLabel", "Federation")),
-                new Row("Connected Treasury", "connected", ConnectedSummary,
-                        () => Features.Federation.FederationGate.TreasuryOffered,
-                        title: () => KmhText.Get("KMH_Ct_ConnectedTreasury", "Connected Treasury")),
-                new Row("Quests",        "quests",      QuestsSummary),
-                new Row("Sites",         "",            SitesSummary),
-                new Row("World Events",  "world",       WorldEventsSummary, null, WorldEventsTooltip),
-                new Row("Global Quests", "world",       GlobalQuestsSummary),
-                new Row("Standings",     "standings",   StandingsSummary),
-                new Row("Enforcement",   "",            EnforcementSummary),
-                new Row("Discord",       "",            DiscordSummary),
-                new Row("Discord join",  "",            DiscordJoinSummary),
+                new Row("KMH_Dash_Transport",         "Transport",     "",            TransportSummary, () => KMHPatchMod.Settings?.UseKmhApiTransport == true),
+                new Row("KMH_Tab_Treasury",           "Treasury",      "treasury",    TreasurySummary),
+                new Row("KMH_Dash_Guild",             "Guild",         "guilds",      GuildSummary),
+                new Row("KMH_Tab_Marketplace",        "Marketplace",   "marketplace", MarketplaceSummary),
+                new Row("KMH_Report_Area_Auctions",   "Auctions",      "auctions",    AuctionsSummary),
+                new Row("KMH_Report_Area_WantBoard",  "Want Board",    "wantboard",   WantSummary),
+                new Row("KMH_Tab_Mail",               "Mail",          "mail",        MailSummary),
+                new Row("KMH_Report_Area_Chat",       "Chat",          "chat",        ChatSummary),
+                new Row("KMH_Fed_DashLabel",          "Federation",    "federation",  FederationSummary,
+                        () => SubProtocol.KmhCapabilities.Has(SubProtocol.KmhCapabilities.Federation)),
+                new Row("KMH_Ct_ConnectedTreasury",   "Connected Treasury", "connected", ConnectedSummary,
+                        () => Features.Federation.FederationGate.TreasuryOffered),
+                new Row("KMH_Report_Area_Quests",     "Quests",        "quests",      QuestsSummary),
+                new Row("KMH_Tab_Sites",              "Sites",         "",            SitesSummary),
+                new Row("KMH_Dash_WorldEvents",       "World Events",  "world",       WorldEventsSummary, null, WorldEventsTooltip),
+                new Row("KMH_World_GlobalQuests",     "Global Quests", "world",       GlobalQuestsSummary),
+                new Row("KMH_Dash_Standings",         "Standings",     "standings",   StandingsSummary),
+                new Row("KMH_Dash_Enforcement",       "Enforcement",   "",            EnforcementSummary),
+                new Row(null,                         "Discord",       "",            DiscordSummary),
+                new Row("KMH_Dash_DiscordJoin",       "Discord join",  "",            DiscordJoinSummary),
             };
             if (Diagnostics.KmhLog.DebugEnabled)
             {
@@ -167,11 +168,12 @@ namespace KMHPatch.UI
                     string srv = string.IsNullOrEmpty(sb) ? "pre-1.1.0" : sb;
                     bool   caps = SubProtocol.KmhCapabilities.ManifestSeen;
                     string note = caps
-                        ? "<color=#4cc38a>compatible</color>"
-                        : "<color=#9FB1C9>legacy server - newer features hidden</color>";
+                        ? "<color=#4cc38a>" + KmhText.Get("KMH_Dash_Compatible", "compatible") + "</color>"
+                        : "<color=#9FB1C9>" + KmhText.Get("KMH_Dash_Legacy", "legacy server - newer features hidden") + "</color>";
                     // "Version": the panel is Colony Nexus's own, and the longer label was cut off in its key column.
-                    lines.Add(("Version",
-                        $"client {SubProtocol.KmhProtocol.DisplayVersion} · server {srv} · protocol v{SubProtocol.KmhProtocol.CurrentVersion} · {note}",
+                    lines.Add((KmhText.Get("KMH_Dash_Version", "Version"),
+                        KmhText.Get("KMH_Dash_VersionLine", "client {0} · server {1} · protocol v{2} · {3}",
+                            SubProtocol.KmhProtocol.DisplayVersion, srv, SubProtocol.KmhProtocol.CurrentVersion, note),
                         Color.white, null));
                 }
             }
@@ -184,9 +186,13 @@ namespace KMHPatch.UI
                 {
                     if (r.Visible != null && !r.Visible()) continue;
                     string text = !string.IsNullOrEmpty(r.Feature) && !On(r.Feature) ? DisabledText : (r.Summary() ?? LoadingText);
-                    lines.Add((r.Title?.Invoke() ?? r.Label, text, Color.white, r.Tooltip));
+                    lines.Add((r.Title, text, Color.white, r.Tooltip));
                 }
-                catch (Exception ex) { LogSectionOnce(r.Label, ex); lines.Add((r.Label, "<color=#D37C7C>error - refresh</color>", Color.white, null)); }
+                catch (Exception ex)
+                {
+                    LogSectionOnce(r.Label, ex);
+                    lines.Add((r.Title, "<color=#D37C7C>" + KmhText.Get("KMH_Dash_Error", "error - refresh") + "</color>", Color.white, null));
+                }
             }
 
             _cachedLines = lines;
@@ -214,7 +220,8 @@ namespace KMHPatch.UI
         {
             if (!TreasuryCache.HasSnapshot) return LoadingText;
             var t = TreasuryCache.Snapshot;
-            string owner = t.IsGuildOwned ? $"guild · {KmhDisplayText.GuildName(t.OwnerKey)}" : "personal vault";
+            string owner = t.IsGuildOwned ? KmhText.Get("KMH_Dash_GuildOwner", "guild · {0}", KmhDisplayText.GuildName(t.OwnerKey))
+                                          : KmhText.Get("KMH_Dash_PersonalVault", "personal vault");
             return $"<b>{SilverFmt.Format(t.SilverBalance)}</b>  <color=#A9AFB9>({owner})</color>";
         }
 
@@ -222,7 +229,7 @@ namespace KMHPatch.UI
         {
             if (!GuildCache.HasSnapshot) return LoadingText;
             if (GuildCache.Guild == null || string.IsNullOrEmpty(GuildCache.Guild.Name))
-                return "<color=#A9AFB9>none - create or join one in the Guild Hall</color>";
+                return Muted(KmhText.Get("KMH_Dash_NoGuild", "none - create or join one in the Guild Hall"));
             string rank = ResolveMyRank(Me());
             string name = KmhDisplayText.GuildName(GuildCache.Guild.Name);
             return string.IsNullOrEmpty(rank) ? $"<b>{name}</b>" : $"<b>{name}</b>  <color=#A9AFB9>({rank})</color>";
@@ -236,7 +243,8 @@ namespace KMHPatch.UI
                 foreach (MarketplaceListing l in MarketplaceCache.Snapshot.Listings)
                     if (l != null && string.Equals(l.SellerUsername, me, StringComparison.OrdinalIgnoreCase)) { mine++; total += l.TotalAskingSilver(l.RemainingQty); }
             int open = MarketplaceCache.Snapshot?.Listings?.Count ?? 0;
-            return mine == 0 ? $"<color=#A9AFB9>{open} listing(s) · you have 0</color>" : $"<b>{mine}</b> yours · escrow <b>{SilverFmt.Format(total)}</b> · {open} total";
+            return mine == 0 ? Muted(KmhText.Get("KMH_Dash_ListingsNoneMine", "{0} listing(s) · you have 0", open))
+                             : KmhText.Get("KMH_Dash_ListingsMine", "<b>{0}</b> yours · escrow <b>{1}</b> · {2} total", mine, SilverFmt.Format(total), open);
         }
 
         private static string AuctionsSummary()
@@ -244,7 +252,7 @@ namespace KMHPatch.UI
             if (!Features.Auctions.AuctionCache.HasSnapshot) return LoadingText;
             var aucs = Features.Auctions.AuctionCache.Snapshot?.Auctions;
             int count = aucs?.Count ?? 0;
-            if (count == 0) return "<color=#A9AFB9>0 open</color>";
+            if (count == 0) return Muted(KmhText.Get("KMH_Dash_OpenCount", "{0} open", 0));
             string me = Me(); int lead = 0, listed = 0;
             if (!string.IsNullOrEmpty(me))
                 foreach (var a in aucs)
@@ -253,8 +261,11 @@ namespace KMHPatch.UI
                     if (string.Equals(a.SellerUsername, me, StringComparison.OrdinalIgnoreCase)) listed++;
                     else if (string.Equals(a.HighBidder, me, StringComparison.OrdinalIgnoreCase)) lead++;
                 }
-            string you = (lead > 0 || listed > 0) ? $"  <color=#A9AFB9>· you: {(lead > 0 ? $"leading {lead}" : "")}{(lead > 0 && listed > 0 ? ", " : "")}{(listed > 0 ? $"{listed} listed" : "")}</color>" : "";
-            return $"<b>{count}</b> live{you}";
+            string mineParts = (lead > 0 ? KmhText.Get("KMH_Dash_Leading", "leading {0}", lead) : "")
+                             + (lead > 0 && listed > 0 ? ", " : "")
+                             + (listed > 0 ? KmhText.Get("KMH_Dash_Listed", "{0} listed", listed) : "");
+            string you = (lead > 0 || listed > 0) ? "  " + Muted("· " + KmhText.Get("KMH_Dash_You", "you: {0}", mineParts)) : "";
+            return KmhText.Get("KMH_Dash_Live", "<b>{0}</b> live", count) + you;
         }
 
         private static string WantSummary()
@@ -262,10 +273,11 @@ namespace KMHPatch.UI
             if (!Features.WantBoard.WantCache.HasSnapshot) return LoadingText;
             var wants = Features.WantBoard.WantCache.Snapshot?.Wants;
             int count = wants?.Count ?? 0;
-            if (count == 0) return "<color=#A9AFB9>0 open</color>";
+            if (count == 0) return Muted(KmhText.Get("KMH_Dash_OpenCount", "{0} open", 0));
             string me = Me(); int mine = 0;
             if (!string.IsNullOrEmpty(me)) foreach (var w in wants) if (w != null && string.Equals(w.BuyerUsername, me, StringComparison.OrdinalIgnoreCase)) mine++;
-            return mine == 0 ? $"<b>{count}</b> open" : $"<b>{count}</b> open  <color=#A9AFB9>· {mine} yours</color>";
+            string open = KmhText.Get("KMH_Dash_OpenBold", "<b>{0}</b> open", count);
+            return mine == 0 ? open : open + "  " + Muted(KmhText.Get("KMH_Dash_Yours", "· {0} yours", mine));
         }
 
         private static string MailSummary()
@@ -273,10 +285,10 @@ namespace KMHPatch.UI
             if (!Features.Mail.MailCache.HasSnapshot) return LoadingText;
             int total  = Features.Mail.MailCache.Snapshot?.Messages?.Count ?? 0;
             int unread = Features.Mail.MailCache.Unread;
-            if (total == 0) return "<color=#A9AFB9>empty</color>";
+            if (total == 0) return Muted(KmhText.Get("KMH_Dash_Empty", "empty"));
             return unread > 0
-                ? $"<b><color={KmhTheme.Hex(KmhTheme.Accent)}>{unread} unread</color></b>  <color=#A9AFB9>· {total} total</color>"
-                : $"<color=#A9AFB9>{total} message(s)</color>";
+                ? Accent(KmhText.Get("KMH_Dash_Unread", "{0} unread", unread)) + "  " + Muted(KmhText.Get("KMH_Dash_Total", "· {0} total", total))
+                : Muted(KmhText.Get("KMH_Dash_Messages", "{0} message(s)", total));
         }
 
         // Whether the row for a feature would be drawn at all right now, read off the same list the panel draws.
@@ -309,26 +321,28 @@ namespace KMHPatch.UI
         private static string ConnectedSummary()
         {
             var c = Features.ConnectedTreasury.ConnectedTreasuryCache.Snapshot;
-            if (c == null) return "<color=#A9AFB9>not loaded yet</color>";
-            if (!c.Linked) return "<color=#A9AFB9>no Colony Nexus account linked</color>";
-            if (!c.Available) return "<color=#A9AFB9>Colony Nexus Global unreachable</color>";
+            if (c == null) return Muted(KmhText.Get("KMH_Dash_NotLoaded", "not loaded yet"));
+            if (!c.Linked) return Muted(KmhText.Get("KMH_Dash_NoAccount", "no Colony Nexus account linked"));
+            if (!c.Available) return Muted(KmhText.Get("KMH_Dash_GlobalDown", "Colony Nexus Global unreachable"));
 
             long pin = c.PendingIn, pout = c.PendingOut;
             if (pin > 0 || pout > 0)
-                return $"<b><color={KmhTheme.Hex(KmhTheme.Accent)}>{pin + pout:N0} pending</color></b>  <color=#A9AFB9>· federated silver</color>";
+                return Accent(KmhText.Get("KMH_Dash_Pending", "{0} pending", (pin + pout).ToString("N0")))
+                     + "  " + Muted(KmhText.Get("KMH_Dash_FedSilverTail", "· federated silver"));
 
             var b = Features.ConnectedTreasury.ConnectedTreasuryCache.Balance;
             return b == null
-                ? "<color=#A9AFB9>balance not read yet</color>"
-                : $"<color=#A9AFB9>{b.Available:N0} available · federated silver</color>";
+                ? Muted(KmhText.Get("KMH_Dash_BalanceUnread", "balance not read yet"))
+                : Muted(KmhText.Get("KMH_Dash_Available", "{0} available · federated silver", b.Available.ToString("N0")));
         }
 
         private static string ChatSummary()
         {
             int unread = Features.Chat.ChatCache.TotalUnread();
-            if (unread > 0) return $"<b><color={KmhTheme.Hex(KmhTheme.Accent)}>{unread} unread</color></b>  <color=#A9AFB9>· server channel</color>";
+            if (unread > 0) return Accent(KmhText.Get("KMH_Dash_Unread", "{0} unread", unread)) + "  " + Muted(KmhText.Get("KMH_Dash_ServerChannelTail", "· server channel"));
             int have = Features.Chat.ChatCache.Recent(Features.Chat.ChatCache.ServerChannel).Count;
-            return have > 0 ? $"<color=#A9AFB9>{have} recent · server channel</color>" : "<color=#A9AFB9>quiet · open to say hello</color>";
+            return have > 0 ? Muted(KmhText.Get("KMH_Dash_Recent", "{0} recent · server channel", have))
+                            : Muted(KmhText.Get("KMH_Dash_Quiet", "quiet · open to say hello"));
         }
 
         private static string QuestsSummary()
@@ -341,9 +355,9 @@ namespace KMHPatch.UI
         // What needs the player leads the line, because a narrow panel truncates its end.
         internal static string QuestsLine(int open, int inFlight, int posted, int review)
         {
-            string counts = $"<b>{open}</b> open · <b>{inFlight}</b> mine in flight · <b>{posted}</b> posted by me";
+            string counts = KmhText.Get("KMH_Dash_QuestCounts", "<b>{0}</b> open · <b>{1}</b> mine in flight · <b>{2}</b> posted by me", open, inFlight, posted);
             return review > 0
-                ? $"<b><color={KmhTheme.Hex(KmhTheme.Accent)}>{review} awaiting your review</color></b> · {counts}"
+                ? Accent(KmhText.Get("KMH_Dash_AwaitingReview", "{0} awaiting your review", review)) + " · " + counts
                 : counts;
         }
 
@@ -370,7 +384,7 @@ namespace KMHPatch.UI
         {
             if (!Features.Sites.SiteCache.HasSnapshot) return LoadingText;
             (int owned, int worked) = SiteCounts(Features.Sites.SiteCache.Snapshot?.Sites, Me());
-            return $"<b>{owned}</b> owned · <b>{worked}</b> worked";
+            return KmhText.Get("KMH_Dash_SiteCounts", "<b>{0}</b> owned · <b>{1}</b> worked", owned, worked);
         }
 
         internal static (int Owned, int Worked) SiteCounts(List<Features.Sites.Dto.SiteEntry> sites, string me)
@@ -392,17 +406,18 @@ namespace KMHPatch.UI
             if (!Features.World.WorldCache.HasSnapshot) return LoadingText;
             // ActiveEvents, not Snapshot.Events: a stale snapshot still lists events whose end time has passed.
             var ev = Features.World.WorldCache.ActiveEvents();
-            if (ev.Count == 0) return "<color=#A9AFB9>none active - waiting for next roll</color>";
+            if (ev.Count == 0) return Muted(KmhText.Get("KMH_Dash_NoEvents", "none active - waiting for next roll"));
             return ev.Count == 1
                 ? $"<b><color=#4cc38a>{Features.World.WorldEventText.Title(ev[0])}</color></b>  <color=#A9AFB9>{ev[0].Description}</color>"
-                : $"<b><color=#4cc38a>{ev.Count} active</color></b>  <color=#A9AFB9>{string.Join(", ", ev.ConvertAll(Features.World.WorldEventText.Title))}</color>";
+                : "<b><color=#4cc38a>" + KmhText.Get("KMH_Dash_ActiveCount", "{0} active", ev.Count) + "</color></b>  "
+                  + Muted(string.Join(", ", ev.ConvertAll(Features.World.WorldEventText.Title)));
         }
 
         private static string WorldEventsTooltip()
         {
-            if (!Features.World.WorldCache.HasSnapshot) return "Waiting for the server…";
+            if (!Features.World.WorldCache.HasSnapshot) return KmhText.Get("KMH_Dash_WaitingServer", "Waiting for the server…");
             var ev = Features.World.WorldCache.ActiveEvents();
-            if (ev.Count == 0) return "No events are active right now.";
+            if (ev.Count == 0) return KmhText.Get("KMH_Dash_NoEventsNow", "No events are active right now.");
 
             var sb = new System.Text.StringBuilder();
             foreach (var e in ev)
@@ -410,11 +425,11 @@ namespace KMHPatch.UI
                 if (sb.Length > 0) sb.Append("\n\n");
                 string left = Features.World.WorldEventText.Remaining(e);
                 sb.Append(Features.World.WorldEventText.Title(e));
-                if (left.Length > 0) sb.Append("  (").Append(left).Append(" left)");
+                if (left.Length > 0) sb.Append("  (").Append(KmhText.Get("KMH_Dash_Left", "{0} left", left)).Append(')');
                 string desc = (e.Description ?? "").Trim();
                 if (desc.Length > 0) sb.Append('\n').Append(desc);
             }
-            sb.Append("\n\nFull details in the World window.");
+            sb.Append("\n\n").Append(KmhText.Get("KMH_Dash_FullDetails", "Full details in the World window."));
             return sb.ToString();
         }
 
@@ -422,34 +437,36 @@ namespace KMHPatch.UI
         {
             if (!Features.World.WorldCache.HasSnapshot) return LoadingText;
             var qs = Features.World.WorldCache.ActiveServerQuests();
-            if (qs.Count == 0) return "<color=#A9AFB9>0 active</color>";
+            if (qs.Count == 0) return Muted(KmhText.Get("KMH_Dash_ActiveCount", "{0} active", 0));
             if (qs.Count == 1)
             {
                 var q = qs[0]; string me = Me();
-                string pool = q.RewardPool > 0 ? $" · Pool <b>{SilverFmt.Format(q.RewardPool)}</b>" : "";
+                string pool = q.RewardPool > 0 ? " · " + KmhText.Get("KMH_Dash_Pool", "Pool <b>{0}</b>", SilverFmt.Format(q.RewardPool)) : "";
                 string time = q.EndsUtcTicks > 0 ? $" · {DialogLayout.TimeLeft(q.EndsUtcTicks, DateTime.UtcNow.Ticks)}" : "";
                 int mine = (q.Contributors != null && !string.IsNullOrEmpty(me) && q.Contributors.TryGetValue(me, out int c)) ? c : 0;
-                string you = mine > 0 ? $"  <color=#82acff>you: {mine}</color>" : "";
+                string you = mine > 0 ? "  <color=#82acff>" + KmhText.Get("KMH_Dash_You", "you: {0}", mine) + "</color>" : "";
                 return $"<b><color=#f0c04f>{q.Title}</color></b>  <color=#A9AFB9>{q.ProgressQty}/{q.GoalQty} {q.TargetDefName}{pool}{time}</color>{you}";
             }
-            return $"<b><color=#f0c04f>{qs.Count} active</color></b>  <color=#A9AFB9>{string.Join(", ", qs.ConvertAll(q => q.Title))}</color>";
+            return "<b><color=#f0c04f>" + KmhText.Get("KMH_Dash_ActiveCount", "{0} active", qs.Count) + "</color></b>  "
+                 + Muted(string.Join(", ", qs.ConvertAll(q => q.Title)));
         }
 
         private static string StandingsSummary()
         {
             var e = Features.PlayerStats.PlayerStatsCache.Entries;
             if (e == null) return LoadingText;
-            return e.Count == 0 ? "<color=#A9AFB9>ready - no players ranked yet</color>" : $"<b>{e.Count}</b> player(s) ranked · open Server Standings";
+            return e.Count == 0 ? Muted(KmhText.Get("KMH_Dash_NoRanked", "ready - no players ranked yet"))
+                                : KmhText.Get("KMH_Dash_Ranked", "<b>{0}</b> player(s) ranked · open Server Standings", e.Count);
         }
 
         private static string EnforcementSummary()
         {
             if (!Features.Enforcement.EnforcementCache.HasProfile && !Features.Enforcement.EnforcementCache.Enabled)
-                return "<color=#A9AFB9>disabled by server</color>";
-            if (!Features.Enforcement.EnforcementCache.Enabled) return "<color=#A9AFB9>off (profile present)</color>";
+                return DisabledText;
+            if (!Features.Enforcement.EnforcementCache.Enabled) return Muted(KmhText.Get("KMH_Dash_EnfOffProfile", "off (profile present)"));
             return Features.Enforcement.EnforcementCache.IsLockActive()
-                ? "<color=#f0c04f>active</color>"
-                : "<color=#4cc38a>unlocked (admin)</color>";
+                ? "<color=#f0c04f>" + KmhText.Get("KMH_Dash_EnfActive", "active") + "</color>"
+                : "<color=#4cc38a>" + KmhText.Get("KMH_Dash_EnfUnlocked", "unlocked (admin)") + "</color>";
         }
 
         // Linked account, shown status and Join offer are separate facts, or a missing Join goes unexplained.
@@ -464,15 +481,17 @@ namespace KMHPatch.UI
             if (Features.Account.KmhDiscordLinkClient.Linked)
             {
                 string name = Features.Account.KmhDiscordLinkClient.DisplayName;
-                return name.Length > 0 ? $"linked as <b>{KmhDisplayText.Inert(name, 48)}</b>" : "linked";
+                return name.Length > 0 ? KmhText.Get("KMH_Dash_LinkedAs", "linked as <b>{0}</b>", KmhDisplayText.Inert(name, 48))
+                                       : KmhText.Get("KMH_Dash_Linked", "linked");
             }
 
             // The per-server bot link is a different thing and still worth naming where it exists.
             string me = Me();
             if (LinkedAccountsCache.HasSnapshot && !string.IsNullOrEmpty(me) && LinkedAccountsCache.IsLinked(me))
-                return $"this server: <b>{KmhDisplayText.Inert(LinkedAccountsCache.DiscordNameFor(me) ?? "(unknown)", 48)}</b>";
+                return KmhText.Get("KMH_Dash_LinkedHere", "this server: <b>{0}</b>",
+                    KmhDisplayText.Inert(LinkedAccountsCache.DiscordNameFor(me) ?? KmhText.Get("KMH_Treasury_UnknownOwner", "(unknown)"), 48));
 
-            return "<color=#A9AFB9>not linked</color>";
+            return Muted(KmhText.Get("KMH_Dash_NotLinked", "not linked"));
         }
 
         private static string DiscordJoinSummary() => Features.Discord.KmhDiscordStatus.JoinLine();

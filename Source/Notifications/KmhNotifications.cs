@@ -23,10 +23,57 @@ namespace KMHPatch.Notifications
         }
 
         // A chat line is shown in full but logged as `logged`, so what players say stays out of the log, reports and shared logs.
-        internal static void Chat(string line, bool global, string logged)
+        // channel: a guild, DM or server conversation, each held to one toast per window like Global Chat.
+        internal static bool Chat(string line, bool global, string logged, bool urgent = false, string channel = null)
         {
-            if (global) Flash(line, MessageTypeDefOf.NeutralEvent, logged);
-            else FromServer(line, null, logged);
+            System.DateTime now = System.DateTime.UtcNow;
+            string shown = urgent ? line : channel != null ? ChannelToast(channel, line, now) : global ? GlobalToast(line, now) : line;
+            if (shown == null) { KmhLog.Debug($"Flash held: {logged}"); return false; }
+            if (global) Flash(shown, MessageTypeDefOf.NeutralEvent, logged);
+            else FromServer(shown, null, logged);
+            return true;
+        }
+
+        // A busy Global Chat would bury the game in toasts: one per window, the lines it held back counted on the next.
+        internal const double GlobalToastSeconds = 10.0;
+        private static System.DateTime _globalToastAt = System.DateTime.MinValue;
+        private static int _globalHeld;
+
+        internal static string GlobalToast(string line, System.DateTime now)
+        {
+            lock (_coalesce)
+            {
+                if ((now - _globalToastAt).TotalSeconds < GlobalToastSeconds) { _globalHeld++; return null; }
+                _globalToastAt = now;
+                int held = _globalHeld;
+                _globalHeld = 0;
+                return held == 0 ? line : line + "  " + UI.KmhText.Get("KMH_GChat_MoreHeld", "(+{0} more in Global Chat)", held);
+            }
+        }
+
+        internal static void ResetGlobalToastForTest() { lock (_coalesce) { _globalToastAt = System.DateTime.MinValue; _globalHeld = 0; _channelToasts.Clear(); } }
+
+        private static readonly System.Collections.Generic.Dictionary<string, (System.DateTime At, int Held)> _channelToasts
+            = new System.Collections.Generic.Dictionary<string, (System.DateTime, int)>(System.StringComparer.Ordinal);
+
+        internal static string ChannelToast(string channel, string line, System.DateTime now)
+        {
+            string key = channel ?? "";
+            lock (_coalesce)
+            {
+                bool had = _channelToasts.TryGetValue(key, out var t);
+                if (had && (now - t.At).TotalSeconds < GlobalToastSeconds) { _channelToasts[key] = (t.At, t.Held + 1); return null; }
+                // Bounded: a quiet channel's entry is only a timestamp, so the stale ones go when the map grows.
+                if (!had && _channelToasts.Count >= 256)
+                {
+                    var stale = new System.Collections.Generic.List<string>();
+                    foreach (var kv in _channelToasts) if ((now - kv.Value.At).TotalSeconds >= GlobalToastSeconds) stale.Add(kv.Key);
+                    foreach (string k in stale) _channelToasts.Remove(k);
+                }
+                _channelToasts[key] = (now, 0);
+                int held = had ? t.Held : 0;
+                return held == 0 ? line : line + "  " + UI.KmhText.Get("KMH_Chat_MoreHeld", "(+{0} more)", held);
+            }
         }
 
         // Repeats of one key collapse into a cumulative line rather than stacking a message per click.
@@ -100,6 +147,8 @@ namespace KMHPatch.Notifications
         // A toast raised on the way out is lost with the game it was raised in, so this one waits for the main menu.
         private static volatile string _leaveNotice;
         internal static string LastLeaveNotice { get; private set; }
+        internal static bool LeaveNoticePending => _leaveNotice != null;
+        internal static void ClearLeaveNoticeForTest() => _leaveNotice = null;
 
         public static void AfterLeaving(string message)
         {

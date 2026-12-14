@@ -56,7 +56,7 @@ namespace KMHPatch.Features.Delivery
                 _count = _queue.Count;
             }
             // The notice is a courtesy; the hold above is what keeps the goods, so a notice that cannot show changes nothing.
-            try { KmhNotifications.Neutral($"Holding {e.Label} - it'll arrive once you have a colony or a selected caravan."); }
+            try { KmhNotifications.Neutral(KmhText.Get("KMH_Held_Holding", "Holding {0} - it'll arrive once you have a colony or a selected caravan.", e.Label)); }
             catch (Exception) { }
         }
 
@@ -98,14 +98,14 @@ namespace KMHPatch.Features.Delivery
                     if (result == ColonyGoods.PayloadDelivery.Blocked) { KmhGrantNotice.Blocked(e.Label, blocked, e.DeliveryId); continue; }
                     // Acked here and only here for a held grant: this is the moment the colony actually holds it.
                     KmhGrantDecision.Report(result, e.Label, e.DeliveryId, failed,
-                        () => { KmhNotifications.Positive($"Received {e.Label} (held delivery)"); Extensibility.KmhClientEventBus.Instance.RaiseGrantReceived(GrantEventFor(e)); },
+                        () => { KmhNotifications.Positive(KmhText.Get("KMH_Held_Received", "Received {0} (held delivery)", e.Label)); Extensibility.KmhClientEventBus.Instance.RaiseGrantReceived(GrantEventFor(e)); },
                         () => KmhGrantNotice.NotPlaced(e.Label));
                     continue;
                 }
                 if (!e.Alerted && (DateTime.UtcNow - e.QueuedUtc).TotalSeconds >= StuckSeconds)
                 {
                     e.Alerted = true;
-                    Escalate(e, "and there's still nowhere to place it - it'll deliver automatically once you have a colony or a selected caravan");
+                    Escalate(e, KmhText.Get("KMH_Held_NowhereYet", "and there's still nowhere to place it - it'll deliver automatically once you have a colony or a selected caravan"));
                 }
             }
         }
@@ -137,9 +137,9 @@ namespace KMHPatch.Features.Delivery
 
         private static void Escalate(Entry e, string why)
         {
-            KmhNotifications.Alert("Withdrawal not delivered",
-                $"Colony Nexus is holding {e.Label} that your vault was already charged for, {why}. If it never arrives, take a " +
-                "screenshot and ask the server owner to restore it.");
+            KmhNotifications.Alert(KmhText.Get("KMH_Held_NotDeliveredTitle", "Withdrawal not delivered"),
+                KmhText.Get("KMH_Held_NotDeliveredBody", "Colony Nexus is holding {0} that your vault was already charged for, {1}. If it never arrives, take a " +
+                "screenshot and ask the server owner to restore it.", e.Label, why));
         }
     }
 }

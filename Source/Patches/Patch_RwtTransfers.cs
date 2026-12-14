@@ -31,9 +31,14 @@ namespace KMHPatch.Patches
         private static bool _replay, _restoreAutoReject;
         private static float _nextPump, _waitSince = -1f;
         private static Game _readyFor;
+        // Ids this game asked the server for, in order per contents: identical packets are interchangeable, their ids are not.
+        private static readonly Dictionary<string, List<string>> _expected = new Dictionary<string, List<string>>();
+        // The id of the gift RWT has open in its listing, until it is accepted or declined.
+        private static string _openId = "", _openHash;
         private static readonly Dictionary<int, float> _calledOff = new Dictionary<int, float>();
-        private static readonly List<KeyValuePair<string, string>> _afterSave = new List<KeyValuePair<string, string>>();
+        private static readonly List<(string Id, string Hash, string Outcome)> _afterSave = new List<(string, string, string)>();
         internal static Action<string, string> AckForTest;
+        internal static Func<string, object, bool> RwtSendForTest;
         internal static bool Applied { get; private set; }
         internal static int Guarded { get; private set; }
 
@@ -116,6 +121,7 @@ namespace KMHPatch.Patches
                 Type saves = Features.Treasury.KmhSaveNow.RwtType();
                 hooked += Hook(harmony, saves == null ? null : AccessTools.Method(saves, "SendSaveToServer"), postfix: nameof(AfterSaveSent));
                 Applied = hooked >= 3;
+                if (Applied) KmhDispatcher.RegisterHandler(KmhProtocol.Kind.RwtTransferAnnounce, OnAnnounce);
                 KmhLog.Info($"Transfers: replies must match the transfer they answer, gifts are queued or returned instead of destroyed, pods deliver everything ({hooked} of 13 hooks).");
             }
             catch (Exception ex) { KmhLog.Warn($"Transfers setup threw: {ex.Message}"); }
@@ -165,38 +171,90 @@ namespace KMHPatch.Patches
             finally { _replay = false; }
         }
 
-        private static void Ack(string hash, string outcome)
+        // "held" changes nothing the server keeps; any other outcome drops its copy, so it goes on RWT's own connection, behind
+        // the save upload that holds it, where the server handles the two in order.
+        private static void Ack(string id, string hash, string outcome)
         {
-            if (AckForTest != null) { AckForTest(hash, outcome); return; }
-            try { if (KmhCapabilities.Has(KmhCapabilities.RwtTransfers)) KmhDispatcher.Send(KmhProtocol.Kind.RwtTransferAck, new { h = hash, o = outcome }); }
+            if (AckForTest != null) { AckForTest(string.IsNullOrEmpty(id) ? hash : id, outcome); return; }
+            try
+            {
+                if (!KmhCapabilities.Has(KmhCapabilities.RwtTransfers)) return;
+                var data = new { i = id ?? "", h = hash, o = outcome };
+                if (outcome == "held") { KmhDispatcher.Send(KmhProtocol.Kind.RwtTransferAck, data); return; }
+                if (!(RwtSendForTest?.Invoke(KmhProtocol.Kind.RwtTransferAck, data) ?? KmhDispatcher.SendOnRwtConnection(KmhProtocol.Kind.RwtTransferAck, data)))
+                    KmhLog.Warn("Transfers: confirmation not sent; the server offers the delivery again at the next load.");
+            }
             catch (Exception ex) { KmhLog.Warn($"Transfers: acknowledgement not sent ({ex.Message})."); }
         }
 
-        // The server drops its copy on "placed" or "returned", so it hears either only behind the upload of a save that holds the outcome.
-        internal static void AckAfterSave(string hash, string outcome, bool save)
+        // The server drops its copy on "placed", "returned" or "traded", so it hears each only behind the upload of a save that holds the outcome.
+        internal static void AckAfterSave(string id, string hash, string outcome, bool save)
         {
-            lock (_afterSave) _afterSave.Add(new KeyValuePair<string, string>(hash, outcome));
-            if (save) KmhMainThread.Later(() => LongEventHandler.ExecuteWhenFinished(() => Features.Treasury.KmhSaveNow.SaveForWorldChange("a gift was settled")));
+            lock (_afterSave) _afterSave.Add((id ?? "", hash, outcome));
+            if (save) KmhMainThread.Later(() => LongEventHandler.ExecuteWhenFinished(() => Features.Treasury.KmhSaveNow.SaveForWorldChange("a transfer was settled")));
         }
 
         internal static int AcksWaiting { get { lock (_afterSave) return _afterSave.Count; } }
 
         internal static void AfterSaveSent()
         {
-            List<KeyValuePair<string, string>> due;
+            List<(string Id, string Hash, string Outcome)> due;
             lock (_afterSave)
             {
                 if (_afterSave.Count == 0) return;
                 due = _afterSave.ToList();
                 _afterSave.Clear();
             }
-            foreach (KeyValuePair<string, string> a in due) Ack(a.Key, a.Value);
+            foreach ((string id, string hash, string outcome) in due) Ack(id, hash, outcome);
         }
 
         internal static void ResetAcksForTest() { lock (_afterSave) _afterSave.Clear(); }
 
-        // A gift this save already settled: the outcome it was settled with, or held while it still waits here.
-        internal static string RedeliveredOutcome(string receivedNote) => receivedNote == null ? "held" : receivedNote == "returned" ? "returned" : "placed";
+        // What this save already did with an announced delivery: settled, still held here, or nothing (null), so it is asked for.
+        internal static string HaveOutcome(string kind, string note)
+            => kind == null ? null : kind == WorldComponent_KmhTransfers.Received ? (note == "returned" ? "returned" : "placed") : "held";
+
+        internal static void Expect(Dictionary<string, List<string>> expected, string hash, string id)
+        {
+            if (string.IsNullOrEmpty(hash) || string.IsNullOrEmpty(id)) return;
+            if (!expected.TryGetValue(hash, out List<string> ids)) expected[hash] = ids = new List<string>();
+            if (!ids.Contains(id)) ids.Add(id);
+        }
+
+        internal static string TakeExpected(Dictionary<string, List<string>> expected, string hash)
+        {
+            if (hash == null || !expected.TryGetValue(hash, out List<string> ids) || ids.Count == 0) return "";
+            string id = ids[0];
+            ids.RemoveAt(0);
+            if (ids.Count == 0) expected.Remove(hash);
+            return id;
+        }
+
+        internal static void Forget(Dictionary<string, List<string>> expected, string id)
+        {
+            foreach (string h in expected.Where(kv => kv.Value.Remove(id) && kv.Value.Count == 0).Select(kv => kv.Key).ToList()) expected.Remove(h);
+        }
+
+        // The server names a delivery before sending it: one this save already holds is answered from the save, anything else is asked for.
+        private static void OnAnnounce(KmhEnvelope env)
+        {
+            string id = env?.GetString("i") ?? "";
+            if (id.Length == 0) return;
+            if (env.GetBool("n") == true) { Forget(_expected, id); return; }
+            // Not loaded yet: the server announces it again once this game says it is ready.
+            if (_readyFor != Current.Game || Current.Game == null) return;
+            WorldComponent_KmhTransfers esc = Escrow;
+            if (esc == null) return;
+            string hash = env.GetString("h") ?? "";
+            WorldComponent_KmhTransfers.Entry have = esc.ById(id);
+            string outcome = HaveOutcome(have?.Kind, have?.Note);
+            if (outcome == "held") { Ack(id, hash, outcome); return; }
+            if (outcome != null) { AckAfterSave(id, hash, outcome, save: false); return; }
+            Expect(_expected, hash, id);
+            KmhDispatcher.Send(KmhProtocol.Kind.RwtTransferReady, new { i = id });
+        }
+
+        private static string OpenIdFor(string hash) => _openHash == hash ? _openId : "";
 
         private static void Letter(string key, string english, string body, LetterDef def)
             => Find.LetterStack?.ReceiveLetter(UI.KmhText.Get(key + "_Title", english), body, def ?? LetterDefOf.NeutralEvent);
@@ -231,6 +289,8 @@ namespace KMHPatch.Patches
                         if (esc != null && esc.Take(WorldComponent_KmhTransfers.Returning, hash) == null)
                             esc.Remember(WorldComponent_KmhTransfers.Sent, hash, ModeOf(mine), FromTileOf(mine), ToTileOf(mine));
                     }
+                    // The server keeps a trade answer's things owed until a save holding what RWT now does with them has gone up.
+                    if (TradeAnswer(step, mine != null && !GiftLike(ModeOf(mine)))) AckAfterSave("", hash, "traded", save: true);
                     return true;
                 }
                 Guarded++;
@@ -246,6 +306,8 @@ namespace KMHPatch.Patches
 
         internal const string Pass = "pass", RefuseCounter = "refuse counter", Ignore = "ignore";
 
+        internal static bool TradeAnswer(int step, bool tradeOpen) => tradeOpen && (step == Reject || step == ReAccept || step == ReReject);
+
         // A counter-offer only to this player's own open trade; any other reply only to the transfer whose manifest it carries.
         internal static string ReplyVerdict(int step, string hash, string openHash, bool ownTradeOpen)
         {
@@ -254,15 +316,15 @@ namespace KMHPatch.Patches
             return openHash != null && hash == openHash ? Pass : Ignore;
         }
 
-        internal const string ToRwt = "rwt", PlaceReturned = "place returned", KeepOne = "keep one", HoldIt = "hold", DeclineTrade = "decline trade";
+        internal const string ToRwt = "rwt", PlaceReturned = "place returned", HoldIt = "hold", DeclineTrade = "decline trade";
 
-        // What happens to an incoming request: a gift is never left to RWT while it would destroy it.
-        internal static string RequestVerdict(bool giftLike, bool trade, bool busy, bool auto, bool sentFromHere, bool seenHere)
+        // What happens to an incoming request: a gift is never left to RWT while it would destroy it. A repeat never gets here:
+        // the server announces each delivery first, and one this save already holds is answered from the save.
+        internal static string RequestVerdict(bool giftLike, bool trade, bool busy, bool auto, bool sentFromHere)
         {
             if (giftLike)
             {
                 if (sentFromHere) return PlaceReturned;
-                if (seenHere) return KeepOne;
                 return busy || auto ? HoldIt : ToRwt;
             }
             return trade && (busy || auto) ? DeclineTrade : ToRwt;
@@ -297,25 +359,20 @@ namespace KMHPatch.Patches
                 WorldComponent_KmhTransfers esc = gift ? Escrow : null;
                 if (gift && esc == null) return true;
                 string hash = gift ? HashOf(__0) : null;
-                string verdict = RequestVerdict(gift, mode == Trade, busy, auto, gift && esc.Has(WorldComponent_KmhTransfers.Sent, hash),
-                    gift && (esc.Has(WorldComponent_KmhTransfers.Received, hash) || esc.Has(WorldComponent_KmhTransfers.Queued, hash) || esc.Has(Open, hash)));
+                // The id this game asked for with these contents; none when the server never announced it.
+                string id = gift ? TakeExpected(_expected, hash) : "";
+                string verdict = RequestVerdict(gift, mode == Trade, busy, auto, gift && esc.Has(WorldComponent_KmhTransfers.Sent, hash));
                 switch (verdict)
                 {
                     case PlaceReturned:
                         esc.Take(WorldComponent_KmhTransfers.Sent, hash);
                         PlaceOrPark(__0, null, UI.KmhText.Get("KMH_Transfer_Back_Body", "A gift you sent was declined and came back to you."));
-                        esc.Remember(WorldComponent_KmhTransfers.Received, hash, mode, FromTileOf(__0), ToTileOf(__0), "placed");
-                        AckAfterSave(hash, "placed", save: true);
-                        return false;
-                    case KeepOne:
-                        string outcome = RedeliveredOutcome(esc.Lookup(WorldComponent_KmhTransfers.Received, hash)?.Note);
-                        if (outcome == "held") Ack(hash, outcome);
-                        else AckAfterSave(hash, outcome, save: false);
-                        KmhLog.Info("Transfers: a gift already received here was delivered again - kept the one copy.");
+                        esc.Remember(WorldComponent_KmhTransfers.Received, hash, mode, FromTileOf(__0), ToTileOf(__0), "placed", id);
+                        AckAfterSave(id, hash, "placed", save: true);
                         return false;
                     case HoldIt:
-                        esc.Add(WorldComponent_KmhTransfers.Queued, mode, FromTileOf(__0), ToTileOf(__0), ThingsOf(__0), PawnsOf(__0));
-                        Ack(hash, "held");
+                        esc.Add(WorldComponent_KmhTransfers.Queued, mode, FromTileOf(__0), ToTileOf(__0), ThingsOf(__0), PawnsOf(__0), id: id);
+                        Ack(id, hash, "held");
                         KmhLog.Info($"Transfers: a gift arrived while {(busy ? "another transfer was open" : "auto-reject is on")} - held instead of destroyed.");
                         return false;
                     case DeclineTrade:
@@ -323,6 +380,7 @@ namespace KMHPatch.Patches
                         KmhLog.Info($"Transfers: declined a trade while {(busy ? "another transfer was open" : "auto-reject is on")}; its things go back to the sender.");
                         return false;
                     default:
+                        if (gift) { _openId = id; _openHash = hash; }
                         return true;
                 }
             }
@@ -397,7 +455,7 @@ namespace KMHPatch.Patches
             }
             if (left.Count == 0) return;
             Map map = home ?? Find.AnyPlayerHomeMap;
-            if (map != null) DropPodUtility.DropThingsNear(DropCellFinder.TradeDropSpot(map), map, left, forbid: false);
+            if (map != null) DropPodUtility.DropThingsNear(DropCellFinder.TradeDropSpot(map), map, left, canRoofPunch: false, forbid: false);
             else if (caravan != null) foreach (Thing t in left) caravan.AddPawnOrItem(t, true);
         }
 
@@ -439,17 +497,21 @@ namespace KMHPatch.Patches
             if (_replay) return true;
             try
             {
-                if (_listingMode == null || !GiftLike(Convert.ToInt32(_listingMode.GetValue(__instance)))) return true;
+                if (_listingMode == null) return true;
+                int mode = Convert.ToInt32(_listingMode.GetValue(__instance));
+                if (StaleCounter(mode, Busy, Empty(In()))) { (__instance as Window)?.Close(true); return false; }
+                if (!GiftLike(mode)) return true;
                 object p = In();
                 WorldComponent_KmhTransfers esc = Escrow;
                 if (Empty(p) || esc == null) return true;
                 string hash = HashOf(p);
-                esc.Take(Open, hash);
+                string id = esc.Take(Open, hash)?.Id ?? OpenIdFor(hash);
+                _openId = ""; _openHash = null;
                 esc.Add(WorldComponent_KmhTransfers.Returning, ModeOf(p), FromTileOf(p), ToTileOf(p), ThingsOf(p), PawnsOf(p));
-                esc.Remember(WorldComponent_KmhTransfers.Received, hash, ModeOf(p), FromTileOf(p), ToTileOf(p), "returned");
+                esc.Remember(WorldComponent_KmhTransfers.Received, hash, ModeOf(p), FromTileOf(p), ToTileOf(p), "returned", id);
                 Finish(false);
                 (__instance as Window)?.Close(true);
-                AckAfterSave(hash, "returned", save: true);
+                AckAfterSave(id, hash, "returned", save: true);
                 return false;
             }
             catch (Exception ex)
@@ -465,7 +527,16 @@ namespace KMHPatch.Patches
             if (_replay || _listingMode == null) return true;
             try
             {
-                if (!GiftLike(Convert.ToInt32(_listingMode.GetValue(__instance)))) return true;
+                int mode = Convert.ToInt32(_listingMode.GetValue(__instance));
+                // RWT places the counter-offer's things from the dialog's own list, even after the trade was called off.
+                if (StaleCounter(mode, Busy, Empty(In())))
+                {
+                    (__instance as Window)?.Close(true);
+                    Messages.Message(UI.KmhText.Get("KMH_Transfer_TradeGone", "This trade is no longer open, so nothing was exchanged."), MessageTypeDefOf.RejectInput, false);
+                    KmhLog.Info("Transfers: refused accepting a counter-offer whose trade was already closed.");
+                    return false;
+                }
+                if (!GiftLike(mode)) return true;
                 object p = In();
                 __state = Empty(p) ? null : HashOf(p);
                 if (__state == null || Find.AnyPlayerHomeMap != null) return true;
@@ -481,14 +552,49 @@ namespace KMHPatch.Patches
             }
         }
 
+        internal static bool StaleCounter(int listingMode, bool busy, bool incomingEmpty) => listingMode == Rebound && (!busy || incomingEmpty);
+
+        // Only this player's own unanswered offer: its things wait only in memory, and nobody can take them without this game's answer.
+        internal static bool PutsBackBeforeSave(bool busy, int mode, int step, bool empty) => busy && mode == Trade && step == Request && !empty;
+
+        private static object _offerAtDrop;
+
+        // RWT clears its open transfer right after a lost connection, before "Save game?" is answered.
+        internal static void NoteOpenOffer()
+        {
+            _offerAtDrop = null;
+            if (!Applied) return;
+            try
+            {
+                object mine = Out();
+                if (mine != null && PutsBackBeforeSave(Busy, ModeOf(mine), StepOf(mine), Empty(mine))) _offerAtDrop = mine;
+            }
+            catch (Exception) { _offerAtDrop = null; }
+        }
+
+        // "Save game? Yes": the open offer's things go back first, or the save is written without them.
+        internal static void PutBackOpenOffer()
+        {
+            object offer = _offerAtDrop;
+            _offerAtDrop = null;
+            if (offer == null || Empty(offer)) return;
+            try
+            {
+                PlaceOrPark(offer, null, UI.KmhText.Get("KMH_Transfer_Recovered_Body", "A transfer did not go through. Your things are back."));
+                KmhLog.Info("Transfers: the connection was lost with a trade offer open; its things were put back before saving.");
+            }
+            catch (Exception ex) { KmhLog.Warn($"Transfers: putting back an open trade offer before saving threw ({ex.InnerException?.Message ?? ex.Message})."); }
+        }
+
         private static void AfterListingAccept(string __state)
         {
             if (__state == null) return;
             WorldComponent_KmhTransfers esc = Escrow;
             if (esc == null) return;
-            esc.Take(Open, __state);
-            esc.Remember(WorldComponent_KmhTransfers.Received, __state, Gift, -1, -1, "placed");
-            AckAfterSave(__state, "placed", save: false);
+            string id = esc.Take(Open, __state)?.Id ?? OpenIdFor(__state);
+            _openId = ""; _openHash = null;
+            esc.Remember(WorldComponent_KmhTransfers.Received, __state, Gift, -1, -1, "placed", id);
+            AckAfterSave(id, __state, "placed", save: false);
         }
 
         // RWT walks each pod by index while every transfer destroys and removes an entry, so every other stack is skipped and lost.
@@ -520,7 +626,7 @@ namespace KMHPatch.Patches
                 }
                 Map home = Find.AnyPlayerHomeMap;
                 Caravan any = home == null ? Find.WorldObjects?.Caravans?.FirstOrDefault(x => x != null && x.IsPlayerControlled && x.Spawned) : null;
-                if (home != null) DropPodUtility.DropThingsNear(DropCellFinder.TradeDropSpot(home), home, things, forbid: false);
+                if (home != null) DropPodUtility.DropThingsNear(DropCellFinder.TradeDropSpot(home), home, things, canRoofPunch: false, forbid: false);
                 else if (any != null) foreach (Thing t in things) any.AddPawnOrItem(t, true);
                 else Park(things);
                 Letter("KMH_Transfer_PodsBack", "Gift pods came back",
@@ -616,8 +722,15 @@ namespace KMHPatch.Patches
                 if (Current.ProgramState != ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting) return;
                 WorldComponent_KmhTransfers esc = Escrow;
                 if (esc == null) return;
-                if (_readyFor != Current.Game && KmhCapabilities.Has(KmhCapabilities.RwtTransfers) && KmhDispatcher.Send(KmhProtocol.Kind.RwtTransferReady, new { }))
+                if (_readyFor != Current.Game && KmhCapabilities.Has(KmhCapabilities.RwtTransfers))
+                {
+                    // Set first: the announcements this asks for may be handled before Send returns.
+                    Game was = _readyFor;
                     _readyFor = Current.Game;
+                    _expected.Clear();
+                    _openId = ""; _openHash = null;
+                    if (!KmhDispatcher.Send(KmhProtocol.Kind.RwtTransferReady, new { })) _readyFor = was;
+                }
                 ReopenAbandoned(esc);
                 WorldComponent_KmhTransfers.Entry parked = esc.First(WorldComponent_KmhTransfers.Parked);
                 if (parked != null && (Find.AnyPlayerHomeMap != null || Find.WorldObjects?.Caravans?.Any(x => x != null && x.IsPlayerControlled && x.Spawned) == true))

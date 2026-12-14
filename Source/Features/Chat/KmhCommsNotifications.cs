@@ -30,6 +30,7 @@ namespace KMHPatch.Features.Chat
             if (level == CommsNotifyLevel.Silent) return;
 
             // The overlay already shows the line; a toast would only double it.
+            bool shown = false;
             if (ToastWanted(atMe, ChatOverlay.WillShow(m.Channel)))
             {
                 bool global    = ChatChannels.IsGlobal(m.Channel);
@@ -39,11 +40,13 @@ namespace KMHPatch.Features.Chat
                 string line    = $"{mark}{Label(m.Channel)}{who}: {preview}";
                 // Global speaks as Colony Nexus; everything else came through this server and wears its name. The log gets
                 // only the channel, never the words.
-                KmhNotifications.Chat(line, global, $"{mark}{Label(m.Channel)}message shown");
+                shown = KmhNotifications.Chat(line, global, $"{mark}{Label(m.Channel)}message shown", urgent: atMe,
+                                              channel: global ? null : m.Channel);
             }
+            else shown = true;
 
-            // Fires on the network thread; audio is main-thread only.
-            if (level == CommsNotifyLevel.ToastSound)
+            // Fires on the network thread; audio is main-thread only. A held-back toast holds back its sound too.
+            if (level == CommsNotifyLevel.ToastSound && shown)
                 Diagnostics.KmhMainThread.Post(() =>
                 {
                     try { SoundDef snd = SoundDefOf.LetterArrive; if (snd != null) snd.PlayOneShotOnCamera(); } catch { }
@@ -51,6 +54,24 @@ namespace KMHPatch.Features.Chat
         }
 
         internal static bool ToastWanted(bool atMe, bool overlayShows) => atMe || !overlayShows;
+
+        // Polled, so there is no line to quote: a cross-server DM names its sender and how many arrived.
+        internal static void OnGlobalDm(string peerId, string shownName, int arrived)
+        {
+            KMHPatchSettings s = KMHPatchMod.Settings;
+            if (s == null || s.ChatNotificationsMuted || arrived <= 0 || string.IsNullOrEmpty(peerId)) return;
+            string channel = ChatChannels.GlobalDm(peerId);
+            if (Comms.CommsFocus.IsViewing(channel)) return;
+            CommsNotifyLevel level = (CommsNotifyLevel)(s.ChatNotifyDm < 0 ? 0 : s.ChatNotifyDm > 2 ? 2 : s.ChatNotifyDm);
+            if (level == CommsNotifyLevel.Silent) return;
+            string line = UI.KmhText.Get("KMH_Dm_GlobalToast", "DM · {0}: {1} new", UI.KmhDisplayText.Inert(shownName ?? "", 48), arrived);
+            bool shown = KmhNotifications.Chat(line, true, "DM · cross-server message shown", channel: channel);
+            if (level == CommsNotifyLevel.ToastSound && shown)
+                Diagnostics.KmhMainThread.Post(() =>
+                {
+                    try { SoundDef snd = SoundDefOf.LetterArrive; if (snd != null) snd.PlayOneShotOnCamera(); } catch { }
+                });
+        }
 
         // A Global name is a Colony Nexus account: no server badge or recasing, and a relayed or Discord name says so.
         internal static string GlobalWho(ChatMessage m)

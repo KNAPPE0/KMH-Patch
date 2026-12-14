@@ -19,6 +19,9 @@ namespace KMHPatch.Features.Admin
         // The serial is kept apart from the flag: a serial of zero is a real value, not "nothing in flight".
         private bool _inFlight;
         private int  _sentAtSerial;
+        private DateTime _sentAtUtc;
+        private readonly DateTime _openedUtc = DateTime.UtcNow;
+        private const int NoAnswerSeconds = 30;
 
         public Dialog_KMHServerConfig()
         {
@@ -51,7 +54,7 @@ namespace KMHPatch.Features.Admin
 
         protected override void DrawContents(Rect rect)
         {
-            float y = DialogLayout.DrawTitle(rect, "Server settings");
+            float y = DialogLayout.DrawTitle(rect, KmhText.Get("KMH_AdvTools_ServerSettings", "Server settings"));
 
             List<string> areas = ServerConfigCache.Areas();
             if (areas.Count == 0)
@@ -59,7 +62,10 @@ namespace KMHPatch.Features.Admin
                 // The server's own refusal is specific and actionable; the generic line is only for no answer at all.
                 if (!ServerConfigCache.LastResultOk && ServerConfigCache.LastResult.Length > 0)
                     Widgets.Label(new Rect(rect.x, y + 8f, rect.width, 96f), ServerConfigCache.LastResult);
-                else DialogLayout.DrawWaiting(new Rect(rect.x, y + 8f, rect.width, 32f), "Asking the server for its settings…");
+                else if ((DateTime.UtcNow - _openedUtc).TotalSeconds < NoAnswerSeconds)
+                    DialogLayout.DrawWaiting(new Rect(rect.x, y + 8f, rect.width, 32f), KmhText.Get("KMH_Admin_ConfigAsking", "Asking the server for its settings…"));
+                else Widgets.Label(new Rect(rect.x, y + 8f, rect.width, 96f),
+                    KmhText.Get("KMH_Admin_ConfigNoAnswer", "The server has not sent its settings. Close this window and open it again; if nothing comes, reconnect."));
                 return;
             }
 
@@ -118,13 +124,13 @@ namespace KMHPatch.Features.Admin
 
             if (string.IsNullOrEmpty(_area))
             {
-                Widgets.Label(inner, "Pick a settings file on the left.");
+                Widgets.Label(inner, KmhText.Get("KMH_Admin_ConfigPickFile", "Pick a settings file on the left."));
                 return;
             }
 
             List<ConfigField> fields = ServerConfigCache.Fields(_area);
-            if (fields == null) { DialogLayout.DrawWaiting(new Rect(inner.x, inner.y, inner.width, 32f), "Loading…"); return; }
-            if (fields.Count == 0) { Widgets.Label(inner, "This file has nothing editable."); return; }
+            if (fields == null) { DialogLayout.DrawWaiting(new Rect(inner.x, inner.y, inner.width, 32f), KmhText.Get("KMH_Admin_ConfigLoading", "Loading…")); return; }
+            if (fields.Count == 0) { Widgets.Label(inner, KmhText.Get("KMH_Admin_ConfigNothing", "This file has nothing editable.")); return; }
 
             Rect view = new Rect(0f, 0f, Mathf.Max(1f, inner.width - DialogLayout.ScrollbarReserveWidth),
                                  fields.Count * RowH + 4f);
@@ -150,7 +156,7 @@ namespace KMHPatch.Features.Admin
             {
                 Text.Anchor = TextAnchor.MiddleLeft;
                 GUI.color = new Color(1f, 1f, 1f, 0.45f);
-                Widgets.Label(valueRect, "(credential - set this in the file on the server)");
+                Widgets.Label(valueRect, KmhText.Get("KMH_Admin_ConfigCredential", "(credential - set this in the file on the server)"));
                 GUI.color = Color.white;
                 Text.Anchor = TextAnchor.UpperLeft;
                 return;
@@ -161,7 +167,7 @@ namespace KMHPatch.Features.Admin
             if (f.ReadOnly)
             {
                 GUI.color = new Color(1f, 1f, 1f, 0.45f);
-                DialogLayout.LabelTrunc(valueRect, string.IsNullOrEmpty(current) ? "(set by the server)" : KmhDisplayText.InertLine(current, 200), TextAnchor.MiddleLeft);
+                DialogLayout.LabelTrunc(valueRect, string.IsNullOrEmpty(current) ? KmhText.Get("KMH_Admin_ConfigSetByServer", "(set by the server)") : KmhDisplayText.InertLine(current, 200), TextAnchor.MiddleLeft);
                 GUI.color = Color.white;
                 return;
             }
@@ -200,19 +206,18 @@ namespace KMHPatch.Features.Admin
             Rect apply   = new Rect(rect.xMax - 130f, rect.y, 126f, rect.height - 2f);
 
             // Offered in this window, not only at the console: a restart applies the settings edited here.
-            if (Widgets.ButtonText(restart, "Restart server"))
+            if (Widgets.ButtonText(restart, KmhText.Get("KMH_Admin_ConfigRestart", "Restart server")))
                 Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                    "Restart the server now?\n\nEveryone is disconnected and reconnects once it is back. "
-                    + "Settings that only take effect on a restart are applied then.",
+                    KmhText.Get("KMH_Admin_ConfigRestartConfirm", "Restart the server now?\n\nEveryone is disconnected and reconnects once it is back. Settings that only take effect on a restart are applied then."),
                     () =>
                     {
                         if (ServerConfigCache.RequestRestart()) return;
-                        ServerConfigCache.LastResult = "Not connected to the server - nothing was sent.";
+                        ServerConfigCache.LastResult = NotSent;
                         ServerConfigCache.LastResultOk = false;
                     },
                     destructive: true));
 
-            if (Widgets.ButtonText(revert, "Revert") && _edits.Count > 0) _edits.Clear();
+            if (Widgets.ButtonText(revert, KmhText.Get("KMH_Admin_ConfigRevert", "Revert")) && _edits.Count > 0) _edits.Clear();
 
             // Held until the server confirms, never dropped on send, or a refusal throws away everything the owner typed.
             if (_inFlight && ServerConfigCache.ResultSerial != _sentAtSerial)
@@ -220,19 +225,31 @@ namespace KMHPatch.Features.Admin
                 if (ServerConfigCache.LastResultOk) _edits.Clear();
                 _inFlight = false;
             }
+            // A lost reply must not lock Apply; the edits stay so they can be sent again.
+            else if (_inFlight && (DateTime.UtcNow - _sentAtUtc).TotalSeconds >= NoAnswerSeconds)
+            {
+                _inFlight = false;
+                ServerConfigCache.LastResult = KmhText.Get("KMH_Admin_ConfigApplyNoAnswer", "The server did not confirm. Your changes are kept; check the values and press Apply again.");
+                ServerConfigCache.LastResultOk = false;
+            }
 
-            string label = _inFlight ? "Applying…" : (_edits.Count == 0 ? "Apply" : $"Apply ({_edits.Count})");
+            string label = _inFlight ? KmhText.Get("KMH_Admin_ConfigApplying", "Applying…")
+                         : _edits.Count == 0 ? KmhText.Get("KMH_Admin_ConfigApply", "Apply")
+                         : KmhText.Get("KMH_Admin_ConfigApplyN", "Apply ({0})", _edits.Count);
             if (Widgets.ButtonText(apply, label) && !_inFlight && _edits.Count > 0 && !string.IsNullOrEmpty(_area))
             {
                 _sentAtSerial = ServerConfigCache.ResultSerial;
+                _sentAtUtc = DateTime.UtcNow;
                 _inFlight = true;
                 if (!ServerConfigCache.Apply(_area, new Dictionary<string, string>(_edits)))
                 {
                     _inFlight = false;
-                    ServerConfigCache.LastResult = "Not connected to the server - nothing was sent.";
+                    ServerConfigCache.LastResult = NotSent;
                     ServerConfigCache.LastResultOk = false;
                 }
             }
         }
+
+        private static string NotSent => KmhText.Get("KMH_Admin_ConfigNotSent", "Not connected to the server - nothing was sent.");
     }
 }

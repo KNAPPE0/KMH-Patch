@@ -5,10 +5,12 @@ namespace KMHPatch.Features.Chat
     internal static class ChatMediaLabel
     {
         internal static string Kind(string url)
-            => LooksLikeGif(url) ? "GIF" : "image";
+            => LooksLikeGif(url) ? "GIF" : Image;
 
         internal static string KindOf(string url, bool animated)
-            => animated ? (LooksLikeGif(url) ? "GIF" : "animated image") : "image";
+            => animated ? (LooksLikeGif(url) ? "GIF" : UI.KmhText.Get("KMH_ChatP_AnimatedImage", "animated image")) : Image;
+
+        private static string Image => UI.KmhText.Get("KMH_ChatP_Image", "image");
 
         internal static string Badge(string url) => LooksLikeGif(url) ? "GIF" : "ANIM";
 

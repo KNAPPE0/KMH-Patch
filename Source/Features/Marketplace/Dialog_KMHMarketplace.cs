@@ -119,6 +119,7 @@ namespace KMHPatch.Features.Marketplace
                     string item = FormatItemName(r) + MarketDemand.Arrow(r.ItemDefName);
                     if (r.IsAutoListing) item = "<color=#9090ff>" + KmhText.Get("KMH_Market_AutoTag", "[auto]") + "</color> " + item;
                     if (!string.IsNullOrEmpty(r.StateNote)) item += $" <color=#A9AFB9>({r.StateNote})</color>";
+                    item += UI.KmhItemFactsText.Brief(r.ItemDefName, FactsOf(r));
                     t.Item = item; t.Listed = FormatListedExpires(r, now); t.Second = second;
                 }
                 return t;
@@ -160,7 +161,7 @@ namespace KMHPatch.Features.Marketplace
             if (!MarketplaceCache.HasSnapshot)
             {
                 DialogLayout.LabelTrunc(new Rect(0f, y + 4f, rect.width, 20f),
-                    "<color=#A9AFB9>" + KmhText.Get("KMH_Market_Loading", "Loading marketplace…") + "</color>");
+                    "<color=#A9AFB9>" + LoadingText("marketplace", KmhText.Get("KMH_Market_Loading", "Loading marketplace…")) + "</color>");
                 if (DialogLayout.DrawCloseButton(rect)) Close();
                 return;
             }
@@ -198,7 +199,7 @@ namespace KMHPatch.Features.Marketplace
                 : Mathf.Max(120f, rect.width - catW - 8f);
 
             _filter = DialogLayout.SearchField(new Rect(0f, y, filterW, 28f), _filter,
-                KmhText.Get("KMH_Market_FilterHint", "Filter by item or seller"));
+                KmhText.Get("KMH_Market_FilterHint", "Filter by item, ingredient or seller"));
 
             if (DialogLayout.DrawDropdownButton(new Rect(filterW + 8f, y, catW, 28f), CategoryName(_categoryFilter)))
             {
@@ -234,9 +235,13 @@ namespace KMHPatch.Features.Marketplace
                 Mathf.Max(IconButton.WidthFor(refreshLabel, false), IconButton.WidthFor(postLabel,    true)));
             actW = Mathf.Max(70f, Mathf.Min(actW, (rect.width - 32f) / 4f));
 
-            if (Widgets.ButtonText(new Rect(0f, y, actW, 28f), wantLabel))
+            string wantOff = FeatureOff("wantboard"), auctionOff = FeatureOff("auctions");
+            Rect wantRect = new Rect(0f, y, actW, 28f), auctionRect = new Rect(actW + 8f, y, actW, 28f);
+            if (wantOff != null) IconButton.DrawDisabled(wantRect, null, wantLabel, wantOff);
+            else if (Widgets.ButtonText(wantRect, wantLabel))
                 Find.WindowStack.Add(new Features.WantBoard.Dialog_KMHWantBoard());
-            if (Widgets.ButtonText(new Rect(actW + 8f, y, actW, 28f), auctionLabel))
+            if (auctionOff != null) IconButton.DrawDisabled(auctionRect, null, auctionLabel, auctionOff);
+            else if (Widgets.ButtonText(auctionRect, auctionLabel))
                 Find.WindowStack.Add(new Features.Auctions.Dialog_KMHAuctions());
             if (Widgets.ButtonText(new Rect(rect.width - actW * 2f - 8f, y, actW, 28f), refreshLabel))
                 MarketplaceHandler.RequestSnapshot();
@@ -327,7 +332,8 @@ namespace KMHPatch.Features.Marketplace
                         string item   = ItemLabels.ResolveLabel(r.ItemDefName).ToLower();
                         string seller = (r.SellerUsername ?? "").ToLower();
                         if (!item.Contains(filterLower) && !seller.Contains(filterLower)
-                            && !(r.ItemDefName ?? "").ToLower().Contains(filterLower))
+                            && !(r.ItemDefName ?? "").ToLower().Contains(filterLower)
+                            && !UI.KmhItemFactsText.Search(r.ItemDefName, FactsOf(r)).Contains(filterLower))
                             continue;
                     }
 
@@ -390,8 +396,8 @@ namespace KMHPatch.Features.Marketplace
                 RowText text = _rowText.TextFor(r, s.Listings, now);
                 if (Mouse.IsOver(row))
                 {
-                    string demandTip = MarketDemand.Tip(r.ItemDefName);
-                    if (!string.IsNullOrEmpty(demandTip)) TooltipHandler.TipRegion(row, demandTip);
+                    string rowTip = UI.KmhItemFactsText.JoinTip(UI.KmhItemFactsText.Tip(r.ItemDefName, FactsOf(r)), MarketDemand.Tip(r.ItemDefName));
+                    if (!string.IsNullOrEmpty(rowTip)) TooltipHandler.TipRegion(row, rowTip);
                 }
 
                 const float iconSize = 22f;
@@ -430,7 +436,8 @@ namespace KMHPatch.Features.Marketplace
                     {
                         Find.WindowStack.Add(new Dialog_KMHAmountInput(
                             title: KmhText.Get("KMH_Market_BuyTitle", "Buy {0} from {1}",
-                                               FormatItemName(captured), KmhDisplayText.Inert(captured.SellerUsername)),
+                                               FormatItemName(captured), KmhDisplayText.Inert(captured.SellerUsername))
+                                   + UI.KmhItemFactsText.Brief(captured.ItemDefName, FactsOf(captured)),
                             confirmLabel: buyLabel,
                             unitLabel: KmhText.Get("KMH_Market_Units", "units"),
                             maxHint: captured.RemainingQty,
@@ -488,6 +495,8 @@ namespace KMHPatch.Features.Marketplace
                 }
             return other;
         }
+
+        private static Items.KmhItemFacts FactsOf(MarketplaceListing r) => UI.KmhItemFactsText.ForListing(r.ItemDefName, r.StateFingerprint, r.ItemFacts);
 
         private static string FormatItemName(MarketplaceListing r)
         {

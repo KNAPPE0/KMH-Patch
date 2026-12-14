@@ -95,7 +95,7 @@ namespace KMHPatch.Features.Chat
 
             Text.Anchor = TextAnchor.UpperRight;
             Widgets.Label(new Rect(inRect.x, inRect.y + 10f, inRect.width - 16f, 24f),
-                          "<color=#A9AFB9>Esc or F to exit · Space pause · M mute · ←/→ seek 5s</color>");
+                          "<color=#A9AFB9>" + UI.KmhText.Get("KMH_VideoCtl_Keys", "Esc or F to exit · Space pause · M mute · ←/→ seek 5s") + "</color>");
             Text.Anchor = TextAnchor.UpperLeft;
         }
     }

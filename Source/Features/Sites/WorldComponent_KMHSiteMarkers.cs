@@ -58,11 +58,14 @@ namespace KMHPatch.Features.Sites
         internal static void TryReconcile(float minSeconds)
         {
             if (Find.World == null || Find.WorldObjects == null) return;
+            // A load may be building the world on another thread; the per-frame driver catches up once it ends.
+            if (LongEventHandler.AnyEventNowOrWaiting) return;
             float now = Time.realtimeSinceStartup;
             if (now - _lastReconcileReal < minSeconds && now >= _lastReconcileReal) return;   // (guard clock resets too)
             _lastReconcileReal = now;
             try { ReconcileSites(); }      catch (Exception ex) { KmhLog.Warn($"Site markers reconcile threw: {ex.Message}"); }
             try { ReconcileGuildHall(); }  catch (Exception ex) { KmhLog.Warn($"Guild hall marker reconcile threw: {ex.Message}"); }
+            try { KmhQuestSites.Reconcile(); } catch (Exception ex) { KmhLog.Warn($"Quest site markers reconcile threw: {ex.Message}"); }
         }
 
         // Reused across passes: this runs twice a second for the whole session, and the garbage adds up.
@@ -139,7 +142,7 @@ namespace KMHPatch.Features.Sites
             m.SiteOwner      = SiteLabels.Controller(s);
             m.MineToManage   = SiteOwnershipClient.CanManage(s, UI.KmhSession.Me);
             m.SiteItem       = UI.ItemLabels.ResolveLabel(s.ItemDefName);
-            m.SiteWorkers    = s.Workers?.Count ?? 0;
+            m.SiteWorkers    = s.ActiveWorkerCount;
             m.SiteMaxWorkers = s.MaxWorkers;
         }
 

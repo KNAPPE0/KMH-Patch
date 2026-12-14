@@ -12,9 +12,9 @@ namespace KMHPatch.Features.Sites
             if (s == null) return "";
             switch (string.IsNullOrEmpty(s.OwnerKind) ? SiteEntry.OwnerPlayer : s.OwnerKind)
             {
-                case SiteEntry.OwnerGuildKind: return string.IsNullOrEmpty(s.ControllingGuild) ? "A guild" : UI.KmhDisplayText.GuildName(s.ControllingGuild);
-                case SiteEntry.OwnerNeutral:   return "Unclaimed";
-                case SiteEntry.OwnerSystem:    return string.IsNullOrEmpty(s.ControllerFaction) ? "Hostile" : UI.KmhDisplayText.Inert(s.ControllerFaction, 64);
+                case SiteEntry.OwnerGuildKind: return string.IsNullOrEmpty(s.ControllingGuild) ? UI.KmhText.Get("KMH_SiteLbl_AGuild", "A guild") : UI.KmhDisplayText.GuildName(s.ControllingGuild);
+                case SiteEntry.OwnerNeutral:   return UI.KmhText.Get("KMH_Marker_StateUnclaimed", "Unclaimed");
+                case SiteEntry.OwnerSystem:    return string.IsNullOrEmpty(s.ControllerFaction) ? UI.KmhText.Get("KMH_Marker_StateHostile", "Hostile") : UI.KmhDisplayText.Inert(s.ControllerFaction, 64);
                 default:                       return LinkedAccountsCache.Format(s.OwnerUsername);
             }
         }
@@ -23,7 +23,7 @@ namespace KMHPatch.Features.Sites
         public static string Name(SiteEntry s)
         {
             if (s == null) return "";
-            return !string.IsNullOrEmpty(s.SiteName) ? UI.KmhDisplayText.Inert(s.SiteName, 64) : $"Tile {s.Tile}";
+            return !string.IsNullOrEmpty(s.SiteName) ? UI.KmhDisplayText.Inert(s.SiteName, 64) : UI.KmhText.Get("KMH_SiteLbl_Tile", "Tile {0}", s.Tile);
         }
 
         public static bool IsOutpost(SiteEntry s) => s != null && !string.IsNullOrEmpty(s.OutpostTemplate);
@@ -31,27 +31,20 @@ namespace KMHPatch.Features.Sites
         // Named as the build window names types; an older site with no type reads as Custom.
         public static string Kind(SiteEntry s)
         {
-            switch (s?.Archetype)
-            {
-                case SiteEntry.ArchetypeFarmland:  return "Farmland";
-                case SiteEntry.ArchetypeQuarry:    return "Quarry";
-                case SiteEntry.ArchetypeWoodland:  return "Woodland";
-                case SiteEntry.ArchetypeRanch:     return "Ranch";
-                case SiteEntry.ArchetypeRoadworks: return "Roadworks";
-                default:                           return "Custom site";
-            }
+            string word = KmhMarkerArt.ArchetypeWord(s?.Archetype);
+            return word.Length > 0 ? word : UI.KmhText.Get("KMH_SiteLbl_CustomSite", "Custom site");
         }
 
         public static string StateLabel(SiteEntry s)
         {
             switch (s?.OutpostState)
             {
-                case SiteEntry.OutpostDerelict:  return "<color=#f0c04f>derelict</color>";
-                case SiteEntry.OutpostHostile:   return "<color=#f07167>hostile</color>";
-                case SiteEntry.OutpostDefeated:  return "<color=#c4cad6>defeated</color>";
-                case SiteEntry.OutpostClaimable: return "<color=#4cc38a>claimable</color>";
-                case SiteEntry.OutpostCaptured:  return "<color=#A9AFB9>captured</color>";
-                case SiteEntry.OutpostDormant:   return "<color=#A9AFB9>dormant</color>";
+                case SiteEntry.OutpostDerelict:  return "<color=#f0c04f>" + UI.KmhText.Get("KMH_SiteLbl_StDerelict", "derelict") + "</color>";
+                case SiteEntry.OutpostHostile:   return "<color=#f07167>" + UI.KmhText.Get("KMH_SiteLbl_StHostile", "hostile") + "</color>";
+                case SiteEntry.OutpostDefeated:  return "<color=#c4cad6>" + UI.KmhText.Get("KMH_SiteLbl_StDefeated", "defeated") + "</color>";
+                case SiteEntry.OutpostClaimable: return "<color=#4cc38a>" + UI.KmhText.Get("KMH_SiteLbl_StClaimable", "claimable") + "</color>";
+                case SiteEntry.OutpostCaptured:  return "<color=#A9AFB9>" + UI.KmhText.Get("KMH_SiteLbl_StCaptured", "captured") + "</color>";
+                case SiteEntry.OutpostDormant:   return "<color=#A9AFB9>" + UI.KmhText.Get("KMH_SiteLbl_StDormant", "dormant") + "</color>";
                 default:                         return "";
             }
         }
@@ -68,7 +61,7 @@ namespace KMHPatch.Features.Sites
         public static string HeritageLine(SiteEntry s)
         {
             if (!IsOutpost(s) || string.IsNullOrEmpty(s.CapturedBy)) return "";
-            return $"<color=#A9AFB9>Reclaimed frontier infrastructure · claimed by {UI.KmhDisplayText.GuildName(s.CapturedBy)}</color>";
+            return "<color=#A9AFB9>" + UI.KmhText.Get("KMH_SiteLbl_Heritage", "Reclaimed frontier infrastructure · claimed by {0}", UI.KmhDisplayText.GuildName(s.CapturedBy)) + "</color>";
         }
     }
 }

@@ -104,8 +104,9 @@ namespace KMHPatch.Features.Chat
                 if (list.Count > MaxPerChannel) list.RemoveRange(0, list.Count - MaxPerChannel);
                 if (m.Id > Get(_maxSeenId, m.Channel)) _maxSeenId[m.Channel] = m.Id;
                 if (notify && !_snapshotSeen.Contains(m.Channel) && !_firstLive.ContainsKey(m.Channel)) _firstLive[m.Channel] = m.Id;
-                // The first history load is backlog, seen the way a first snapshot is; only later lines are unread.
-                if (!notify && m.Id > Get(_lastReadId, m.Channel)) _lastReadId[m.Channel] = m.Id;
+                // The first history load is backlog, seen the way a first snapshot is; only later lines are unread, and in
+                // Global Chat so are lines newer than what was read last time the game ran.
+                if (!notify && m.Id > Get(_lastReadId, m.Channel) && !UnreadSinceLastRun(m)) _lastReadId[m.Channel] = m.Id;
                 _generation++;
                 RecountChannelLocked(m.Channel);
             }
@@ -185,19 +186,44 @@ namespace KMHPatch.Features.Chat
         public static void MarkRead(string channel)
         {
             bool changed = false;
+            long max;
             lock (_lock)
             {
-                long max = Get(_maxSeenId, channel);
+                max = Get(_maxSeenId, channel);
                 if (Get(_lastReadId, channel) != max) { _lastReadId[channel ?? ""] = max; changed = true; RecomputeUnreadLocked(); }
             }
+            if (ChatChannels.IsGlobal(channel)) RememberGlobalRead(max);
             if (changed) KmhCacheEvents.Raise(Updated, "Chat");
+        }
+
+        private static bool UnreadSinceLastRun(ChatMessage m)
+        {
+            long mark = KMHPatchMod.Settings?.GlobalChatReadThrough ?? 0;
+            return mark > 0 && ChatChannels.IsGlobal(m.Channel) && m.Id > mark;
+        }
+
+        private static long _globalReadSavedTicks;
+
+        // Saved at most every 30 s while reading, so scrolling a busy channel does not rewrite the settings file each frame.
+        internal static void RememberGlobalRead(long readThrough)
+        {
+            // A self-test's reads are not the player's.
+            KMHPatchSettings s = KMHPatchMod.Settings;
+            if (s == null || readThrough <= s.GlobalChatReadThrough || SubProtocol.KmhDispatcher.SuppressSendForTest) return;
+            s.GlobalChatReadThrough = readThrough;
+            long now = DateTime.UtcNow.Ticks;
+            if (now - _globalReadSavedTicks < TimeSpan.TicksPerSecond * 30) return;
+            _globalReadSavedTicks = now;
+            KMHPatchMod.SaveSettings();
         }
 
         public static void MarkAllRead()
         {
             bool changed = false;
+            long globalMax;
             lock (_lock)
             {
+                globalMax = Get(_maxSeenId, ChatChannels.Global);
                 foreach (string ch in new List<string>(_byChannel.Keys))
                 {
                     long max = Get(_maxSeenId, ch);
@@ -207,6 +233,7 @@ namespace KMHPatch.Features.Chat
                 }
                 if (changed) { _generation++; RecomputeUnreadLocked(); }
             }
+            RememberGlobalRead(globalMax);
             if (changed) KmhCacheEvents.Raise(Updated, "Chat");
         }
 
@@ -221,6 +248,31 @@ namespace KMHPatch.Features.Chat
         internal static void Clear()
         {
             lock (_lock) { _byChannel.Clear(); _lastReadId.Clear(); _maxSeenId.Clear(); _unreadByChannel.Clear(); _snapshotSeen.Clear(); _firstLive.Clear(); _totalUnread = 0; _generation++; }
+        }
+
+        // Global Chat and Global DMs belong to the account: wiped on a server switch, Global Chat stayed empty, since its client
+        // had already delivered those lines and never sends one twice.
+        internal static void ClearServerChannels()
+        {
+            lock (_lock)
+            {
+                foreach (string channel in new List<string>(_byChannel.Keys)) if (IsServerOwned(channel)) _byChannel.Remove(channel);
+                DropServerKeys(_lastReadId);
+                DropServerKeys(_maxSeenId);
+                DropServerKeys(_unreadByChannel);
+                DropServerKeys(_firstLive);
+                _snapshotSeen.RemoveWhere(IsServerOwned);
+                _generation++;
+                RecomputeUnreadLocked();
+            }
+            KmhCacheEvents.Raise(Updated, "Chat");
+        }
+
+        private static bool IsServerOwned(string channel) => !ChatChannels.IsGlobal(channel) && !ChatChannels.IsGlobalDm(channel);
+
+        private static void DropServerKeys<T>(Dictionary<string, T> d)
+        {
+            foreach (string k in new List<string>(d.Keys)) if (IsServerOwned(k)) d.Remove(k);
         }
 
         // Server chat stays: it belongs to the session, which unlinking does not affect.

@@ -114,29 +114,30 @@ namespace KMHPatch.Features.Sites
         // Names what the thing IS, not what it produces: "KMH site - Steel" made a captured fortress read as a shed.
         public static string LabelFor(SiteEntry s, string resolvedItemLabel)
         {
-            if (s == null) return "Colony Nexus site";
+            if (s == null) return UI.KmhText.Get("KMH_Marker_SiteGeneric", "Colony Nexus site");
             if (!string.IsNullOrEmpty(s.SiteName)) return UI.KmhDisplayText.Inert(s.SiteName, 64);
 
             if (IsOutpost(s))
             {
                 string state = StateWord(s.OutpostState);
                 string kind  = TemplateWord(s.OutpostTemplate);
-                return string.IsNullOrEmpty(state) ? kind : $"{state} {kind}";
+                return string.IsNullOrEmpty(state) ? kind : UI.KmhText.Get("KMH_Marker_StateKind", "{0} {1}", state, kind);
             }
 
-            return string.IsNullOrEmpty(resolvedItemLabel) ? "Colony Nexus site" : $"Site - {resolvedItemLabel}";
+            return string.IsNullOrEmpty(resolvedItemLabel) ? UI.KmhText.Get("KMH_Marker_SiteGeneric", "Colony Nexus site")
+                                                           : UI.KmhText.Get("KMH_Marker_SiteItem", "Site - {0}", resolvedItemLabel);
         }
 
         public static string StateWord(string outpostState)
         {
             switch (outpostState)
             {
-                case SiteEntry.OutpostDerelict:  return "Derelict";
-                case SiteEntry.OutpostHostile:   return "Hostile";
-                case SiteEntry.OutpostDefeated:  return "Defeated";
-                case SiteEntry.OutpostClaimable: return "Unclaimed";
-                case SiteEntry.OutpostCaptured:  return "Captured";
-                case SiteEntry.OutpostDormant:   return "Dormant";
+                case SiteEntry.OutpostDerelict:  return UI.KmhText.Get("KMH_Marker_StateDerelict", "Derelict");
+                case SiteEntry.OutpostHostile:   return UI.KmhText.Get("KMH_Marker_StateHostile", "Hostile");
+                case SiteEntry.OutpostDefeated:  return UI.KmhText.Get("KMH_Marker_StateDefeated", "Defeated");
+                case SiteEntry.OutpostClaimable: return UI.KmhText.Get("KMH_Marker_StateUnclaimed", "Unclaimed");
+                case SiteEntry.OutpostCaptured:  return UI.KmhText.Get("KMH_Marker_StateCaptured", "Captured");
+                case SiteEntry.OutpostDormant:   return UI.KmhText.Get("KMH_Marker_StateDormant", "Dormant");
                 default:                         return "";
             }
         }
@@ -145,12 +146,12 @@ namespace KMHPatch.Features.Sites
         {
             switch (outpostTemplate)
             {
-                case SiteEntry.TemplateRuins:     return "ruins";
-                case SiteEntry.TemplateResource:  return "resource outpost";
-                case SiteEntry.TemplateDepot:     return "depot";
-                case SiteEntry.TemplateFortified: return "fortified outpost";
-                case SiteEntry.TemplateRelay:     return "relay";
-                default:                          return "outpost";
+                case SiteEntry.TemplateRuins:     return UI.KmhText.Get("KMH_Marker_KindRuins", "ruins");
+                case SiteEntry.TemplateResource:  return UI.KmhText.Get("KMH_Marker_KindResource", "resource outpost");
+                case SiteEntry.TemplateDepot:     return UI.KmhText.Get("KMH_Marker_KindDepot", "depot");
+                case SiteEntry.TemplateFortified: return UI.KmhText.Get("KMH_Marker_KindFortified", "fortified outpost");
+                case SiteEntry.TemplateRelay:     return UI.KmhText.Get("KMH_Marker_KindRelay", "relay");
+                default:                          return UI.KmhText.Get("KMH_Marker_KindOutpost", "outpost");
             }
         }
 
@@ -158,11 +159,11 @@ namespace KMHPatch.Features.Sites
         {
             switch (archetype)
             {
-                case SiteEntry.ArchetypeFarmland:  return "Farmland";
-                case SiteEntry.ArchetypeQuarry:    return "Quarry";
-                case SiteEntry.ArchetypeWoodland:  return "Woodland";
-                case SiteEntry.ArchetypeRanch:     return "Ranch";
-                case SiteEntry.ArchetypeRoadworks: return "Roadworks";
+                case SiteEntry.ArchetypeFarmland:  return UI.KmhText.Get("KMH_Marker_TypeFarmland", "Farmland");
+                case SiteEntry.ArchetypeQuarry:    return UI.KmhText.Get("KMH_Marker_TypeQuarry", "Quarry");
+                case SiteEntry.ArchetypeWoodland:  return UI.KmhText.Get("KMH_Marker_TypeWoodland", "Woodland");
+                case SiteEntry.ArchetypeRanch:     return UI.KmhText.Get("KMH_Marker_TypeRanch", "Ranch");
+                case SiteEntry.ArchetypeRoadworks: return UI.KmhText.Get("KMH_Marker_TypeRoadworks", "Roadworks");
                 default:                           return "";
             }
         }

@@ -100,6 +100,7 @@ namespace KMHPatch.SubProtocol
                 public byte[][] Parts;
                 public int Have;
                 public int TotalBytes;
+                public long Bytes;
                 public string Hash;
                 public DateTime StartedUtc;
             }
@@ -128,6 +129,7 @@ namespace KMHPatch.SubProtocol
                 if (!_open.TryGetValue(tid, out Transfer t))
                 {
                     if (_open.Count >= MaxConcurrentTransfers) return Reject(tid, "too many transfers in flight");
+                    if (len < n || len > (long)n * RawChunkBytes) return Reject(tid, $"declared size {len} does not fit {n} chunk(s)");
                     t = new Transfer { Kind = kind, Parts = new byte[n][], TotalBytes = len, Hash = hash, StartedUtc = DateTime.UtcNow };
                     _open[tid] = t;
                     KmhLog.Protocol($"{kind}: transfer started ({n} fragment(s), {len} bytes)");
@@ -143,16 +145,17 @@ namespace KMHPatch.SubProtocol
                 try { piece = Convert.FromBase64String(data); }
                 catch { return Reject(tid, "undecodable chunk"); }
 
-                long soFar = piece.LongLength;
-                foreach (byte[] p in t.Parts) if (p != null) soFar += p.LongLength;
-                if (soFar > t.TotalBytes) return Reject(tid, "chunks exceed the declared size");
+                if (t.Bytes + piece.LongLength > t.TotalBytes) return Reject(tid, "chunks exceed the declared size");
 
                 t.Parts[i] = piece;
+                t.Bytes += piece.LongLength;
                 t.Have++;
                 KmhLog.Protocol($"{kind}: fragment {t.Have}/{n}");
                 if (t.Have < t.Parts.Length) return null;
 
                 _open.Remove(tid);
+                // Before the allocation, so a short transfer cannot reserve its declared size.
+                if (t.Bytes != t.TotalBytes) return Reject(tid, "reassembled size mismatch");
                 var full = new byte[t.TotalBytes];
                 int off = 0;
                 foreach (byte[] p in t.Parts)

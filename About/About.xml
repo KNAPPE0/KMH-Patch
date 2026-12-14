@@ -11,7 +11,7 @@
 
   <description>A living, player-driven world for RimWorld Together. Everyone keeps their own colony on a shared server, and Colony Nexus connects them: an economy, guilds, shared projects, chat and server-wide events in one tab. Nobody plays on your map; you share the world around it.
 
-Its server features need a server running the Colony Nexus Server Addon and stay inactive elsewhere, so you can leave it enabled. 1.4.0 changes: see CHANGELOG.md in this mod's folder.
+Its server features need a server running the Colony Nexus Server Addon and stay inactive elsewhere, so you can leave it enabled. What changed: see CHANGELOG.md in this mod's folder.
 
 Server options: owners can switch each system on or off and tune it. Items marked (optional) stay off until the owner sets them up.
 
@@ -61,7 +61,7 @@ Owners can publish their mod settings as a server profile. You review and approv
 
 FOR SERVER OWNERS
 - Install: the Windows setup program (no admin rights needed, except for the optional Windows service), guided Linux setup or Docker (preview). Packages for 64-bit Windows and Linux.
-- Private by default: a new server is not listed on Colony Nexus Global and does not report to it until you turn that on.
+- Private by default: a new server registers with Colony Nexus Global unlisted, which players need to sign in to it, and is listed only when you choose.
 - Configure: switch systems on or off and tune taxes, limits, events and rewards in one config folder, mostly without a restart.
 - Moderate: kmh doctor suggests a fix for each problem it finds; staff roles, chat moderation, account freezes, deposit limits, a reports inbox, and bans through the Discord bot.
 - Recover: backups at start and every 6 hours, restore points, integrity checks and an append-only ledger. If stored data looks damaged, value transfers pause instead of overwriting it.
@@ -71,13 +71,13 @@ Setup guide: https://github.com/KNAPPE0/KMH-Server-Addon/blob/Production/SETUP.t
 Docker guide: https://github.com/KNAPPE0/KMH-Server-Addon/blob/Production/DOCKER.md
 
 -- Performance and privacy --
-In testing, 1.4.0 used about a third less server CPU time and wrote about half as much to disk as 1.3.1, and joins on RimWorld 1.7 took 10-19% less time. Colony Nexus has no ads or analytics. Playing on its servers needs a Steam sign-in, and linking Discord is optional. PRIVACY.md in this mod's folder describes what is shared, with whom and how to turn it off. Please report security issues privately on GitHub.
+In testing, 1.4.0 used about a third less server CPU time and wrote about half as much to disk as 1.3.1, and joins on RimWorld 1.7 took 10-19% less time. Colony Nexus has no ads or analytics. Playing on its servers needs a Steam sign-in, and linking Discord is optional. PRIVACY.md in this mod's folder describes what is shared, with whom, and what can be turned off. Please report security issues privately on GitHub.
 
 REQUIREMENTS
-- Tested on RimWorld 1.7 with RimWorld Together 26.11.21.1, 26.11.2.1 or 26.10.20.1, and RimWorld 1.6 with 26.10.15.1. Use the same RimWorld Together release as the server.
+- Tested on RimWorld 1.7 with RimWorld Together 26.11.21.1 (in real games) and 26.11.2.1 (in the server's checks), and RimWorld 1.6 with 26.10.15.1. Use the same RimWorld Together release as the server.
 - Requires Harmony and RimWorld Together. Load order: Harmony, Core, DLCs, RimWorld Together, KMH: Colony Nexus.
 - Account linking and Prepare and join need RimWorld on Steam.
-- Tested with v1.3.1.x servers and players; a newer server asks you to update.
+- Colony Nexus features need a server on v1.4.0.1 (build rel-308); on an older server they stay off until its owner updates, and a newer server asks you to update.
 
 LOOKING AHEAD
 Colony Nexus 1.4.0 is one of the last major releases built on RimWorld Together. Future development is moving toward the Worldweave Engine.

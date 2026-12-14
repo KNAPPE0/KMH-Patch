@@ -113,7 +113,9 @@ namespace KMHPatch.Diagnostics
                     Dialog_KMHGuildHall.MayWithdrawFromVault(g, GuildMemberDto.RankMember),
                     Dialog_KMHGuildHall.MayWithdrawFromVault(g, null),
                 });
-                return (got == "True,False,False,True,False,False", got);
+                // Mutation: draw the silver Withdraw button without the MayWithdrawFromVault gate.
+                bool silverGated = KmhIlReader.CallsMadeBy("KMHPatch.Features.Guilds.Dialog_KMHGuildHall", "DrawContents").Contains("DrawDisabled");
+                return (got == "True,False,False,True,False,False" && silverGated, got + $"; silver button gated={silverGated}");
             });
 
             // A proposal must show at the guild it was sent to, and its sender must not be offered "Accept".
@@ -181,7 +183,7 @@ namespace KMHPatch.Diagnostics
                 return (wrong.Count == 0, wrong.Count == 0 ? $"{local.Length} local, {remote.Length} not" : string.Join(", ", wrong));
             });
 
-            Check("join ticket: a refusal keeps Global's code, and the words name both addresses for a local connection", () =>
+            Check("join ticket: a refusal keeps Global's code, the words name both addresses for a local connection, and a server with no public address sends the player to its owner", () =>
             {
                 string code = KmhJoinTicketClient.RefusalCode(new GlobalHttp.Result { Status = 409, ErrorCode = KmhJoinTicketClient.EndpointMismatch });
                 string down = KmhJoinTicketClient.RefusalCode(new GlobalHttp.Result { Status = 0 });
@@ -192,10 +194,10 @@ namespace KMHPatch.Diagnostics
                 string signedOut = KmhJoinTicketClient.ProblemText(KmhJoinTicketClient.SignedOut, "", "", "");
                 bool ok = code == "KMH-SRV-321" && down == KmhJoinTicketClient.Unreachable && bare == "http.404"
                           && local.Contains("local address (127.0.0.1:25555)") && local.Contains("(rwt.knappe0.games:25555)")
-                          && unknownPublic.Contains("server browser")
+                          && unknownPublic.Contains("192.168.0.9:25555") && unknownPublic.Contains("owner") && unknownPublic.IndexOf("browser", StringComparison.OrdinalIgnoreCase) < 0
                           && other.Contains("203.0.113.7:25555") && !other.Contains("local address")
                           && signedOut.Contains("not signed in") && KmhJoinTicketClient.ProblemText("", "", "x", "y") == "";
-                return (ok, $"code={code} down={down} bare={bare} | {local} | {other}");
+                return (ok, $"code={code} down={down} bare={bare} | {local} | {unknownPublic} | {other}");
             });
 
             Check("join ticket: Global's per-address limit waits its Retry-After without a word to the holding server", () =>
@@ -208,6 +210,24 @@ namespace KMHPatch.Diagnostics
                 bool ok = !busy.tell && busy.wait == TimeSpan.FromSeconds(41) && !bare.tell && bare.wait == TimeSpan.Zero
                           && down.tell && no.tell && no.wait == TimeSpan.Zero && calls.Contains("AfterRefusal");
                 return (ok, $"429 tell={busy.tell} wait={busy.wait.TotalSeconds}s; bare 429 tell={bare.tell}; down tell={down.tell}; 403 tell={no.tell}; RunAsync calls AfterRefusal={calls.Contains("AfterRefusal")}");
+            });
+
+            Check("join ticket: a sign-in Global no longer takes (401) is dropped and the server told signed out; a 409 or an outage is not", () =>
+            {
+                bool dead = KmhJoinTicketClient.TokenIsDead(new GlobalHttp.Result { Status = 401, ErrorCode = "KMH-LNK-705" });
+                bool changed = KmhJoinTicketClient.TokenIsDead(new GlobalHttp.Result { Status = 409, ErrorCode = GlobalHttp.IdentityChangedCode });
+                bool down = KmhJoinTicketClient.TokenIsDead(new GlobalHttp.Result { Status = 503 }) || KmhJoinTicketClient.TokenIsDead(new GlobalHttp.Result { Status = 0 });
+                bool keepsOther = !Features.Account.KmhAccountClient.ForgetRefusedToken("selftest-not-the-stored-token", "KMH-LNK-705");
+                bool wired = KmhIlReader.CallsMadeBy("KMHPatch.Features.Global.KmhJoinTicketClient", "RunAsync").Contains("TokenIsDead");
+                bool ok = dead && !changed && !down && keepsOther && wired;
+                return (ok, $"401 dead={dead} 409 dead={changed} outage dead={down} other token kept={keepsOther} wired={wired}");
+            });
+
+            Check("account: opening Account & links asks Global for a Discord link finished while the window was closed", () =>
+            {
+                bool opens = KmhIlReader.CallsMadeBy("KMHPatch.Dialogs.Dialog_KMHAccount", "PreOpen").Contains("RefreshOnOpen");
+                bool asks = KmhIlReader.CallsMadeBy("KMHPatch.Features.Account.KmhDiscordLinkClient", "RefreshOnOpen").Contains("Refresh");
+                return (opens && asks, $"window asks={opens} refreshes={asks}");
             });
 
             Check("join ticket: the server hears only which kind of unverified, never an address", () =>
@@ -542,6 +562,33 @@ namespace KMHPatch.Diagnostics
                 }
             });
 
+            Check("join ticket: a Discord change the server could not be told of is retried at Global's pace, a few times, never for ever", () =>
+            {
+                TimeSpan W(int attempt, double seconds) => Features.Global.KmhJoinTicketClient.DiscordRetryWait(attempt, TimeSpan.FromSeconds(seconds));
+                bool permanentStops = W(1, 0) == TimeSpan.Zero;
+                bool backsOff = W(1, 1) == TimeSpan.FromSeconds(15) && W(2, 1) == TimeSpan.FromSeconds(30) && W(4, 1) == TimeSpan.FromSeconds(120);
+                bool keepsGlobalsWait = W(1, 200) == TimeSpan.FromSeconds(200);
+                bool bounded = W(Features.Global.KmhJoinTicketClient.DiscordRefreshAttempts, 1) == TimeSpan.Zero && W(1, 3600) == TimeSpan.Zero;
+                bool ok = permanentStops && backsOff && keepsGlobalsWait && bounded;
+                return (ok, $"permanent stops {permanentStops}, backs off {backsOff}, keeps Global's wait {keepsGlobalsWait}, bounded {bounded}");
+            });
+
+            Check("join ticket: a verified join says which outage key it holds only in the server's stored form, never the key", () =>
+            {
+                string key = string.Concat(System.Linq.Enumerable.Repeat("ab", 32));
+                string held = Features.Global.KmhJoinTicketClient.HeldResumeHash(key);
+                bool ok = held == "7774c4f24019c67750d03229f781bda64591ecf18d33e8d5b53e073589ffa077"
+                       && !held.Contains(key) && Features.Global.KmhJoinTicketClient.HeldResumeHash("") == "";
+                return (ok, held);
+            });
+
+            Check("join ticket: the first ticket and a fresh one after a Discord link both tell the server which outage key this game holds", () =>
+            {
+                bool first = KmhIlReader.CallsMadeBy("KMHPatch.Features.Global.KmhJoinTicketClient", "RunAsync").Contains("HeldResumeHash");
+                bool again = KmhIlReader.CallsMadeBy("KMHPatch.Features.Global.KmhJoinTicketClient", "SendAgain").Contains("HeldResumeHash");
+                return (first && again, $"first ticket {first}, fresh ticket {again}");
+            });
+
             Social(Check);
             ColonyStats(Check);
             Standings(Check);
@@ -549,10 +596,137 @@ namespace KMHPatch.Diagnostics
             Feedback(Check);
             FourthSpeed(Check);
             ChatKey(Check);
+            ItemFacts(Check);
             return r;
         }
 
         private const string NeedsGame = KmhSelfTestResult.SkipPrefix + "needs a loaded game";
+
+        private static void ItemFacts(Action<string, Func<(bool ok, string detail)>> Check)
+        {
+            int RotStart(string def) => Verse.DefDatabase<Verse.ThingDef>.GetNamed(def).GetCompProperties<RimWorld.CompProperties_Rottable>().TicksToRotStart;
+            string Plain(string s) => UI.DialogLayout.StripTags(s ?? "");
+
+            Check("item facts: a meal row names what it is made of and the range of its stacks' freshness; the search finds an ingredient", () =>
+            {
+                int start = RotStart("MealSimple");
+                var f = new Items.KmhItemFacts { Ingredients = new List<string> { "RawPotatoes", "RawCorn" }, RotMin = 0, RotMax = start / 2 };
+                string brief = Plain(UI.KmhItemFactsText.Brief("MealSimple", f)), tip = UI.KmhItemFactsText.Tip("MealSimple", f);
+                string potato = UI.ItemLabels.ResolveLabel("RawPotatoes"), corn = UI.ItemLabels.ResolveLabel("RawCorn");
+                bool names = brief.Contains(potato) && brief.Contains(corn) && tip.Contains(potato + ", " + corn);
+                string mixed = UI.KmhText.Get("KMH_Item_FreshnessMixed", "Mixed freshness: some spoil in {0}, some in {1} unrefrigerated.",
+                    RimWorld.GenDate.ToStringTicksToPeriod(start - start / 2, false, false, true, false, false),
+                    RimWorld.GenDate.ToStringTicksToPeriod(start, false, false, true, false, false));
+                bool range = brief.Contains("-") && tip.Contains(mixed);
+                bool search = UI.KmhItemFactsText.Search("MealSimple", f).Contains(corn.ToLowerInvariant())
+                              && UI.KmhItemFactsText.Search("MealSimple", f).Contains("rawpotatoes")
+                              && !UI.KmhItemFactsText.Search("MealSimple", f).Contains("steel");
+                var one = new Items.KmhItemFacts { RotMin = 600, RotMax = 600 };
+                bool single = !Plain(UI.KmhItemFactsText.Brief("MealSimple", one)).Contains("-");
+                return (names && range && search && single, $"brief='{brief}' names={names} range={range} search={search} single={single}");
+            });
+
+            Check("item facts: a rotting stack says so; an unknown ingredient name is drawn inert; goods with nothing to tell add nothing", () =>
+            {
+                int start = RotStart("MealSimple");
+                string rotting = Plain(UI.KmhItemFactsText.Brief("MealSimple", new Items.KmhItemFacts { RotMin = start + 1, RotMax = start + 1 }));
+                string odd = UI.KmhItemFactsText.Brief("MealSimple", new Items.KmhItemFacts { Ingredients = new List<string> { "<color=red>x</color>" } });
+                bool ok = rotting.Contains(Verse.Translator.Translate("RotStateRotting").ToString())
+                          && !odd.Contains("<color=red>")
+                          && UI.KmhItemFactsText.Brief("Steel", null) == "" && UI.KmhItemFactsText.Brief("Steel", new Items.KmhItemFacts()) == ""
+                          && UI.KmhItemFactsText.Tip("Steel", new Items.KmhItemFacts { RotMin = 5, RotMax = 5 }) == "";
+                return (ok, $"rotting='{rotting}' odd='{odd}'");
+            });
+
+            Check("item facts: v1.4.0 and reward entries (no saved state) of food show as made fresh; other goods and keyed goods show nothing", () =>
+            {
+                Items.KmhItemFacts meal = UI.KmhItemFactsText.ForPlainKey("MealSimple");
+                string brief = Plain(UI.KmhItemFactsText.Brief("MealSimple", meal));
+                string expect = UI.KmhText.Get("KMH_Item_SpoilsBrief", "spoils in {0}",
+                    RimWorld.GenDate.ToStringTicksToPeriod(RotStart("MealSimple"), false, true, true, false, true));
+                bool ok = meal != null && meal.RotMin == 0 && meal.RotMax == 0 && (meal.Ingredients == null || meal.Ingredients.Count == 0)
+                          && brief.Contains(expect) && ReferenceEquals(meal, UI.KmhItemFactsText.ForPlainKey("MealSimple"))
+                          && UI.KmhItemFactsText.ForPlainKey("Steel") == null && UI.KmhItemFactsText.ForPlainKey("MealSimple|x|2") == null
+                          && UI.KmhItemFactsText.ForPlainKey("NoSuchDef_kmh") == null;
+                return (ok, $"brief='{brief}' expect='{expect}'");
+            });
+
+            Check("item facts: a listing takes the server's facts; a plain listing is made fresh; a stateful listing from an older server shows none", () =>
+            {
+                var f = new Items.KmhItemFacts { RotMin = 3, RotMax = 9 };
+                bool ok = ReferenceEquals(UI.KmhItemFactsText.ForListing("MealSimple", "fp", f), f)
+                          && UI.KmhItemFactsText.ForListing("MealSimple", "fp", null) == null
+                          && UI.KmhItemFactsText.ForListing("MealSimple", "", null)?.RotMin == 0
+                          && UI.KmhItemFactsText.ForListing("Steel", "", null) == null;
+                return (ok, "server facts / older server / plain meal / plain steel");
+            });
+
+            Check("item facts: the guild vault's tooltip names each stack's ingredients; its one-line summary stays short", () =>
+            {
+                var meal = new Items.KmhThingPayload
+                {
+                    DefName = "MealSimple", StackCount = 6, Fingerprint = "m",
+                    Facts = new Items.KmhItemFacts { Ingredients = new List<string> { "RawCorn" }, RotMin = 0, RotMax = 0 },
+                };
+                var view = new Dialog_KMHGuildHall.VaultView();
+                view.Refresh(new GuildSnapshot { GuildPayloads = new List<Items.KmhThingPayload> { meal } }, k => k);
+                string corn = UI.ItemLabels.ResolveLabel("RawCorn");
+                return (view.Tip.Contains(corn) && !view.Line.Contains(corn), $"line='{view.Line}' tip='{view.Tip}'");
+            });
+
+            Check("item facts: the texts are built once per snapshot's facts, not every frame", () =>
+            {
+                var f = new Items.KmhItemFacts { Ingredients = new List<string> { "RawCorn" }, RotMin = 0, RotMax = 0 };
+                string a = UI.KmhItemFactsText.Tip("MealSimple", f), b = UI.KmhItemFactsText.Tip("MealSimple", f);
+                string s1 = UI.KmhItemFactsText.Search("MealSimple", f), s2 = UI.KmhItemFactsText.Search("MealSimple", f);
+                return (a.Length > 0 && ReferenceEquals(a, b) && ReferenceEquals(s1, s2), $"tip cached={ReferenceEquals(a, b)} search cached={ReferenceEquals(s1, s2)}");
+            });
+
+            Check("item facts: payloads, listings and auctions read them off the wire; a deposit sends none", () =>
+            {
+                const string facts = "{\"ingredients\":[\"RawCorn\"],\"rot_min\":10,\"rot_max\":20}";
+                var p = JsonConvert.DeserializeObject<Items.KmhThingPayload>("{\"def_name\":\"MealSimple\",\"stack_count\":4,\"facts\":" + facts + "}");
+                var l = JsonConvert.DeserializeObject<Features.Marketplace.Dto.MarketplaceListing>("{\"id\":1,\"item_facts\":" + facts + "}");
+                var a = JsonConvert.DeserializeObject<Features.Auctions.Dto.AuctionDto>("{\"id\":2,\"item_facts\":" + facts + "}");
+                var old = JsonConvert.DeserializeObject<Items.KmhThingPayload>("{\"def_name\":\"MealSimple\",\"stack_count\":4}");
+                string sent = JsonConvert.SerializeObject(new Items.KmhThingPayload { DefName = "MealSimple", StackCount = 4 });
+                bool read = p.Facts?.Ingredients?[0] == "RawCorn" && p.Facts.RotMin == 10 && p.Facts.RotMax == 20
+                            && l.ItemFacts?.RotMax == 20 && a.ItemFacts?.Ingredients?.Count == 1 && old.Facts == null;
+                bool none = !sent.Contains("facts") && !sent.Contains("rot_min");
+                return (read && none, $"read={read} depositClean={none}");
+            });
+
+            Check("item facts: Treasury, guild vault, item picker, Marketplace, auctions and mail all show them; the searches match ingredients", () =>
+            {
+                var missing = new List<string>();
+                int places = 0;
+                // Each row, tooltip, confirmation and search where goods are shown, by the method that draws or filters it.
+                void Uses(string type, string method, params string[] calls)
+                {
+                    places++;
+                    var made = new HashSet<string>();
+                    foreach (System.Reflection.MethodBase m in KmhIlReader.MethodsCalledBy(type, method))
+                        if (m.DeclaringType == typeof(UI.KmhItemFactsText)) made.Add(m.Name);
+                    foreach (string c in calls) if (!made.Contains(c)) missing.Add(type.Substring(type.LastIndexOfAny(new[] { '.', '+' }) + 1) + "." + method + ":" + c);
+                }
+                const string F = "KMHPatch.Features.";
+                Uses(F + "Treasury.Dialog_KMHTreasury", "DrawItemsList", "Brief", "Tip", "ForPlainKey");
+                Uses("KMHPatch.UI.KmhItemRow", "Draw", "Brief", "Tip", "ForPlainKey");
+                Uses("KMHPatch.UI.KmhItemRow", "DrawPayload", "Brief", "Tip");
+                Uses("KMHPatch.UI.Dialog_KMHItemPicker", "DrawList", "Brief");
+                Uses("KMHPatch.UI.Dialog_KMHItemPicker", "Build", "Search");
+                Uses(F + "Marketplace.Dialog_KMHMarketplace+RowTextCache", "TextFor", "Brief");
+                Uses(F + "Marketplace.Dialog_KMHMarketplace", "DrawRows", "Brief", "Tip", "Search");
+                Uses(F + "Marketplace.Dialog_KMHMarketplace", "FactsOf", "ForListing");
+                Uses(F + "Auctions.Dialog_KMHAuctions", "DrawRow", "Brief", "Tip");
+                Uses(F + "Auctions.Dialog_KMHAuctions", "Build", "Search");
+                Uses(F + "Auctions.Dialog_KMHAuctions", "FactsOf", "ForListing");
+                Uses(F + "Mail.MailPanel", "GearLine", "Brief");
+                Uses(F + "Mail.MailPanel", "ItemsLine", "Brief", "ForPlainKey");
+                Uses(F + "Guilds.Dialog_KMHGuildHall", "VaultItemsSummary", "Brief", "ForPlainKey");
+                return (missing.Count == 0, missing.Count == 0 ? $"all {places} places" : "missing " + string.Join(", ", missing));
+            });
+        }
 
         private static void FourthSpeed(Action<string, Func<(bool ok, string detail)>> Check)
         {
@@ -632,6 +806,8 @@ namespace KMHPatch.Diagnostics
                 if (tm == null || Verse.Find.WindowStack == null) return (false, NeedsGame);
                 UnityEngine.KeyCode key = Verse.KeyPrefs.KeyPrefsData.GetBoundKeyCode(RimWorld.KeyBindingDefOf.TimeSpeed_Ultrafast, Verse.KeyPrefs.BindingSlot.A);
                 if (key == UnityEngine.KeyCode.None) return (false, KmhSelfTestResult.SkipPrefix + "no key is bound to fourth speed in this profile");
+                // As for keys 1-3, an open window that pauses the game holds the speed, so the key cannot be tried now.
+                if (Verse.Find.WindowStack.WindowsForcePause) return (false, KmhSelfTestResult.SkipPrefix + "a window that pauses the game is open");
                 UnityEngine.Event was = UnityEngine.Event.current;
                 Verse.TimeSpeed speedWas = tm.CurTimeSpeed, preWas = tm.prePauseTimeSpeed;
                 try
@@ -979,14 +1155,18 @@ namespace KMHPatch.Diagnostics
             });
 
             // A first launch must not stack What's New, the welcome pages and the link prompt every time.
-            Check("first run: the welcome once, What's New only after an update, and a turned-off welcome does not hide it", () =>
+            Check("first run: the welcome once, What's New only after an update (a later build of the same version included), and a turned-off welcome does not hide it", () =>
             {
                 var fresh   = Patches.Patch_MainMenuDrawer_KmhSurface.Wanted(true, false, true, "", "1.3.1");
                 var again   = Patches.Patch_MainMenuDrawer_KmhSurface.Wanted(true, true, true, "1.3.1", "1.3.1");
                 var updated = Patches.Patch_MainMenuDrawer_KmhSurface.Wanted(true, true, true, "1.3.0", "1.3.1");
                 var noWelc  = Patches.Patch_MainMenuDrawer_KmhSurface.Wanted(false, false, true, "1.3.0", "1.3.1");
-                bool ok = fresh == (true, false) && again == (false, false) && updated == (false, true) && noWelc == (false, true);
-                return (ok, $"fresh={fresh} again={again} updated={updated} welcomeOff={noWelc}");
+                string key = Dialogs.Dialog_KMHWhatsNew.SeenKey;
+                var nextBuild = Patches.Patch_MainMenuDrawer_KmhSurface.Wanted(true, true, true, SubProtocol.KmhProtocol.DisplayVersion, key);
+                var sameBuild = Patches.Patch_MainMenuDrawer_KmhSurface.Wanted(true, true, true, key, key);
+                bool ok = fresh == (true, false) && again == (false, false) && updated == (false, true) && noWelc == (false, true)
+                          && nextBuild == (false, true) && sameBuild == (false, false);
+                return (ok, $"fresh={fresh} again={again} updated={updated} welcomeOff={noWelc} laterBuild={nextBuild} sameBuild={sameBuild} (key {key})");
             });
 
             // A card that throws once must not take the config recovery panel, and its "menu reached" mark, with it.
@@ -1098,6 +1278,46 @@ namespace KMHPatch.Diagnostics
                 string fresh = Plan(new UI.KmhPlayerMenu.Facts { LocalName = "disc", OnServer = true });
                 bool ok = kept == "NotAPlayer-,UnblockHere+" && fresh == "NotAPlayer-,BlockHere-BlockingOff";
                 return (ok, $"{kept} | {fresh}");
+            });
+
+            // A server with standings off drops the stats request unanswered; the profile then waited for ever.
+            Check("player menu: with standings off, View profile is greyed out and says why", () =>
+            {
+                string got = Plan(new UI.KmhPlayerMenu.Facts
+                {
+                    LocalName = "bob", NameIsPlayer = true, Linked = true, OnServer = true, ChatOn = true, MailOn = true, BlockingOn = true,
+                    StandingsOff = true,
+                });
+                return (got == "Profile-StandingsOff,AddFriend-NoGlobalId,Message+ServerDm,Mail+,BlockHere+", got);
+            });
+
+            Check("feature switches: RWT's guild and leaderboard windows stay theirs, and waits say so, when the server turned the feature off", () =>
+            {
+                var saved = UI.KmhDashboardState.SaveForTest();
+                try
+                {
+                    UI.KmhDashboardState.ApplyDisabled("guilds,auctions", true);
+                    bool redirect = Patches.Patch_DLG_KmhRedirect.ShouldRedirect(true, "guilds")
+                                    || !Patches.Patch_DLG_KmhRedirect.ShouldRedirect(true, "standings")
+                                    || Patches.Patch_DLG_KmhRedirect.ShouldRedirect(false, "standings");
+                    string off = Window_KMHBase.FeatureOff("auctions");
+                    string loading = "loading", offWait = Window_KMHBase.WaitingText("auctions", false, loading);
+                    string lateWait = Window_KMHBase.WaitingText("marketplace", true, loading);
+                    string onWait = Window_KMHBase.WaitingText("marketplace", false, loading);
+                    bool ok = !redirect && off != null && Window_KMHBase.FeatureOff("marketplace") == null
+                              && offWait == off && lateWait != loading && lateWait != off && onWait == loading;
+                    return (ok, $"redirectWrong={redirect} off='{offWait}' late='{lateWait}' on='{onWait}'");
+                }
+                finally { UI.KmhDashboardState.RestoreForTest(saved); }
+            });
+
+            Check("notices: a second letter within a minute is held for one combined letter, not shown at once", () =>
+            {
+                DateTime now = new DateTime(2026, 12, 12, 1, 0, 0, DateTimeKind.Utc);
+                bool ok = Features.OfflineNotices.NotificationHandler.HoldForNow(now.AddSeconds(-10), now)
+                          && !Features.OfflineNotices.NotificationHandler.HoldForNow(now.AddSeconds(-61), now)
+                          && !Features.OfflineNotices.NotificationHandler.HoldForNow(DateTime.MinValue, now);
+                return (ok, $"gap {Features.OfflineNotices.NotificationHandler.LetterGapSeconds} s");
             });
 
             Check("global chat: the sender's Global id survives the bridge, a relayed line carries none, and the menu acts on that account", () =>
@@ -1346,6 +1566,62 @@ namespace KMHPatch.Diagnostics
                     return (ok, $"restart='{restart}' generic='{generic}' declinedQuiet={declinedQuiet} shownOnMenu={shown}");
                 }
                 finally { Features.Enforcement.EnforcementAdmission.FailureForTest = had; }
+            });
+
+            // Mutations: drop the ExplainIfUnadmitted call from the disconnect postfix, or make it return at once.
+            Check("leave notice: a connection closed while still held for admission is explained once at the main menu; a declined or unheld one is not", () =>
+            {
+                if (Features.Enforcement.EnforcementAdmission.Pending || Features.Enforcement.EnforcementAdmission.Verified
+                    || Features.Enforcement.EnforcementAdmission.IdentityHeld)
+                    return (false, KmhSelfTestResult.SkipPrefix + "an admission is live in this game");
+                Action<string> had = Features.Enforcement.EnforcementAdmission.FailureForTest;
+                bool wasMuted = Notifications.KmhNotifications.Muted;
+                Notifications.KmhNotifications.Muted = false;
+                void Held()
+                {
+                    Features.Enforcement.EnforcementAdmission.Reset();
+                    Features.Enforcement.EnforcementAdmission.Begin(SubProtocol.KmhEnvelope.TryParse(new SubProtocol.KmhEnvelope(SubProtocol.KmhProtocol.Kind.Hello,
+                        new { admission_required = true, enforcement_enabled = true, settings_enforced = false }).Serialize()));
+                    Notifications.KmhNotifications.ClearLeaveNoticeForTest();
+                }
+                try
+                {
+                    Features.Enforcement.EnforcementAdmission.FailureForTest = _ => { };
+                    Notifications.KmhNotifications.AfterLeaving("sentinel");
+                    Held();
+                    Features.Enforcement.EnforcementAdmission.ExplainIfUnadmitted();
+                    bool explained = Notifications.KmhNotifications.LeaveNoticePending && Notifications.KmhNotifications.LastLeaveNotice != "sentinel";
+                    Notifications.KmhNotifications.ClearLeaveNoticeForTest();
+                    Features.Enforcement.EnforcementAdmission.ExplainIfUnadmitted();
+                    bool once = !Notifications.KmhNotifications.LeaveNoticePending;
+                    Held();
+                    Features.Enforcement.EnforcementAdmission.Fail("Player declined config enforcement.", declined: true);
+                    Notifications.KmhNotifications.ClearLeaveNoticeForTest();
+                    Features.Enforcement.EnforcementAdmission.ExplainIfUnadmitted();
+                    bool declinedQuiet = !Notifications.KmhNotifications.LeaveNoticePending;
+                    Features.Enforcement.EnforcementAdmission.Reset();
+                    Features.Enforcement.EnforcementAdmission.ExplainIfUnadmitted();
+                    bool unheldQuiet = !Notifications.KmhNotifications.LeaveNoticePending;
+                    // Mutation: drop the version-mismatch branch - the menu then blames sign-in or settings.
+                    Held();
+                    var statusWas = SubProtocol.KmhTransport.Status; string textWas = SubProtocol.KmhHandshakeHandler.LastRefusalText;
+                    SubProtocol.KmhTransport.Status = SubProtocol.KmhTransportStatus.VersionMismatch;
+                    SubProtocol.KmhHandshakeHandler.LastRefusalText = "selftest older server";
+                    Features.Enforcement.EnforcementAdmission.ExplainIfUnadmitted();
+                    bool mismatchNamed = Notifications.KmhNotifications.LastLeaveNotice == "selftest older server";
+                    SubProtocol.KmhTransport.Status = statusWas; SubProtocol.KmhHandshakeHandler.LastRefusalText = textWas;
+                    Notifications.KmhNotifications.ClearLeaveNoticeForTest();
+                    bool wired = Calls("KMHPatch.Patches.Patch_DisconnectionManager_KmhDisconnect", "Postfix").Contains("ExplainIfUnadmitted");
+                    bool ok = explained && once && declinedQuiet && unheldQuiet && mismatchNamed && wired;
+                    return (ok, $"explained={explained} once={once} declinedQuiet={declinedQuiet} unheldQuiet={unheldQuiet} mismatchNamed={mismatchNamed} wired={wired}");
+                }
+                finally
+                {
+                    Features.Enforcement.EnforcementAdmission.Reset();
+                    Notifications.KmhNotifications.ClearLeaveNoticeForTest();
+                    Notifications.KmhNotifications.Muted = wasMuted;
+                    Features.Enforcement.EnforcementAdmission.FailureForTest = had;
+                }
             });
 
             Check("version refusal: names both releases and who updates, never 'the server's log'", () =>

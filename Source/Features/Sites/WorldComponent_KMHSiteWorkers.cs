@@ -68,6 +68,8 @@ namespace KMHPatch.Features.Sites
             }
         }
 
+        internal static bool EntersFrom(int caravanTile, int siteTile) => siteTile >= 0 && caravanTile == siteTile;
+
         public bool Hold(Pawn pawn, int siteTile, string username)
         {
             if (pawn == null || pawn.Dead || pawn.Destroyed || siteTile < 0) return false;
@@ -78,6 +80,8 @@ namespace KMHPatch.Features.Sites
                 ThingOwner from = pawn.holdingOwner;
                 if (from == null) return false;
                 Caravan source = pawn.GetCaravan();
+                // The server's yes can arrive after the caravan moved on; a colonist enters only from the site's tile.
+                if (!EntersFrom(source != null && !source.Destroyed ? source.Tile.tileId : -1, siteTile)) return false;
 
                 if (from.TryTransferToContainer(pawn, _held, 1, out _, canMergeWithExistingStacks: false) <= 0)
                     return false;
@@ -108,6 +112,22 @@ namespace KMHPatch.Features.Sites
             return rec != null && Recall(siteTile, rec.Username, out where);
         }
 
+        // Recall all and Remove site drop every claim here, so every colonist held here comes home with them.
+        // A colonist that could not come out is named in stuck, so its claim is kept rather than dropped with the rest.
+        public int RecallAllAtTile(int siteTile, out string where, out List<int> stuck)
+        {
+            where = "";
+            stuck = new List<int>();
+            ReattachRecordPawns();
+            int back = 0;
+            foreach (HeldWorker rec in _records.FindAll(r => r != null && r.SiteTile == siteTile && r.Pawn != null && !r.Pawn.Destroyed))
+            {
+                if (Recall(siteTile, rec.Username, out string w, rec.Pawn)) { back++; if (!string.IsNullOrEmpty(w)) where = w; }
+                else stuck.Add(rec.PawnLoadId);
+            }
+            return back;
+        }
+
         // null recalls this player's first colonist, which is what a bare Recall has always meant.
         public bool Recall(int siteTile, string username, out string where, Pawn pawn = null)
         {
@@ -134,13 +154,13 @@ namespace KMHPatch.Features.Sites
                         KmhLog.Warn($"[KMH Sites] Recall: caravan transfer failed for {pawn.LabelShortCap}; kept inside for retry.");
                         return false;
                     }
-                    where = "your caravan at the site";
+                    where = UI.KmhText.Get("KMH_SiteWorker_WhereCaravan", "your caravan at the site");
                 }
                 else
                 {
                     _held.Remove(pawn);
                     CaravanMaker.MakeCaravan(new List<Pawn> { pawn }, Faction.OfPlayer, siteTile, addToWorldPawnsIfNotAlready: true);
-                    where = "a new caravan at the site tile";
+                    where = UI.KmhText.Get("KMH_SiteWorker_WhereNewCaravan", "a new caravan at the site tile");
                 }
                 _records.Remove(rec);
                 KmhLog.Debug($"[KMH Sites] Recalled {pawn.LabelShortCap} from site tile {siteTile} to {where}.");
@@ -156,7 +176,7 @@ namespace KMHPatch.Features.Sites
                         if (pawn.holdingOwner == _held) _held.Remove(pawn);
                         DropToAnyHome(pawn);
                         _records.Remove(rec);
-                        where = "your colony";
+                        where = UI.KmhText.Get("KMH_SiteWorker_WhereColony", "your colony");
                         return true;
                     }
                 }
@@ -174,14 +194,15 @@ namespace KMHPatch.Features.Sites
                 string reason = null;
                 try
                 {
-                    if (!siteExists(rec.SiteTile, rec.Username)) reason = "the site is no longer active";
+                    if (!siteExists(rec.SiteTile, rec.Username)) reason = UI.KmhText.Get("KMH_SiteWorker_ReasonInactive", "the site is no longer active");
                     else if (listedAsWorker(rec.SiteTile, rec.Username, rec.PawnLoadId)) { rec.Confirmed = true; rec.UnconfirmedSyncs = 0; }
                     else if (++rec.UnconfirmedSyncs >= UnconfirmedSyncLimit)
-                        reason = rec.Confirmed ? "your worker claim ended" : "the server never confirmed the assignment";
+                        reason = rec.Confirmed ? UI.KmhText.Get("KMH_SiteWorker_ReasonClaimEnded", "your worker claim ended")
+                                               : UI.KmhText.Get("KMH_SiteWorker_ReasonNeverConfirmed", "the server never confirmed the assignment");
                 }
                 catch { }
                 if (reason != null && Recall(rec.SiteTile, rec.Username, out string where, rec.Pawn))
-                    Notifications.KmhNotifications.Neutral($"Your site worker returned to {where} ({reason}).");
+                    Notifications.KmhNotifications.Neutral(UI.KmhText.Get("KMH_SiteWorker_Returned", "Your site worker returned to {0} ({1}).", where, reason));
             }
         }
 

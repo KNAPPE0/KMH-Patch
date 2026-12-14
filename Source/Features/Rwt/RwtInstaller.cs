@@ -55,10 +55,10 @@ namespace KMHPatch.Features.Rwt
         // A package GitHub published no checksum for is only installed when the player said yes knowing that.
         internal static string Refusal(RwtInstallPlan plan, bool acceptUnverified)
         {
-            if (plan == null || !plan.CanInstall) return "there is nothing to install";
-            if (!RwtPackage.IsReleaseDownloadUrl(plan.Asset.Url)) return "the package is not on the official release hosts";
-            if (!plan.Verifiable && !acceptUnverified) return "GitHub published no checksum for this package, and installing it unverified was not confirmed";
-            if (plan.Unusual && !acceptUnverified) return "this is a pre-release or an old release, and installing it was not confirmed";
+            if (plan == null || !plan.CanInstall) return UI.KmhText.Get("KMH_RwtInst_Nothing", "there is nothing to install");
+            if (!RwtPackage.IsReleaseDownloadUrl(plan.Asset.Url)) return UI.KmhText.Get("KMH_RwtInst_NotOfficial", "the package is not on the official release hosts");
+            if (!plan.Verifiable && !acceptUnverified) return UI.KmhText.Get("KMH_RwtInst_NoChecksum", "GitHub published no checksum for this package, and installing it unverified was not confirmed");
+            if (plan.Unusual && !acceptUnverified) return UI.KmhText.Get("KMH_RwtInst_Unusual", "this is a pre-release or an old release, and installing it was not confirmed");
             return null;
         }
 
@@ -67,14 +67,14 @@ namespace KMHPatch.Features.Rwt
             // Busy first: a refused second request marked the running download Failed, and Prepare and Join reads that.
             if (Busy)
             {
-                Messages.Message("A RimWorld Together download is already running.", MessageTypeDefOf.RejectInput, false);
+                Messages.Message(UI.KmhText.Get("KMH_RwtInst_AlreadyRunning", "A RimWorld Together download is already running."), MessageTypeDefOf.RejectInput, false);
                 return;
             }
             string refused = Refusal(plan, acceptUnverified);
             if (refused != null) { Fail(refused); return; }
             if (Interlocked.CompareExchange(ref _running, 1, 0) != 0)
             {
-                Messages.Message("A RimWorld Together download is already running.", MessageTypeDefOf.RejectInput, false);
+                Messages.Message(UI.KmhText.Get("KMH_RwtInst_AlreadyRunning", "A RimWorld Together download is already running."), MessageTypeDefOf.RejectInput, false);
                 return;
             }
 
@@ -134,7 +134,7 @@ namespace KMHPatch.Features.Rwt
                 if (plan.Verifiable && !DigestMatches(archive, plan.Asset.Sha256))
                 {
                     try { File.Delete(archive); } catch (Exception) { }
-                    Fail("the downloaded package did not match its published checksum");
+                    Fail(UI.KmhText.Get("KMH_RwtInst_ChecksumMismatch", "the downloaded package did not match its published checksum"));
                     return;
                 }
             }
@@ -166,7 +166,7 @@ namespace KMHPatch.Features.Rwt
             if (payload == null)
             {
                 DeleteQuietly(staging);
-                Fail("the package did not contain a RimWorld Together mod folder");
+                Fail(UI.KmhText.Get("KMH_RwtInst_NoModFolder", "the package did not contain a RimWorld Together mod folder"));
                 return;
             }
 
@@ -179,7 +179,36 @@ namespace KMHPatch.Features.Rwt
             ActivatedVersion = plan.Release.Version;
             Stage = RwtInstallStage.Done;
             Detail = plan.Release.Version;
+            PruneCache(CacheRoot, archive, KeepCached, DateTime.UtcNow);
             KmhLog.Info($"RWT {plan.Release.Version} activated from {plan.Asset.Name}; restart RimWorld to load it.");
+        }
+
+        // Every version a player prepares for leaves its package here; the newest few stay for switching back.
+        internal const int KeepCached = 3;
+
+        internal static int PruneCache(string root, string keep, int max, DateTime nowUtc)
+        {
+            int removed = 0;
+            try
+            {
+                if (!Directory.Exists(root)) return 0;
+                string keepFull = string.IsNullOrEmpty(keep) ? "" : Path.GetFullPath(keep);
+                var others = new DirectoryInfo(root).GetFiles()
+                    .Where(f => !string.Equals(f.FullName, keepFull, StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(f => f.LastWriteTimeUtc).ToList();
+                for (int i = Math.Max(0, max - 1); i < others.Count; i++)
+                {
+                    try { others[i].Delete(); removed++; } catch (Exception) { }
+                }
+                // Left only by a crash mid-unpack; a running install's own folder is minutes old.
+                foreach (DirectoryInfo d in new DirectoryInfo(root).GetDirectories(".staging-*"))
+                    if (nowUtc - d.LastWriteTimeUtc > TimeSpan.FromDays(1))
+                    {
+                        try { d.Delete(true); removed++; } catch (Exception) { }
+                    }
+            }
+            catch (Exception ex) { KmhLog.Debug($"RWT install: cache cleanup skipped ({ex.GetType().Name})"); }
+            return removed;
         }
 
         internal static string FindModRoot(string staging)
@@ -225,7 +254,7 @@ namespace KMHPatch.Features.Rwt
             }
             catch (Exception ex)
             {
-                why = $"could not activate the new copy: {ex.Message}";
+                why = UI.KmhText.Get("KMH_RwtInst_ActivateFailed", "could not activate the new copy: {0}", ex.Message);
                 try { if (!Directory.Exists(target) && Directory.Exists(keep)) Directory.Move(keep, target); }
                 catch (Exception) { }
                 if (incoming != null) DeleteQuietly(incoming);

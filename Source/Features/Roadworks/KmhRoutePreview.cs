@@ -99,7 +99,7 @@ namespace KMHPatch.Features.Roadworks
             string refusal = KmhRoadQuote.RefusalFor(snap, tier, keys);
             if (refusal != null) { _label = refusal; return; }
             _ok = true;
-            _label = $"{keys.Count} segment{(keys.Count == 1 ? "" : "s")} - {KmhRoadQuote.SilverFor(snap, tier, keys)} silver";
+            _label = UI.KmhText.Get("KMH_Road_PreviewLabel", "{0} - {1} silver", KmhRoadQuote.Segments(keys.Count), KmhRoadQuote.SilverFor(snap, tier, keys));
         }
     }
 }

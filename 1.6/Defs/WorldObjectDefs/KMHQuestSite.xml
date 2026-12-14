@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Defs>
+
+  <!-- Another player's quest site, drawn from the server's list by KmhQuestSites. No map and no faction:
+       nothing can enter it, and it names only its owner. -->
+  <WorldObjectDef>
+    <defName>KMHQuestSite</defName>
+    <label>quest site</label>
+    <description>Another player's private quest site. Only its owner can enter it.</description>
+    <worldObjectClass>KMHPatch.Features.Sites.KMHQuestSiteWorldObject</worldObjectClass>
+    <texture>KMHPatch/World/WorldObjects/Generic</texture>
+    <expandingIconTexture>KMHPatch/World/WorldObjects/Expanding/Generic</expandingIconTexture>
+    <expandingIcon>true</expandingIcon>
+    <expandingIconPriority>60</expandingIconPriority>
+    <selectable>true</selectable>
+    <canHaveFaction>false</canHaveFaction>
+  </WorldObjectDef>
+
+</Defs>

@@ -23,10 +23,14 @@ namespace KMHPatch.SubProtocol
         public const string WantDecimalPrices = "want_decimal_prices";
         // Present on a server that verifies v2 join tickets, so the client asks Global for the one naming its Discord link.
         public const string JoinTicketV2      = "join-ticket-v2";
+        // Present on a server that checks the address a v3 ticket names, so a player is verified on any address of its own.
+        public const string JoinTicketV3      = "join-ticket-v3";
         // Present only while the server's Discord is on; a server with join-ticket-v2 but not this one does not use Discord.
         public const string DiscordLinks      = "discord_links";
         // Absent on an older server, which has no FourthSpeed switch, so RimWorld's own rule stays in force there.
         public const string FourthSpeed       = "fourth_speed";
+        // Absent on an older server, which keeps no quest-site records, so quest sites stay private there.
+        public const string QuestSites        = "quest_sites";
         // Absent on an older server, which keeps no transfer journal, so the client sends it no acknowledgements.
         public const string RwtTransfers      = "rwt_transfers";
         public const string RwtMarket         = "rwt_market";

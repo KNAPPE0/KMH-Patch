@@ -126,7 +126,7 @@ namespace KMHPatch.UI
 
             // Matched against the resolved label, so "wood" finds defName "WoodLog".
             float catW = CategoryW(rect.width, DialogLayout.DropdownWidth(KmhItemCategories.Dropdown));
-            _filter = DialogLayout.SearchField(new Rect(0f, y, SearchW(rect.width, catW), 28f), _filter, "Filter by name");
+            _filter = DialogLayout.SearchField(new Rect(0f, y, SearchW(rect.width, catW), 28f), _filter, KmhText.Get("KMH_ItemPicker_FilterHint", "Filter by name or ingredient"));
             if (DialogLayout.DrawDropdownButton(new Rect(rect.width - catW, y, catW, 28f), _category))
             {
                 List<FloatMenuOption> opts = new List<FloatMenuOption>();
@@ -212,7 +212,7 @@ namespace KMHPatch.UI
                     else if (Widgets.ButtonText(btn, $"{_pickActionLabel}"))
                     {
                         Find.WindowStack.Add(new Dialog_KMHAmountInput(
-                            title:        $"{_pickActionLabel} {KmhItemRow.PayloadLabel(pl)}",
+                            title:        $"{_pickActionLabel} {KmhItemRow.PayloadLabel(pl)}{KmhItemFactsText.Brief(pl.DefName, pl.Facts)}",
                             confirmLabel: _pickActionLabel,
                             unitLabel:    "items",
                             maxHint:      pl.StackCount,
@@ -280,7 +280,7 @@ namespace KMHPatch.UI
                     if (filterLower.Length > 0)
                     {
                         string hay = (KmhItemRow.PayloadLabel(p) + " " + p.DefName).ToLower();
-                        if (!hay.Contains(filterLower)) continue;
+                        if (!hay.Contains(filterLower) && !KmhItemFactsText.Search(p.DefName, p.Facts).Contains(filterLower)) continue;
                     }
                     outList.Add(new Row { Payload = p });
                 }

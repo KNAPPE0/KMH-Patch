@@ -28,10 +28,10 @@ namespace KMHPatch.UI
 
         internal static string Line(KmhPerfSampler.Snapshot p, double inPerSec, double outPerSec)
         {
-            if (p == null || p.FramesSampled == 0) return "Colony Nexus · measuring…";
-            string s = $"{p.FpsAvg.ToString("0", Inv)} fps · 1% low {p.FpsLow1.ToString("0", Inv)}";
+            if (p == null || p.FramesSampled == 0) return "Colony Nexus · " + KmhText.Get("KMH_Perf_Measuring", "measuring…");
+            string s = $"{p.FpsAvg.ToString("0", Inv)} fps · " + KmhText.Get("KMH_Perf_Low1", "1% low {0}", p.FpsLow1.ToString("0", Inv));
             if (p.Tps >= 0f)
-                s += p.TpsTarget <= 0f ? " · paused" : $" · {p.Tps.ToString("0", Inv)}/{p.TpsTarget.ToString("0", Inv)} TPS";
+                s += p.TpsTarget <= 0f ? " · " + KmhText.Get("KMH_Perf_Paused", "paused") : $" · {p.Tps.ToString("0", Inv)}/{p.TpsTarget.ToString("0", Inv)} TPS";
             s += $" · Colony Nexus {p.KmhMsPerFrame.ToString("0.00", Inv)} ms";
             if (KmhDispatcher.IsKmhServer) s += $" · ↓{Rate(inPerSec)} ↑{Rate(outPerSec)}";
             return s;
@@ -40,39 +40,43 @@ namespace KMHPatch.UI
         internal static List<string> PanelLines(KmhPerfSampler.Snapshot p, IList<KeyValuePair<string, long>> net, int backlog)
         {
             var lines = new List<string>();
-            if (p == null || p.FramesSampled == 0) { lines.Add("Measuring - numbers appear after a few frames."); return lines; }
+            if (p == null || p.FramesSampled == 0) { lines.Add(KmhText.Get("KMH_Perf_MeasuringLong", "Measuring - numbers appear after a few frames.")); return lines; }
 
-            lines.Add($"Frame rate: {p.FpsAvg.ToString("0", Inv)} fps on average, {p.FpsLow1.ToString("0", Inv)} fps in the slowest 1% "
-                    + $"of frames (frame time: typical {p.FrameMsP50.ToString("0.0", Inv)} ms, 95% under {p.FrameMsP95.ToString("0.0", Inv)} ms, "
-                    + $"worst {p.FrameMsWorst.ToString("0.0", Inv)} ms - over the last {p.FramesSampled} frames).");
+            lines.Add(KmhText.Get("KMH_Perf_FrameRate",
+                "Frame rate: {0} fps on average, {1} fps in the slowest 1% of frames (frame time: typical {2} ms, 95% under {3} ms, worst {4} ms - over the last {5} frames).",
+                p.FpsAvg.ToString("0", Inv), p.FpsLow1.ToString("0", Inv), p.FrameMsP50.ToString("0.0", Inv), p.FrameMsP95.ToString("0.0", Inv),
+                p.FrameMsWorst.ToString("0.0", Inv), p.FramesSampled));
 
-            if (p.Tps < 0f) lines.Add("Game speed: no game is loaded.");
-            else if (p.TpsTarget <= 0f) lines.Add("Game speed: paused.");
+            if (p.Tps < 0f) lines.Add(KmhText.Get("KMH_Perf_NoGame", "Game speed: no game is loaded."));
+            else if (p.TpsTarget <= 0f) lines.Add(KmhText.Get("KMH_Perf_SpeedPaused", "Game speed: paused."));
             else
             {
                 float share = p.TpsTarget > 0f ? p.Tps / p.TpsTarget * 100f : 0f;
-                lines.Add($"Game speed: {p.Tps.ToString("0", Inv)} ticks per second of a {p.TpsTarget.ToString("0", Inv)} target "
-                        + $"({share.ToString("0", Inv)}%)." + (share < 90f ? " The game is running slower than the speed you picked." : ""));
+                lines.Add(KmhText.Get("KMH_Perf_Speed", "Game speed: {0} ticks per second of a {1} target ({2}%).",
+                              p.Tps.ToString("0", Inv), p.TpsTarget.ToString("0", Inv), share.ToString("0", Inv))
+                          + (share < 90f ? " " + KmhText.Get("KMH_Perf_Slower", "The game is running slower than the speed you picked.") : ""));
             }
 
             double frameMs = p.FpsAvg > 0f ? 1000.0 / p.FpsAvg : 0.0;
             string busiest = p.Steps.Count > 0 && p.Steps[0].AvgMs > 0.005
-                ? $" - busiest: {p.Steps[0].Step} at {p.Steps[0].AvgMs.ToString("0.00", Inv)} ms" : "";
-            lines.Add($"Colony Nexus's own work each frame: {p.KmhMsPerFrame.ToString("0.00", Inv)} ms"
-                    + (frameMs > 0 ? $" ({(p.KmhMsPerFrame / frameMs * 100.0).ToString("0.0", Inv)}% of a frame)" : "") + busiest + ".");
+                ? " - " + KmhText.Get("KMH_Perf_Busiest", "busiest: {0} at {1} ms", p.Steps[0].Step, p.Steps[0].AvgMs.ToString("0.00", Inv)) : "";
+            lines.Add(KmhText.Get("KMH_Perf_OwnWork", "Colony Nexus's own work each frame: {0} ms", p.KmhMsPerFrame.ToString("0.00", Inv))
+                    + (frameMs > 0 ? " (" + KmhText.Get("KMH_Perf_OfFrame", "{0}% of a frame", (p.KmhMsPerFrame / frameMs * 100.0).ToString("0.0", Inv)) + ")" : "") + busiest + ".");
 
             long Get(string k) { foreach (var kv in net) if (kv.Key == k) return kv.Value; return 0; }
             long bytesOut = Get("bytes_out"), rawOut = Get("bytes_out_uncompressed");
-            string saved = rawOut > 0 && bytesOut < rawOut ? $"; compression saved {(100 - bytesOut * 100 / rawOut)}% of what was sent" : "";
-            lines.Add($"Network this session: received {Size(Get("bytes_in"))} in {Get("frames_in"):N0} frames, sent "
-                    + $"{Size(bytesOut)} in {Get("frames_out"):N0} frames{saved}.");
-            lines.Add($"Waiting for the game thread: {backlog} message(s) now, {Get("main_thread_backlog_peak"):N0} at most this session.");
-            lines.Add($"Game-thread queue: oldest waiting {Get("main_thread_oldest_ms"):N0} ms, longest wait {Get("main_thread_wait_peak_ms"):N0} ms; "
-                    + $"{Get("main_thread_coalesced"):N0} outdated snapshot(s) skipped, {Get("main_thread_frames_capped"):N0} frame(s) hit the per-frame cap, "
-                    + $"{Get("main_thread_overloads"):N0} overload reset(s).");
+            string saved = rawOut > 0 && bytesOut < rawOut ? "; " + KmhText.Get("KMH_Perf_Saved", "compression saved {0}% of what was sent", 100 - bytesOut * 100 / rawOut) : "";
+            lines.Add(KmhText.Get("KMH_Perf_Network", "Network this session: received {0} in {1} frames, sent {2} in {3} frames",
+                          Size(Get("bytes_in")), Get("frames_in").ToString("N0"), Size(bytesOut), Get("frames_out").ToString("N0")) + saved + ".");
+            lines.Add(KmhText.Get("KMH_Perf_Backlog", "Waiting for the game thread: {0} message(s) now, {1} at most this session.",
+                          backlog, Get("main_thread_backlog_peak").ToString("N0")));
+            lines.Add(KmhText.Get("KMH_Perf_Queue",
+                "Game-thread queue: oldest waiting {0} ms, longest wait {1} ms; {2} outdated snapshot(s) skipped, {3} frame(s) hit the per-frame cap, {4} overload reset(s).",
+                Get("main_thread_oldest_ms").ToString("N0"), Get("main_thread_wait_peak_ms").ToString("N0"), Get("main_thread_coalesced").ToString("N0"),
+                Get("main_thread_frames_capped").ToString("N0"), Get("main_thread_overloads").ToString("N0")));
             long failures = Get("main_thread_failures");
             if (failures > 0)
-                lines.Add($"Game-thread failures: {failures:N0}; last: {KmhDisplayText.Inert(KmhMainThread.LastFailure ?? "", 200)}.");
+                lines.Add(KmhText.Get("KMH_Perf_Failures", "Game-thread failures: {0}; last: {1}.", failures.ToString("N0"), KmhDisplayText.Inert(KmhMainThread.LastFailure ?? "", 200)));
             return lines;
         }
 

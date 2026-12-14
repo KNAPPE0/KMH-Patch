@@ -69,13 +69,13 @@ namespace KMHPatch.Features.LinkedAccounts
             // Said only in answer to the player's own request; an unasked empty frame is ignored like any other.
             if (string.IsNullOrEmpty(code))
             {
-                if (ExpectingCode(System.DateTime.UtcNow)) { _requestedUtc = System.DateTime.MinValue; KmhNotifications.Rejected("Server did not return a link code"); }
+                if (ExpectingCode(System.DateTime.UtcNow)) { _requestedUtc = System.DateTime.MinValue; KmhNotifications.Rejected(UI.KmhText.Get("KMH_Link_NoCode", "Server did not return a link code")); }
                 return;
             }
             if (!AcceptCode(code, System.DateTime.UtcNow))
             { KmhLog.Warn("LinkedAccounts: ignored a link code that was not asked for or is not a link code."); return; }
             int mins = env.GetInt("ttl_minutes", 0);
-            string ttl = mins > 0 && mins <= 1440 ? $" (expires in {mins} min, one use)" : "";
+            string ttl = mins > 0 && mins <= 1440 ? " " + UI.KmhText.Get("KMH_Link_CodeTtl", "(expires in {0} min, one use)", mins) : "";
             // The clipboard and the window stack are main-thread only, and a throw here would only be logged.
             KmhMainThread.Post(() =>
             {
@@ -143,7 +143,7 @@ namespace KMHPatch.Features.LinkedAccounts
                 return;
             }
             if (!TakeOffer()) return;
-            string server = UI.KmhDisplayText.Inert(string.IsNullOrEmpty(KmhDispatcher.ServerName) ? "this server" : KmhDispatcher.ServerName, 60);
+            string server = UI.KmhDisplayText.Inert(string.IsNullOrEmpty(KmhDispatcher.ServerName) ? UI.KmhText.Get("KMH_Link_ThisServer", "this server") : KmhDispatcher.ServerName, 60);
             string shown = Dialogs.Dialog_KMHAccount.DiscordName(Account.KmhDiscordLinkClient.Username);
             _offerDialog = new Dialog_MessageBox(
                 UI.KmhText.Get("KMH_Link_OfferTitle", "Use Discord {0} (id {1}) on {2}?", shown, Account.KmhDiscordLinkClient.DiscordId, server) + "\n\n"

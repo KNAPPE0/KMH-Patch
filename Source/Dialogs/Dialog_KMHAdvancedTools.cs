@@ -26,12 +26,12 @@ namespace KMHPatch.Dialogs
 
         protected override void DrawContents(Rect rect)
         {
-            if (KmhStack.Page(rect, "Advanced & tools", ref _scroll, Body)) Close();
+            if (KmhStack.Page(rect, KmhText.Get("KMH_AdvTools_Title", "Advanced & tools"), ref _scroll, Body)) Close();
         }
 
         private void Body(KmhStack st)
         {
-            st.Header("Tools");
+            st.Header(KmhText.Get("KMH_AdvTools_Tools", "Tools"));
 
             if (Tool(st, KMHTextures.Log, KmhText.Get("KMH_Report_Button", "Report a bug or suggestion"),
                     KmhText.Get("KMH_Report_ButtonTip", "Tell the server owner and the Colony Nexus team what went wrong or what you would like. A screenshot and diagnostics can go with it - you see both before anything is sent.")))
@@ -41,12 +41,12 @@ namespace KMHPatch.Dialogs
                     KmhText.Get("KMH_MyReports_Tip", "Every report sent from this game: whether it reached the server and the developers, and what the developers did with it.")))
                 Features.Reports.Dialog_KMHMyReports.Open();
 
-            if (Tool(st, KMHTextures.Log, "View Colony Nexus log",
-                    "Open the in-game log viewer showing only Colony Nexus messages."))
+            if (Tool(st, KMHTextures.Log, KmhText.Get("KMH_AdvTools_ViewLog", "View Colony Nexus log"),
+                    KmhText.Get("KMH_AdvTools_ViewLogTip", "Open the in-game log viewer showing only Colony Nexus messages.")))
                 Find.WindowStack.Add(new Dialog_KMHLogViewer());
 
-            if (Tool(st, KMHTextures.Treasury, "Storyteller wealth",
-                    "What Colony Nexus adds to the wealth the storyteller reads, broken down by holding."))
+            if (Tool(st, KMHTextures.Treasury, KmhText.Get("KMH_AdvTools_Wealth", "Storyteller wealth"),
+                    KmhText.Get("KMH_AdvTools_WealthTip", "What Colony Nexus adds to the wealth the storyteller reads, broken down by holding.")))
                 Dialog_KMHWealthDiagnostic.Open();
 
             // On request only: run during the handshake, its durable flushes froze the game while a socket waited.
@@ -57,39 +57,39 @@ namespace KMHPatch.Dialogs
 
             // Owner only: the server refuses everyone else, and a button that always refuses is worse than none.
             if (Features.Admin.Dialog_KMHServerConfig.AvailableToMe
-                && Tool(st, KMHTextures.Log, "Server settings",
-                        "Owner only. Read and change every server config; the server saves and reloads each one."))
+                && Tool(st, KMHTextures.Log, KmhText.Get("KMH_AdvTools_ServerSettings", "Server settings"),
+                        KmhText.Get("KMH_AdvTools_ServerSettingsTip", "Owner only. Read and change every server config; the server saves and reloads each one.")))
                 Features.Admin.Dialog_KMHServerConfig.Open();
 
             if (KmhDispatcher.IsKmhServer)
             {
-                if (Linkable && Tool(st, KMHTextures.About, "Account & links",
-                        "Discord is not linked yet. Manage every Colony Nexus link in one place."))
+                if (Linkable && Tool(st, KMHTextures.About, KmhText.Get("KMH_Tab_Account", "Account & links"),
+                        KmhText.Get("KMH_AdvTools_AccountTip", "Discord is not linked yet. Manage every Colony Nexus link in one place.")))
                     Dialog_KMHAccount.Open();
 
                 if (Tool(st, KMHTextures.About, KmhText.Get("KMH_Servers_Title", "Colony Nexus servers"),
-                        "Colony Nexus servers you've connected to, with their Colony Nexus and RimWorld Together versions."))
+                        KmhText.Get("KMH_AdvTools_ServersTip", "Colony Nexus servers you've connected to, with their Colony Nexus and RimWorld Together versions.")))
                     Find.WindowStack.Add(new Features.Servers.Dialog_KMHServers());
 
-                if (Tool(st, KMHTextures.Ping, "Send a test ping",
-                        "A diagnostic round trip through the Colony Nexus protocol. The result lands in the Colony Nexus log."))
+                if (Tool(st, KMHTextures.Ping, KmhText.Get("KMH_AdvTools_Ping", "Send a test ping"),
+                        KmhText.Get("KMH_AdvTools_PingTip", "A diagnostic round trip through the Colony Nexus protocol. The result lands in the Colony Nexus log.")))
                     KmhHandshakeHandler.SendPing();
 
-                if (Tool(st, KMHTextures.About, "Config Enforcement",
-                        "See which of your Mod Options this server locks, and restore your own settings."))
+                if (Tool(st, KMHTextures.About, KmhText.Get("KMH_AdvTools_Enforcement", "Config Enforcement"),
+                        KmhText.Get("KMH_AdvTools_EnforcementTip", "See which of your Mod Options this server locks, and restore your own settings.")))
                     Find.WindowStack.Add(new Features.Enforcement.Dialog_KMHEnforcement());
 
                 // Kept out of the KMH tab header, which the whole tab is sized around.
                 if (!string.IsNullOrEmpty(KmhDispatcher.LastReceivedKind))
                 {
                     System.TimeSpan since = System.DateTime.UtcNow - KmhDispatcher.LastReceivedAt;
-                    st.Label($"<color=#A9AFB9>Last Colony Nexus packet: '{KmhDisplayText.InertLine(KmhDispatcher.LastReceivedKind, 64)}' " +
-                             $"({(int)since.TotalSeconds}s ago, {KmhDispatcher.ReceivedCount} total this session)</color>");
+                    st.Label("<color=#A9AFB9>" + KmhText.Get("KMH_AdvTools_LastPacket", "Last Colony Nexus packet: '{0}' ({1}s ago, {2} total this session)",
+                             KmhDisplayText.InertLine(KmhDispatcher.LastReceivedKind, 64), (int)since.TotalSeconds, KmhDispatcher.ReceivedCount) + "</color>");
                 }
             }
             else
             {
-                st.Label("<color=#A9AFB9>Connect to a Colony Nexus server for the rest of these tools.</color>");
+                st.Label("<color=#A9AFB9>" + KmhText.Get("KMH_AdvTools_ConnectFirst", "Connect to a Colony Nexus server for the rest of these tools.") + "</color>");
             }
 
             // Duplicated from Mod Options on purpose: turning sharing off must not require leaving the game's UI.
@@ -102,7 +102,7 @@ namespace KMHPatch.Dialogs
                          KmhClientTransportStats.Snapshot(), Diagnostics.KmhMainThread.Backlog))
                 st.Label(line);
             if (KmhDispatcher.IsKmhServer)
-                st.Label($"<color=#A9AFB9>Server link: {KmhApiClient.LinkSummary}.</color>");
+                st.Label("<color=#A9AFB9>" + KmhText.Get("KMH_AdvTools_ServerLink", "Server link: {0}.", KmhApiClient.LinkSummary) + "</color>");
             bool overlay = s.ShowPerfOverlay;
             st.Checkbox(KmhText.Get("KMH_Perf_Overlay", "Show frame rate and game speed in the corner of the map"), ref s.ShowPerfOverlay,
                 KmhText.Get("KMH_Perf_OverlayTip", "A small line over the map: frames per second, the slowest 1% of frames, ticks per second against the speed you picked, and what Colony Nexus itself costs each frame."));
@@ -128,43 +128,43 @@ namespace KMHPatch.Dialogs
             if (offer != s.OfferErrorReports) KMHPatchMod.SaveSettings();
 
             st.Gap(6f);
-            st.Header("Log sharing");
+            st.Header(KmhText.Get("KMH_AdvTools_LogSharing", "Log sharing"));
 
             if (Diagnostics.KmhDebugUplink.Active)
             {
-                st.Label("<color=#f0c04f>You are sharing your Colony Nexus log with this server right now.</color>");
-                if (st.Button("Stop sharing my Colony Nexus log"))
+                st.Label("<color=#f0c04f>" + KmhText.Get("KMH_AdvTools_SharingNow", "You are sharing your Colony Nexus log with this server right now.") + "</color>");
+                if (st.Button(KmhText.Get("KMH_AdvTools_StopSharing", "Stop sharing my Colony Nexus log")))
                     Diagnostics.KmhDebugUplink.StopSharing();
                 st.Gap(4f);
             }
 
             bool prevDebug = s.DebugLogging;
-            st.Checkbox("Verbose debug logging", ref s.DebugLogging,
-                "Logs detailed Colony Nexus diagnostics and per-packet protocol traces. Off by default so normal play stays quiet.");
+            st.Checkbox(KmhText.Get("KMH_Settings_VerboseLogging", "Verbose debug logging"), ref s.DebugLogging,
+                KmhText.Get("KMH_AdvTools_VerboseTip", "Logs detailed Colony Nexus diagnostics and per-packet protocol traces. Off by default so normal play stays quiet."));
             if (prevDebug != s.DebugLogging) { Diagnostics.KmhLog.DebugEnabled = s.DebugLogging; KMHPatchMod.SaveSettings(); }
 
             int mode = s.LogSharingMode;
-            string modeName = mode == KMHPatchSettings.LogShareNever     ? "Never"
-                            : mode == KMHPatchSettings.LogShareAutomatic ? "Automatically share"
-                            :                                              "Ask me each server";
-            if (st.ButtonLabeled("When a server asks for my log", modeName))
+            string modeName = mode == KMHPatchSettings.LogShareNever     ? KmhText.Get("KMH_Settings_LogShareNever", "Never")
+                            : mode == KMHPatchSettings.LogShareAutomatic ? KmhText.Get("KMH_Settings_LogShareAuto", "Automatically share")
+                            :                                              KmhText.Get("KMH_Settings_LogShareAsk", "Ask me each server");
+            if (st.ButtonLabeled(KmhText.Get("KMH_Settings_LogShareLabel", "When a server asks for my log"), modeName))
                 Find.WindowStack.Add(new FloatMenu(new List<FloatMenuOption>
                 {
-                    new FloatMenuOption("Never - refuse without asking me",
+                    new FloatMenuOption(KmhText.Get("KMH_Settings_LogShareNeverOption", "Never - refuse without asking me"),
                         () => { s.LogSharingMode = KMHPatchSettings.LogShareNever; s.ShareDebugLogsWithServer = false; KMHPatchMod.SaveSettings(); }),
-                    new FloatMenuOption("Ask me each server (recommended)",
+                    new FloatMenuOption(KmhText.Get("KMH_Settings_LogShareAskOption", "Ask me each server (recommended)"),
                         () => { s.LogSharingMode = KMHPatchSettings.LogShareAsk; s.ShareDebugLogsWithServer = false; KMHPatchMod.SaveSettings(); }),
-                    new FloatMenuOption("Automatically share with any server that asks",
+                    new FloatMenuOption(KmhText.Get("KMH_Settings_LogShareAutoOption", "Automatically share with any server that asks"),
                         () => { s.LogSharingMode = KMHPatchSettings.LogShareAutomatic; s.ShareDebugLogsWithServer = true; KMHPatchMod.SaveSettings(); }),
                 }));
-            st.Label(mode == KMHPatchSettings.LogShareNever
-                ? "<color=#A9AFB9>Nothing is ever sent, and you are not prompted.</color>"
+            st.Label("<color=#A9AFB9>" + (mode == KMHPatchSettings.LogShareNever
+                ? KmhText.Get("KMH_Settings_LogShareNeverHelp", "Nothing is ever sent, and you are not prompted.")
                 : mode == KMHPatchSettings.LogShareAutomatic
-                    ? "<color=#A9AFB9>Sharing starts as soon as a server asks. It ends when you disconnect, or when you stop it here.</color>"
-                    : "<color=#A9AFB9>You get one prompt per server, per session. Nothing is sent unless you say yes, and that answer is dropped when you disconnect.</color>");
-            st.Label("<color=#A9AFB9>Colony Nexus log lines only - never chat, saves, or hardware/system information.</color>");
+                    ? KmhText.Get("KMH_Settings_LogShareAutoHelp", "Sharing starts as soon as a server asks. It ends when you disconnect, or when you stop it here.")
+                    : KmhText.Get("KMH_Settings_LogShareAskHelp", "You get one prompt per server, per session. Nothing is sent unless you say yes, and that answer is dropped when you disconnect.")) + "</color>");
+            st.Label("<color=#A9AFB9>" + KmhText.Get("KMH_Settings_LogShareScope", "Colony Nexus log lines only - never saves, hardware or system information, or the text of chat and mail (only a chat link that failed to open can appear).") + "</color>");
 
-            if (st.Button("Open Colony Nexus log folder")) Application.OpenURL(Diagnostics.KmhLog.LogFolderPath);
+            if (st.Button(KmhText.Get("KMH_Settings_OpenLogFolder", "Open Colony Nexus log folder"))) Application.OpenURL(Diagnostics.KmhLog.LogFolderPath);
         }
 
         private static bool Linkable

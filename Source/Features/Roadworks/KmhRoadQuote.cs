@@ -39,15 +39,21 @@ namespace KMHPatch.Features.Roadworks
             return per * newCount;
         }
 
+        internal static string TooLong(int segments, int max)
+            => UI.KmhText.Get("KMH_Road_TooLong", "That route is too long ({0} segments, max {1}).", segments, max);
+
+        internal static string Segments(int n)
+            => n == 1 ? UI.KmhText.Get("KMH_Road_SegOne", "{0} segment", n) : UI.KmhText.Get("KMH_Road_SegMany", "{0} segments", n);
+
         // Why a route cannot be sent, or null. Mirrors the server's refusals so the player is told before paying.
         public static string RefusalFor(RoadworksSnapshot snap, string tier, List<string> routeKeys)
         {
-            if (snap == null) return "Still waiting for the server's road network.";
-            if (!snap.AllowRoadworks) return "Roadworks is turned off on this server.";
-            if (routeKeys == null || routeKeys.Count == 0) return "A route needs at least two tiles.";
+            if (snap == null) return UI.KmhText.Get("KMH_Road_WaitingNetwork", "Still waiting for the server's road network.");
+            if (!snap.AllowRoadworks) return UI.KmhText.Get("KMH_Road_TurnedOff", "Roadworks is turned off on this server.");
+            if (routeKeys == null || routeKeys.Count == 0) return UI.KmhText.Get("KMH_Road_TwoTiles", "A route needs at least two tiles.");
             if (routeKeys.Count > snap.MaxRouteSegments)
-                return $"That route is too long ({routeKeys.Count} segments, max {snap.MaxRouteSegments}).";
-            if (RoadKeys.NewSegmentKeys(routeKeys, BuiltKeys(snap)).Count == 0) return "That route is already built.";
+                return TooLong(routeKeys.Count, snap.MaxRouteSegments);
+            if (RoadKeys.NewSegmentKeys(routeKeys, BuiltKeys(snap)).Count == 0) return UI.KmhText.Get("KMH_Road_AlreadyBuilt", "That route is already built.");
             return null;
         }
     }

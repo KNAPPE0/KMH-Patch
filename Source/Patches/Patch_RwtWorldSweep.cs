@@ -13,14 +13,17 @@ namespace KMHPatch.Patches
     // RWT rebuilds the world at every login and removes what the server has no record of, the player's own quest sites included.
     internal static class Patch_RwtWorldSweep
     {
-        [ThreadStatic] private static int _depth;
+        [ThreadStatic] private static int _depth, _repeats;
         [ThreadStatic] private static Holds _holds;
-        // RWT re-runs its settlement and site sweeps once per world object, so one kept object comes back hundreds of times.
         [ThreadStatic] private static HashSet<WorldObject> _keptThisSweep;
+        [ThreadStatic] private static HashSet<MethodBase> _checksRun;
+        [ThreadStatic] private static System.Diagnostics.Stopwatch _clock;
         private static readonly FieldInfo SpawnedField = AccessTools.Field(typeof(QuestPart_SpawnWorldObject), "spawned");
         private static MethodInfo _getBypass, _setBypass;
         internal static bool Applied { get; private set; }
         internal static int Kept { get; private set; }
+        internal static int RepeatsSkipped { get; private set; }
+        internal static List<MethodInfo> Filters { get; private set; } = new List<MethodInfo>();
 
         public static void TryApply(Harmony harmony)
         {
@@ -39,13 +42,18 @@ namespace KMHPatch.Patches
                 _getBypass = AccessTools.PropertyGetter(pm, "IsBypass");
                 _setBypass = AccessTools.Method(pm, "SetBypass", new[] { typeof(bool) });
                 var enter = new HarmonyMethod(typeof(Patch_RwtWorldSweep).GetMethod(nameof(Enter), BindingFlags.NonPublic | BindingFlags.Static));
+                var enterCheck = new HarmonyMethod(typeof(Patch_RwtWorldSweep).GetMethod(nameof(EnterCheck), BindingFlags.NonPublic | BindingFlags.Static));
                 var leave = new HarmonyMethod(typeof(Patch_RwtWorldSweep).GetMethod(nameof(Leave), BindingFlags.NonPublic | BindingFlags.Static));
-                foreach (MethodInfo m in sweeps) harmony.Patch(m, prefix: enter, finalizer: leave);
+                foreach (MethodInfo m in sweeps) harmony.Patch(m, prefix: m.Name == "ClearAllObjects" ? enter : enterCheck, finalizer: leave);
                 harmony.Patch(remove,
                     prefix: new HarmonyMethod(typeof(Patch_RwtWorldSweep).GetMethod(nameof(KeepOwn), BindingFlags.NonPublic | BindingFlags.Static)) { priority = Priority.First },
                     postfix: new HarmonyMethod(typeof(Patch_RwtWorldSweep).GetMethod(nameof(AfterKeep), BindingFlags.NonPublic | BindingFlags.Static)) { priority = Priority.Last });
+                Filters = CandidateFilters(pm);
+                var notKept = new HarmonyMethod(typeof(Patch_RwtWorldSweep).GetMethod(nameof(NotKept), BindingFlags.NonPublic | BindingFlags.Static));
+                foreach (MethodInfo f in Filters) harmony.Patch(f, postfix: notKept);
                 Applied = true;
-                KmhLog.Info($"World sweep guard: RWT's login sweep ({string.Join(", ", sweeps.Select(m => m.Name))}) keeps the player's quest sites, places with an open map and anything off the surface.");
+                KmhLog.Info($"World sweep guard: RWT's login sweep ({string.Join(", ", sweeps.Select(m => m.Name))}) keeps the player's quest sites, places with an open map and anything off the surface; "
+                            + $"each settlement and site check runs once per sweep, and {Filters.Count} of RWT's candidate filters leave kept objects out.");
                 Type planet = RwtCompat.ResolveType(ns, "PlanetManager", ns + ".Managers.PlanetManager");
                 MethodInfo build = planet == null ? null : AccessTools.Method(planet, "BuildPlanet");
                 if (build == null) { KmhLog.Info("World sweep guard: no BuildPlanet on this RWT build - quests that already lost their site stay as they are."); return; }
@@ -56,33 +64,70 @@ namespace KMHPatch.Patches
 
         private static void Enter()
         {
-            if (_depth++ == 0) { _holds = null; _keptThisSweep = null; }
+            if (_depth++ == 0) { _holds = null; _keptThisSweep = null; _checksRun = null; _repeats = 0; _clock = System.Diagnostics.Stopwatch.StartNew(); }
+        }
+
+        // RWT's ClearAllObjects re-runs the whole settlement or site check for each one it meets, and nothing in between adds one.
+        private static bool EnterCheck(MethodBase __originalMethod)
+        {
+            Enter();
+            if ((_checksRun ??= new HashSet<MethodBase>()).Add(__originalMethod)) return true;
+            _repeats++;
+            RepeatsSkipped++;
+            return false;
         }
 
         private static Exception Leave(Exception __exception)
         {
-            if (_depth > 0 && --_depth == 0) { _holds = null; _keptThisSweep = null; }
+            if (_depth > 0 && --_depth == 0)
+            {
+                KmhLog.Info($"World sweep guard: RWT's sweep took {_clock?.ElapsedMilliseconds ?? 0} ms; {_repeats} repeated check(s) skipped, {_keptThisSweep?.Count ?? 0} object(s) kept.");
+                _holds = null; _keptThisSweep = null; _checksRun = null; _clock = null;
+            }
             return __exception;
         }
 
-        // A skipped original still runs RWT's postfix, which would report a removal that never happened; RWT's bypass mutes it.
-        private static bool KeepOwn(WorldObject o, out bool? __state)
+        // The lambdas RWT's settlement and site checks pick their candidates with (a world object in, a bool out).
+        internal static List<MethodInfo> CandidateFilters(Type pm)
         {
-            __state = null;
-            if (_depth == 0) return true;
+            var found = new List<MethodInfo>();
+            foreach (Type nested in pm?.GetNestedTypes(AccessTools.all) ?? Type.EmptyTypes)
+                foreach (MethodInfo m in AccessTools.GetDeclaredMethods(nested))
+                    if ((m.Name.StartsWith("<SanitizeSettlements>", StringComparison.Ordinal) || m.Name.StartsWith("<SanitizeSites>", StringComparison.Ordinal))
+                        && m.ReturnType == typeof(bool) && m.GetParameters().Length == 1 && typeof(WorldObject).IsAssignableFrom(m.GetParameters()[0].ParameterType))
+                        found.Add(m);
+            return found;
+        }
+
+        // What the guard keeps is no candidate, so RWT neither tries to remove it nor reports it removed.
+        private static void NotKept(WorldObject __0, ref bool __result)
+        {
+            if (__result && _depth > 0 && Keep(__0) != null) __result = false;
+        }
+
+        private static string Keep(WorldObject o)
+        {
             if (_holds == null)
             {
                 _holds = Holds.From(Find.QuestManager?.QuestsListForReading);
                 _holds.SettlementRecords = SettlementRecords();
             }
             string why = OwnReason(o, _holds);
-            if (why == null) return true;
+            if (why == null) return null;
             _keptThisSweep ??= new HashSet<WorldObject>();
             if (_keptThisSweep.Add(o))
             {
                 Kept++;
                 KmhLog.Info($"World sweep guard: kept {o.def?.defName} at tile {o.Tile} ({why}) - RWT would have removed it.");
             }
+            return why;
+        }
+
+        // A skipped original still runs RWT's postfix, which would report a removal that never happened; RWT's bypass mutes it.
+        private static bool KeepOwn(WorldObject o, out bool? __state)
+        {
+            __state = null;
+            if (_depth == 0 || Keep(o) == null) return true;
             try
             {
                 if (_getBypass != null && _setBypass != null)
@@ -168,24 +213,33 @@ namespace KMHPatch.Patches
 
         private static PropertyInfo _globalData;
 
-        // The settlement records of this login, from RWT's GlobalData.
-        internal static Dictionary<int, string> SettlementRecords()
+        // RWT's world-object records of this login (Type 0 settlement, 1 site), from its GlobalData; null when unreadable.
+        internal static List<(int Tile, int Type, string Faction)> ServerRecords()
         {
             try
             {
                 string ns = RwtCompat.ClientNsRoot;
                 _globalData ??= AccessTools.Property(RwtCompat.ResolveType(ns, "SessionManager", ns + ".Managers.SessionManager"), "GlobalData");
                 if (!(Traverse.Create(_globalData?.GetValue(null)).Property("WorldObjects").GetValue() is System.Collections.IEnumerable records)) return null;
-                var map = new Dictionary<int, string>();
+                var list = new List<(int, int, string)>();
                 foreach (object r in records)
                 {
                     Traverse t = Traverse.Create(r);
-                    if (Convert.ToInt32(t.Property("Type").GetValue()) != 0) continue;
-                    map[Convert.ToInt32(t.Property("Tile").GetValue())] = t.Property("FactionDefName").GetValue() as string;
+                    list.Add((Convert.ToInt32(t.Property("Tile").GetValue()), Convert.ToInt32(t.Property("Type").GetValue()), t.Property("FactionDefName").GetValue() as string));
                 }
-                return map;
+                return list;
             }
             catch (Exception) { return null; }
+        }
+
+        // The settlement records of this login, by tile.
+        internal static Dictionary<int, string> SettlementRecords()
+        {
+            List<(int Tile, int Type, string Faction)> records = ServerRecords();
+            if (records == null) return null;
+            var map = new Dictionary<int, string>();
+            foreach ((int tile, int type, string faction) in records) if (type == 0) map[tile] = faction;
+            return map;
         }
 
         internal static bool IsRwtObject(WorldObject o)

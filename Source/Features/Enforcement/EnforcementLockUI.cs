@@ -16,7 +16,7 @@ namespace KMHPatch.Features.Enforcement
             catch (Exception ex)
             {
                 KmhLog.Warn($"Enforcement locked-notice draw failed: {ex.Message}");
-                try { Widgets.Label(inRect, "Mod options are locked by the server."); } catch { }
+                try { Widgets.Label(inRect, UI.KmhText.Get("KMH_EnfLock_Fallback", "Mod options are locked by the server.")); } catch { }
             }
         }
 
@@ -33,7 +33,7 @@ namespace KMHPatch.Features.Enforcement
                 listing.Gap(4f);
                 listing.Label("<color=#A9AFB9>" + UI.KmhText.Get("KMH_Enf_AwaitRestart_Body",
                     "Your own settings for {0} are back on disk, but RimWorld still holds the server's in memory. They load when RimWorld restarts; until then they can't be changed here, because saving now would write the server's values over yours.",
-                    UI.KmhDisplayText.Inert(mod?.Content?.Name ?? "this mod", 80)) + "</color>");
+                    UI.KmhDisplayText.Inert(mod?.Content?.Name ?? UI.KmhText.Get("KMH_EnfLock_ThisModLower", "this mod"), 80)) + "</color>");
                 listing.Gap(8f);
                 if (listing.ButtonText(UI.KmhText.Get("KMH_Enf_AwaitRestart_Button", "Restart RimWorld now")))
                 {
@@ -45,27 +45,27 @@ namespace KMHPatch.Features.Enforcement
             }
 
             Text.Font = GameFont.Medium;
-            listing.Label("Mod options locked");
+            listing.Label(UI.KmhText.Get("KMH_EnfLock_Title", "Mod options locked"));
             Text.Font = GameFont.Small;
 
-            string modName = mod?.Content?.Name ?? "This mod";
+            string modName = mod?.Content?.Name ?? UI.KmhText.Get("KMH_EnfLock_ThisMod", "This mod");
             listing.Gap(4f);
-            listing.Label(
-                $"<color=#A9AFB9>The server is enforcing a config profile, so <b>{modName}</b>'s options " +
-                "can't be changed right now - editing them would break sync or the intended balance.</color>");
+            listing.Label("<color=#A9AFB9>" + UI.KmhText.Get("KMH_EnfLock_Body",
+                "The server is enforcing a config profile, so <b>{0}</b>'s options " +
+                "can't be changed right now - editing them would break sync or the intended balance.", modName) + "</color>");
 
             if (EnforcementCache.IsAdmin)
-                listing.Label("<color=#f0c04f>You're an admin, but admin bypass is turned off on this server.</color>");
+                listing.Label("<color=#f0c04f>" + UI.KmhText.Get("KMH_EnfLock_AdminNoBypass", "You're an admin, but admin bypass is turned off on this server.") + "</color>");
 
             listing.GapLine(10f);
 
             int n = EnforcementCache.SafeCount;
             Text.Font = GameFont.Medium;
-            listing.Label($"Safe mods you can still change ({n})");
+            listing.Label(UI.KmhText.Get("KMH_EnfLock_SafeMods", "Safe mods you can still change ({0})", n));
             Text.Font = GameFont.Small;
 
             if (n == 0)
-                listing.Label("<color=#A9AFB9>None - the server hasn't marked any mods as safe to edit.</color>");
+                listing.Label("<color=#A9AFB9>" + UI.KmhText.Get("KMH_EnfLock_NoSafe", "None - the server hasn't marked any mods as safe to edit.") + "</color>");
 
             float listTop = inRect.y + listing.CurHeight + 4f;
             listing.End();

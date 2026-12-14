@@ -68,7 +68,10 @@ namespace KMHPatch.Features.Chat
         private static string          _activeUrl;
         private static float           _startedAt;
 
-        internal const string NotWebMedia = "not a secure web link";
+        internal static string NotWebMedia => UI.KmhText.Get("KMH_ChatImg_NotWeb", "not a secure web link");
+
+        private static string TooLarge(long bytes, long max)
+            => UI.KmhText.Get("KMH_ChatImg_TooLarge", "too large - {0}MB, over the server's {1}MB limit", bytes / (1024 * 1024), max / (1024 * 1024));
 
         // A game server names these urls, so only absolute https with a host may be fetched, played or opened.
         internal static bool IsWebMedia(string url)
@@ -214,14 +217,14 @@ namespace KMHPatch.Features.Chat
                 // Cut off mid-flight: checking after isDone holds the whole file in memory before rejecting it.
                 if (_active.downloadedBytes > (ulong)_maxBytes)
                 {
-                    Fail(_activeUrl, $"too large - {_active.downloadedBytes / (1024 * 1024)}MB, over the server's {_maxBytes / (1024 * 1024)}MB limit", true);
+                    Fail(_activeUrl, TooLarge((long)_active.downloadedBytes, _maxBytes), true);
                     ReleaseActive();
                     return;
                 }
                 // The request's own timeout is the primary guard; this catches the case where it never fires.
                 if (Time.realtimeSinceStartup - _startedAt > TimeoutSeconds * 2f)
                 {
-                    Fail(_activeUrl, "timed out");
+                    Fail(_activeUrl, UI.KmhText.Get("KMH_ChatImg_TimedOut", "timed out"));
                     ReleaseActive();
                 }
                 return;
@@ -246,15 +249,15 @@ namespace KMHPatch.Features.Chat
                 }
                 else if (size > _maxBytes)
                 {
-                    Fail(_activeUrl, $"too large - {size / (1024 * 1024)}MB, over the server's {_maxBytes / (1024 * 1024)}MB limit", true);
+                    Fail(_activeUrl, TooLarge(size, _maxBytes), true);
                 }
                 else if (bytes == null || size == 0)
                 {
-                    Fail(_activeUrl, "empty response");
+                    Fail(_activeUrl, UI.KmhText.Get("KMH_ChatImg_Empty", "empty response"));
                 }
                 else if (LooksLikeHtml(bytes, contentType))
                 {
-                    Fail(_activeUrl, "that link is a web page, not an image file", true);
+                    Fail(_activeUrl, UI.KmhText.Get("KMH_ChatImg_WebPage", "that link is a web page, not an image file"), true);
                 }
                 else if (KmhGif.LooksLikeGif(bytes))
                 {
@@ -284,17 +287,17 @@ namespace KMHPatch.Features.Chat
             {
                 // Animated and static webp differ: Discord's proxy answers 415 when asked for a gif of an animated one.
                 return IsAnimatedWebp(b)
-                    ? "animated WebP - RimWorld has no decoder for it, and Discord's proxy cannot convert one to GIF"
-                    : "WebP - RimWorld has no decoder for it; the server can ask Discord's proxy for a PNG instead";
+                    ? UI.KmhText.Get("KMH_ChatImg_WebpAnimated", "animated WebP - RimWorld has no decoder for it, and Discord's proxy cannot convert one to GIF")
+                    : UI.KmhText.Get("KMH_ChatImg_WebpStatic", "WebP - RimWorld has no decoder for it; the server can ask Discord's proxy for a PNG instead");
             }
 
             // ....ftyp - an ISO media container (mp4/mov)
             if (b[4] == 0x66 && b[5] == 0x74 && b[6] == 0x79 && b[7] == 0x70)
-                return "this is a video, not an image";
+                return UI.KmhText.Get("KMH_ChatImg_IsVideo", "this is a video, not an image");
 
             // 1A 45 DF A3 - Matroska / WebM
             if (b[0] == 0x1A && b[1] == 0x45 && b[2] == 0xDF && b[3] == 0xA3)
-                return "this is a video, not an image";
+                return UI.KmhText.Get("KMH_ChatImg_IsVideo", "this is a video, not an image");
 
             return null;
         }
@@ -334,14 +337,14 @@ namespace KMHPatch.Features.Chat
         {
             switch (status)
             {
-                case 415: return "the host refused that format (HTTP 415) - the server asked it for a conversion it cannot do";
-                case 403: return "the host refused the request (HTTP 403) - it blocks direct fetches";
-                case 404: return "the host no longer has that image (HTTP 404)";
-                case 429: return "the host is rate-limiting this (HTTP 429) - try again shortly";
+                case 415: return UI.KmhText.Get("KMH_ChatImg_Http415", "the host refused that format (HTTP 415) - the server asked it for a conversion it cannot do");
+                case 403: return UI.KmhText.Get("KMH_ChatImg_Http403", "the host refused the request (HTTP 403) - it blocks direct fetches");
+                case 404: return UI.KmhText.Get("KMH_ChatImg_Http404", "the host no longer has that image (HTTP 404)");
+                case 429: return UI.KmhText.Get("KMH_ChatImg_Http429", "the host is rate-limiting this (HTTP 429) - try again shortly");
             }
-            if (status >= 500) return $"the host had an error (HTTP {status})";
-            if (status >= 400) return $"the host refused the request (HTTP {status})";
-            return string.IsNullOrEmpty(unityError) ? "request failed" : unityError;
+            if (status >= 500) return UI.KmhText.Get("KMH_ChatImg_Http5xx", "the host had an error (HTTP {0})", status);
+            if (status >= 400) return UI.KmhText.Get("KMH_ChatImg_Http4xx", "the host refused the request (HTTP {0})", status);
+            return string.IsNullOrEmpty(unityError) ? UI.KmhText.Get("KMH_ChatImg_RequestFailed", "request failed") : unityError;
         }
 
         // For the log only.
@@ -392,7 +395,7 @@ namespace KMHPatch.Features.Chat
                 _gifDecoding = false;
                 StartGifDecode();
                 if (!_byUrl.ContainsKey(done.Url)) { }
-                else if (done.Raw == null || done.Raw.Frames.Count == 0) Fail(done.Url, "could not decode this gif", true);
+                else if (done.Raw == null || done.Raw.Frames.Count == 0) Fail(done.Url, UI.KmhText.Get("KMH_ChatImg_BadGif", "could not decode this gif"), true);
                 else _gifUploading = (done.Url, done.Raw, new KmhGif.Animation { Width = done.Raw.Width, Height = done.Raw.Height }, 0);
             }
             if (_gifUploading == null) return;
@@ -438,9 +441,10 @@ namespace KMHPatch.Features.Chat
 
         internal static string StillRefusal(byte[] bytes)
         {
-            if (!KmhImageHeader.TryReadSize(bytes, out int w, out int h)) return "not a readable image - its size could not be read";
+            if (!KmhImageHeader.TryReadSize(bytes, out int w, out int h)) return UI.KmhText.Get("KMH_ChatImg_NoSize", "not a readable image - its size could not be read");
             if (w > MaxStillSide || h > MaxStillSide || (long)w * h > MaxStillPixels)
-                return $"too large to show - {w}x{h}, over the {MaxStillSide}px side and {MaxStillPixels / 1000000}M pixel limit";
+                return UI.KmhText.Get("KMH_ChatImg_TooBigToShow", "too large to show - {0}x{1}, over the {2}px side and {3}M pixel limit",
+                                      w, h, MaxStillSide, MaxStillPixels / 1000000);
             return null;
         }
 
@@ -453,7 +457,7 @@ namespace KMHPatch.Features.Chat
             if (!tex.LoadImage(bytes))
             {
                 try { UnityEngine.Object.Destroy(tex); } catch { }
-                Fail(url, "not a readable image", true);
+                Fail(url, UI.KmhText.Get("KMH_ChatImg_NotReadable", "not a readable image"), true);
                 return;
             }
             // Never read back, so the CPU copy is let go; 1.7 ignores LoadImage's own non-readable flag.
@@ -475,7 +479,7 @@ namespace KMHPatch.Features.Chat
             if (!_byUrl.TryGetValue(url, out Entry e)) { e = new Entry(); _byUrl[url] = e; }
             e.State = State.Failed;
             e.Permanent = permanent;
-            e.Error = string.IsNullOrEmpty(why) ? "could not load" : why;
+            e.Error = string.IsNullOrEmpty(why) ? UI.KmhText.Get("KMH_ChatImg_CouldNotLoad", "could not load") : why;
             KmhLog.Debug($"Chat image: {url} - {e.Error}");
         }
 
@@ -564,8 +568,8 @@ namespace KMHPatch.Features.Chat
         public static string HostOf(string url)
         {
             // Resolved media never leaves the KMH connection, so naming a third-party host would be a lie.
-            if (IsResolvedId(url)) return "this server";
-            try { return new Uri(url).Host; } catch { return "an external host"; }
+            if (IsResolvedId(url)) return UI.KmhText.Get("KMH_ChatImg_ThisServer", "this server");
+            try { return new Uri(url).Host; } catch { return UI.KmhText.Get("KMH_ChatImg_ExternalHost", "an external host"); }
         }
     }
 }

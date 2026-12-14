@@ -86,13 +86,21 @@ namespace KMHPatch.UI
 
             GUI.color = old;
             // Global Chat needs an account, not a game, so it sits beside Browse rather than inside a server.
-            const float chatW = 104f;
+            // How many people are in Global Chat now, on the button itself: a busy room is the reason to open it.
+            Features.Global.GlobalChatClient.RefreshPopulation();
+            int chatting = Features.Global.GlobalChatClient.Population;
+            string chatLabel = chatting > 0 ? KmhText.Get("KMH_Menu_GlobalChatCount", "Global Chat · {0}", chatting) : KmhText.Get("KMH_Menu_GlobalChat", "Global Chat");
+            string chatTip = KmhText.Get("KMH_Menu_GlobalChatTip", "Talk with players on every Colony Nexus server without joining one. Needs a linked Colony Nexus account.")
+                           + (chatting >= 0 ? "\n\n" + KmhText.Get("KMH_Menu_GlobalChatNow", "{0} player(s) in Global Chat right now.", chatting) : "");
+            GameFont font = Text.Font;
+            Text.Font = GameFont.Small;
+            float chatW = Mathf.Clamp(Text.CalcSize(chatLabel).x + 20f, 104f, w * 0.45f);
+            Text.Font = font;
             Rect browse = new Rect(x, y, w - chatW - 6f, 36f);
             if (KmhBrand.Button(browse, KmhText.Get("KMH_Menu_Browse", "Browse servers"), true, KmhServersMenuTile.Tooltip()))
                 Find.WindowStack.Add(new Features.Global.Dialog_KMHServerBrowser());
             Rect chat = new Rect(browse.xMax + 6f, y, chatW, 36f);
-            if (KmhBrand.Button(chat, KmhText.Get("KMH_Menu_GlobalChat", "Global Chat"), false,
-                                KmhText.Get("KMH_Menu_GlobalChatTip", "Talk with players on every Colony Nexus server without joining one. Needs a linked Colony Nexus account.")))
+            if (KmhBrand.Button(chat, chatLabel, false, chatTip))
                 Features.Comms.Dialog_KMHComms.OpenGlobal();
             if (Features.Chat.ChatCache.Unread(Features.Chat.ChatChannels.Global) > 0)
                 KmhBrand.DrawDisc(new Rect(chat.xMax - 9f, chat.y - 3f, 9f, 9f), KmhBrand.Accent);

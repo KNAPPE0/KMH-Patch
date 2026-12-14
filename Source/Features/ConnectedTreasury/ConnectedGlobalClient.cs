@@ -50,11 +50,12 @@ namespace KMHPatch.Features.ConnectedTreasury
 
         // Asked with the player's own credential, never via the game server the grant exists to hold back.
         public static async Task<(string Grant, string Error)> RequestWithdrawGrantAsync(string serverId, long amount,
-                                                                                        string dialled, CancellationToken ct)
+                                                                                        string dialled, CancellationToken ct,
+                                                                                        string reached = "")
         {
             string bearer = Token();
             if (string.IsNullOrEmpty(bearer)) return ("", "no Colony Nexus Global account is linked");
-            string json = WithdrawGrantBody(serverId, amount, dialled);
+            string json = WithdrawGrantBody(serverId, amount, dialled, reached);
             ulong steam = Account.KmhSteamPersona.SteamId64();
             string path = "/api/v1/player/treasury/withdraw-grant" + (steam > 0 ? "?steam_id=" + steam : "");
             GlobalHttp.Result r = PostForTest != null
@@ -65,9 +66,13 @@ namespace KMHPatch.Features.ConnectedTreasury
             return grant.Length == 0 ? ("", "no grant in the answer") : (grant, "");
         }
 
-        internal static string WithdrawGrantBody(string serverId, long amount, string dialled)
-            => new Newtonsoft.Json.Linq.JObject { ["server_id"] = serverId ?? "", ["amount"] = amount, ["dialled"] = dialled ?? "" }
-                   .ToString(Newtonsoft.Json.Formatting.None);
+        // The socket's own literal too, so a server reached by a typed name is matched as a join ticket is.
+        internal static string WithdrawGrantBody(string serverId, long amount, string dialled, string reached = "")
+        {
+            var body = new Newtonsoft.Json.Linq.JObject { ["server_id"] = serverId ?? "", ["amount"] = amount, ["dialled"] = dialled ?? "" };
+            if (!string.IsNullOrEmpty(reached)) body["reached"] = reached;
+            return body.ToString(Newtonsoft.Json.Formatting.None);
+        }
 
         public static async Task RefreshAsync(int historyLimit, CancellationToken ct)
         {

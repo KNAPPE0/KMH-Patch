@@ -36,29 +36,29 @@ namespace KMHPatch.Features.Sites
 
         protected override void DrawContents(Rect rect)
         {
-            float y = DialogLayout.DrawTitle(rect, "Site buildings");
+            float y = DialogLayout.DrawTitle(rect, KmhText.Get("KMH_SiteB_Title", "Site buildings"));
             SiteEntry site = Site();
             if (site == null)
             {
-                DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 24f), "That site is no longer visible to you.");
+                DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 24f), KmhText.Get("KMH_SiteB_Gone", "That site is no longer visible to you."));
                 return;
             }
 
             int slots = SlotsForTier(site.OutputTier);
             int used  = site.Buildings?.Count ?? 0;
             DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f),
-                $"<color=#A9AFB9>Tile {site.Tile} · Tier {site.OutputTier} · {used}/{slots} slot(s) used</color>");
+                "<color=#A9AFB9>" + KmhText.Get("KMH_SiteB_Header", "Tile {0} · Tier {1} · {2}/{3} slot(s) used", site.Tile, site.OutputTier, used, slots) + "</color>");
             y += 26f;
 
             if (site.Stability < 100)
             {
                 int repair = Mathf.Max(0, 100 - site.Stability) * Econ.RepairCostPerPoint;
                 DialogLayout.LabelTrunc(new Rect(0f, y, rect.width - 130f, 22f),
-                    $"<color=#f0c04f>Condition: {site.Stability}% - output is reduced.</color> "
-                    + $"<color=#A9AFB9>Repair costs {repair} silver ({Econ.RepairCostPerPoint}/point).</color>");
-                if (Widgets.ButtonText(new Rect(rect.width - 126f, y - 2f, 126f, 24f), $"Repair {repair}s"))
+                    "<color=#f0c04f>" + KmhText.Get("KMH_SiteB_ConditionLow", "Condition: {0}% - output is reduced.", site.Stability) + "</color> "
+                    + "<color=#A9AFB9>" + KmhText.Get("KMH_SiteB_RepairCost", "Repair costs {0} silver ({1}/point).", repair, Econ.RepairCostPerPoint) + "</color>");
+                if (Widgets.ButtonText(new Rect(rect.width - 126f, y - 2f, 126f, 24f), KmhText.Get("KMH_SiteB_RepairButton", "Repair {0}s", repair)))
                     Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                        $"Repair this site from {site.Stability}% to full condition for {repair} silver?",
+                        KmhText.Get("KMH_SiteB_RepairConfirm", "Repair this site from {0}% to full condition for {1} silver?", site.Stability, repair),
                         () => SiteHandler.RepairSite(_tile)));
                 y += 26f;
             }
@@ -66,32 +66,32 @@ namespace KMHPatch.Features.Sites
             int cap  = StorageCapacity(site);
             int held = StoredUnits(site);
             string storageNote = cap == 0
-                ? "  <color=#A9AFB9>- none built, output is delivered every cycle</color>"
-                : (StoresHere(site) ? "" : "  <color=#f0c04f>- unused: no reward on this site is sent to Storage</color>");
+                ? "  <color=#A9AFB9>- " + KmhText.Get("KMH_SiteB_StorageNone", "none built, output is delivered every cycle") + "</color>"
+                : (StoresHere(site) ? "" : "  <color=#f0c04f>- " + KmhText.Get("KMH_SiteB_StorageUnused", "unused: no reward on this site is sent to Storage") + "</color>");
             DialogLayout.LabelTrunc(new Rect(0f, y, rect.width - 130f, 22f),
-                $"<color=#82acff>Storage:</color> {held}/{cap} held{storageNote}");
-            if (held > 0 && Widgets.ButtonText(new Rect(rect.width - 126f, y - 2f, 126f, 24f), "Collect all"))
+                "<color=#82acff>" + KmhText.Get("KMH_SiteB_StorageLabel", "Storage:") + "</color> " + KmhText.Get("KMH_SiteB_StorageHeld", "{0}/{1} held", held, cap) + storageNote);
+            if (held > 0 && Widgets.ButtonText(new Rect(rect.width - 126f, y - 2f, 126f, 24f), KmhText.Get("KMH_SiteB_CollectAll", "Collect all")))
                 SiteHandler.CollectStorage(_tile);
             y += 22f;
 
             int housing = CountOf(site, SiteBuilding.KindHousing) * Econ.WorkersPerHousing;
             if (housing > Econ.MaxHousingBonus) housing = Econ.MaxHousingBonus;
             DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f),
-                $"<color=#82acff>Workers:</color> {site.Workers?.Count ?? 0}/{site.MaxWorkers} working"
-                + (housing > 0 ? $"  <color=#A9AFB9>(+{housing} of that from housing)</color>" : ""));
+                $"<color=#82acff>{KmhText.Get("KMH_SitesWork_WorkersLabel", "Workers:")}</color> {KmhText.Get("KMH_SitesWork_WorkersWorking", "{0}/{1} working", site.ActiveWorkerCount, site.MaxWorkers)}"
+                + (housing > 0 ? "  <color=#A9AFB9>" + KmhText.Get("KMH_SiteB_FromHousing", "(+{0} of that from housing)", housing) + "</color>" : ""));
             y += 22f;
 
             int outBonus = OutputBonusPct(site);
             DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f),
-                $"<color=#82acff>Output:</color> "
-                + (outBonus > 0 ? $"+{outBonus}% from the production building"
-                   : HasProduction(site) ? "<color=#f0c04f>the production building is not operational</color>"
-                   : "<color=#A9AFB9>no production building built</color>"));
+                "<color=#82acff>" + KmhText.Get("KMH_SiteB_OutputLabel", "Output:") + "</color> "
+                + (outBonus > 0 ? KmhText.Get("KMH_SiteB_OutputBonus", "+{0}% from the production building", outBonus)
+                   : HasProduction(site) ? "<color=#f0c04f>" + KmhText.Get("KMH_SiteB_ProductionDown", "the production building is not operational") + "</color>"
+                   : "<color=#A9AFB9>" + KmhText.Get("KMH_SiteB_NoProduction", "no production building built") + "</color>"));
             y += 24f;
             DialogLayout.DrawSectionDivider(rect, ref y);
 
             if (used == 0)
-                DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f), "<color=#A9AFB9>Nothing built here yet.</color>");
+                DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f), "<color=#A9AFB9>" + KmhText.Get("KMH_SiteB_NothingBuilt", "Nothing built here yet.") + "</color>");
 
             const float rowH = 34f;
             Rect view = new Rect(0f, y, rect.width, Mathf.Max(rowH, rect.height - y - 96f));
@@ -103,14 +103,14 @@ namespace KMHPatch.Features.Sites
                 Rect r = new Rect(0f, i * rowH, content.width, rowH - 4f);
                 // Nothing upgrades a building yet, so a printed "level 1" reads as a missing feature.
                 int lvl = Mathf.Max(1, b?.Level ?? 1);
-                string lvlTag = lvl > 1 ? $" · level {lvl}" : "";
+                string lvlTag = lvl > 1 ? " · " + KmhText.Get("KMH_SiteB_Level", "level {0}", lvl) : "";
                 DialogLayout.LabelTrunc(new Rect(r.x, r.y + 4f, r.width - 110f, 22f),
                     $"{KindLabel(b?.Kind)} <color=#A9AFB9>· {EffectOf(b?.Kind)}{lvlTag} · {StateLabel(b?.State)}</color>");
                 int idx = i;
                 string bKind = b?.Kind, bState = b?.State;
-                if (Widgets.ButtonText(new Rect(r.xMax - 104f, r.y, 104f, 24f), "Demolish"))
+                if (Widgets.ButtonText(new Rect(r.xMax - 104f, r.y, 104f, 24f), KmhText.Get("KMH_SiteB_Demolish", "Demolish")))
                     Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                        $"Demolish this {KindLabel(b?.Kind).ToLowerInvariant()}? The {Econ.BuildingCostSilver} silver it cost is not refunded.",
+                        KmhText.Get("KMH_SiteB_DemolishConfirm", "Demolish this building ({0})? The {1} silver it cost is not refunded.", KindLabel(b?.Kind), Econ.BuildingCostSilver),
                         () => SiteHandler.RemoveBuilding(_tile, idx, bKind, bState)));
             }
             Widgets.EndScrollView();
@@ -120,7 +120,7 @@ namespace KMHPatch.Features.Sites
             DialogLayout.LabelTrunc(new Rect(0f, by, rect.width, 20f), SlotHint(slots, used));
             by += 20f;
             DialogLayout.LabelTrunc(new Rect(0f, by, rect.width, 20f),
-                $"<color=#A9AFB9>Each costs {Econ.BuildingCostSilver} silver from your treasury and takes one slot. Demolishing refunds nothing.</color>");
+                "<color=#A9AFB9>" + KmhText.Get("KMH_SiteB_EachCosts", "Each costs {0} silver from your treasury and takes one slot. Demolishing refunds nothing.", Econ.BuildingCostSilver) + "</color>");
             by += 24f;
 
             float gap = 6f;
@@ -139,17 +139,17 @@ namespace KMHPatch.Features.Sites
 
         private static string SlotHint(int slots, int used)
             => used >= slots
-                ? "<color=#f0c04f>Every building slot on this site is used. A higher site tier grants more.</color>"
-                : $"<color=#A9AFB9>{slots - used} free slot(s). A tier 1 site has 2, tier 2 has 3, tier 3 has 4.</color>";
+                ? "<color=#f0c04f>" + KmhText.Get("KMH_SiteB_SlotsFull", "Every building slot on this site is used. A higher site tier grants more.") + "</color>"
+                : "<color=#A9AFB9>" + KmhText.Get("KMH_SiteB_SlotsFree", "{0} free slot(s). A tier 1 site has 2, tier 2 has 3, tier 3 has 4.", slots - used) + "</color>";
 
         private static string EffectOf(string kind)
         {
             switch (kind)
             {
-                case SiteBuilding.KindHousing: return $"+{Econ.WorkersPerHousing} worker cap";
-                case SiteBuilding.KindStorage: return $"+{Econ.StoragePerBuilding} storage";
-                case SiteBuilding.KindProduction: return $"+{Econ.ProductionBonusPct}% output";
-                default: return "no effect yet";
+                case SiteBuilding.KindHousing: return KmhText.Get("KMH_SiteB_EffectHousing", "+{0} worker cap", Econ.WorkersPerHousing);
+                case SiteBuilding.KindStorage: return KmhText.Get("KMH_SiteB_EffectStorage", "+{0} storage", Econ.StoragePerBuilding);
+                case SiteBuilding.KindProduction: return KmhText.Get("KMH_SiteB_EffectProduction", "+{0}% output", Econ.ProductionBonusPct);
+                default: return KmhText.Get("KMH_SiteB_EffectNone", "no effect yet");
             }
         }
 
@@ -159,21 +159,21 @@ namespace KMHPatch.Features.Sites
             switch (kind)
             {
                 case SiteBuilding.KindHousing:
-                    body = $"Raises how many colonists may work this site by {Econ.WorkersPerHousing}, "
-                         + $"up to +{Econ.MaxHousingBonus} from housing in total. More workers means more output per cycle.";
+                    body = KmhText.Get("KMH_SiteB_TipHousing", "Raises how many colonists may work this site by {0}, up to +{1} from housing in total. More workers means more output per cycle.",
+                        Econ.WorkersPerHousing, Econ.MaxHousingBonus);
                     break;
                 case SiteBuilding.KindStorage:
-                    body = $"Lets the site hold {Econ.StoragePerBuilding} more items instead of delivering every cycle, "
-                         + $"up to {Econ.MaxStorageUnits} total. Set the reward destination to Storage to use it, then collect here.";
+                    body = KmhText.Get("KMH_SiteB_TipStorage", "Lets the site hold {0} more items instead of delivering every cycle, up to {1} total. Set the reward destination to Storage to use it, then collect here.",
+                        Econ.StoragePerBuilding, Econ.MaxStorageUnits);
                     break;
                 default:
-                    body = $"Raises this site's output by {Econ.ProductionBonusPct}%, to a maximum of {Econ.MaxProductionPct}%. "
-                         + "One production building per site.";
+                    body = KmhText.Get("KMH_SiteB_TipProduction", "Raises this site's output by {0}%, to a maximum of {1}%. One production building per site.",
+                        Econ.ProductionBonusPct, Econ.MaxProductionPct);
                     break;
             }
-            if (full) return body + "\n\nNo free slots on this site.";
-            if (!room) return body + "\n\nThis site already has a production building.";
-            return body + $"\n\nCost: {Econ.BuildingCostSilver} silver.";
+            if (full) return body + "\n\n" + KmhText.Get("KMH_SiteB_TipNoSlots", "No free slots on this site.");
+            if (!room) return body + "\n\n" + KmhText.Get("KMH_SiteB_TipHasProduction", "This site already has a production building.");
+            return body + "\n\n" + KmhText.Get("KMH_SiteB_TipCost", "Cost: {0} silver.", Econ.BuildingCostSilver);
         }
 
         // The server's own numbers; defaults apply only before the first snapshot lands.
@@ -221,11 +221,11 @@ namespace KMHPatch.Features.Sites
         {
             switch (kind)
             {
-                case SiteBuilding.KindHousing:   return "Housing";
-                case SiteBuilding.KindStorage:   return "Storage";
-                case SiteBuilding.KindLogistics: return "Logistics";
-                case SiteBuilding.KindDefense:   return "Defense";
-                default:                         return "Production";
+                case SiteBuilding.KindHousing:   return KmhText.Get("KMH_SiteB_KindHousing", "Housing");
+                case SiteBuilding.KindStorage:   return KmhText.Get("KMH_SiteB_KindStorage", "Storage");
+                case SiteBuilding.KindLogistics: return KmhText.Get("KMH_SiteB_KindLogistics", "Logistics");
+                case SiteBuilding.KindDefense:   return KmhText.Get("KMH_SiteB_KindDefense", "Defense");
+                default:                         return KmhText.Get("KMH_SiteB_KindProduction", "Production");
             }
         }
 
@@ -233,9 +233,9 @@ namespace KMHPatch.Features.Sites
         {
             switch (state)
             {
-                case SiteBuilding.StateDamaged: return "<color=#f0c04f>damaged</color>";
-                case SiteBuilding.StateRuined:  return "<color=#f07167>ruined</color>";
-                default:                        return "operational";
+                case SiteBuilding.StateDamaged: return "<color=#f0c04f>" + KmhText.Get("KMH_SiteB_StateDamaged", "damaged") + "</color>";
+                case SiteBuilding.StateRuined:  return "<color=#f07167>" + KmhText.Get("KMH_SiteB_StateRuined", "ruined") + "</color>";
+                default:                        return KmhText.Get("KMH_SiteB_StateOperational", "operational");
             }
         }
     }

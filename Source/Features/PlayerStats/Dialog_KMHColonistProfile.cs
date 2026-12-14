@@ -35,18 +35,18 @@ namespace KMHPatch.Features.PlayerStats
             List<PlayerLeaderboardEntry> all = PlayerStatsCache.Entries;
             PlayerLeaderboardEntry e = all?.Find(x => string.Equals(x.Username, _username, StringComparison.OrdinalIgnoreCase));
 
-            float y = DialogLayout.DrawTitle(rect, "Colonist Profile");
+            float y = DialogLayout.DrawTitle(rect, KmhText.Get("KMH_ColProf_Title", "Colonist Profile"));
             DialogLayout.DrawSectionDivider(rect, ref y);
 
             if (e == null)
             {
-                DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 24f), "<color=#A9AFB9>No stats for this player yet.</color>");
+                DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 24f), Muted(KmhText.Get("KMH_ColProf_NoStats", "No stats for this player yet.")));
                 if (DialogLayout.DrawCloseButton(rect)) Close();
                 return;
             }
 
-            string guild  = string.IsNullOrEmpty(e.GuildName) ? "<color=#A9AFB9>no guild</color>" : KmhDisplayText.GuildName(e.GuildName);
-            string colony = string.IsNullOrEmpty(e.ColonyName) ? "<color=#A9AFB9>no colony reported yet</color>" : $"<b>{I(e.ColonyName)}</b>";
+            string guild  = string.IsNullOrEmpty(e.GuildName) ? Muted(KmhText.Get("KMH_ColProf_NoGuild", "no guild")) : KmhDisplayText.GuildName(e.GuildName);
+            string colony = string.IsNullOrEmpty(e.ColonyName) ? Muted(KmhText.Get("KMH_ColProf_NoColony", "no colony reported yet")) : $"<b>{I(e.ColonyName)}</b>";
             DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f),
                 $"{LinkedAccountsCache.Format(_username)}  <color=#A9AFB9>·</color>  {colony}  <color=#A9AFB9>·</color>  {guild}");
             y += 24f;
@@ -57,13 +57,14 @@ namespace KMHPatch.Features.PlayerStats
             string topName = !string.IsNullOrEmpty(e.TopColonistName) ? e.TopColonistName : (d?.Name ?? "");
             if (string.IsNullOrEmpty(topName))
             {
-                DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f), "<color=#A9AFB9>No colonist reported for this colony yet.</color>");
+                DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f), Muted(KmhText.Get("KMH_ColProf_NoColonist", "No colonist reported for this colony yet.")));
                 if (DialogLayout.DrawCloseButton(rect)) Close();
                 return;
             }
             Color old = GUI.color;
             DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 22f),
-                $"<b>{I(topName)}</b>  <color=#A9AFB9>·</color>  {I(string.IsNullOrEmpty(e.TopColonistTitle) ? (d?.Title ?? "") : e.TopColonistTitle)}  <color=#A9AFB9>·</color>  {e.TopColonistKills} kills");
+                $"<b>{I(topName)}</b>  <color=#A9AFB9>·</color>  {I(string.IsNullOrEmpty(e.TopColonistTitle) ? (d?.Title ?? "") : e.TopColonistTitle)}  <color=#A9AFB9>·</color>  "
+                + KmhText.Get("KMH_RecD_Kills", "{0} kills", e.TopColonistKills));
             y += 22f;
             if (d != null && !string.IsNullOrEmpty(d.GenderAge))
             {
@@ -75,15 +76,15 @@ namespace KMHPatch.Features.PlayerStats
 
             int cur = 0;
             for (int i = 0; i < TabOrder.Length; i++) if (TabOrder[i] == _tab) { cur = i; break; }
-            y = DialogLayout.TabRow(y, rect.width, TabLabels, cur, i => _tab = TabOrder[i]);
+            y = DialogLayout.TabRow(y, rect.width, TabLabels(), cur, i => _tab = TabOrder[i]);
 
             Rect body = new Rect(0f, y, rect.width, DialogLayout.BodyHeight(rect, y));
             Widgets.DrawMenuSection(body);
 
             if (!ColonistProfileCache.Has(_username))
-                DialogLayout.LabelTrunc(new Rect(body.x + 8f, body.y + 8f, body.width - 16f, 22f), "<color=#A9AFB9>Loading colonist…</color>");
+                DialogLayout.LabelTrunc(new Rect(body.x + 8f, body.y + 8f, body.width - 16f, 22f), Muted(KmhText.Get("KMH_ColProf_Loading", "Loading colonist…")));
             else if (d == null)
-                DialogLayout.LabelTrunc(new Rect(body.x + 8f, body.y + 8f, body.width - 16f, 22f), "<color=#A9AFB9>No colonist detail available.</color>");
+                DialogLayout.LabelTrunc(new Rect(body.x + 8f, body.y + 8f, body.width - 16f, 22f), Muted(KmhText.Get("KMH_ColProf_NoDetail", "No colonist detail available.")));
             else
             {
                 // Rebuilt only for a new profile or tab: each arriving profile is a fresh object.
@@ -99,84 +100,95 @@ namespace KMHPatch.Features.PlayerStats
         private Tab _linesTab;
 
         private static readonly Tab[]    TabOrder  = { Tab.Bio, Tab.Health, Tab.Combat, Tab.Skills, Tab.History };
-        private static readonly string[] TabLabels = { "Bio", "Health", "Combat", "Skills", "History" };
+        private static string[] TabLabels() => new[]
+        {
+            KmhText.Get("KMH_ColProf_TabBio", "Bio"), KmhText.Get("KMH_ColProf_TabHealth", "Health"), KmhText.Get("KMH_ColProf_TabCombat", "Combat"),
+            KmhText.Get("KMH_ColProf_TabSkills", "Skills"), KmhText.Get("KMH_ColProf_TabHistory", "History"),
+        };
+
+        private static string Muted(string s) => "<color=#A9AFB9>" + s + "</color>";
+
+        private static string Story(string s) => "<color=#c4cad6>" + (string.IsNullOrEmpty(s) ? "-" : I(s)) + "</color>";
 
         private List<(string text, bool header)> BuildLines(ColonistProfile d)
         {
             List<(string, bool)> L = new List<(string, bool)>();
             void H(string s) => L.Add((s, true));
             void R(string s) => L.Add((s, false));
+            string damage = KmhText.Get("KMH_ColProf_DamageTaken", "Damage taken: {0}", d.DamageTaken);
 
             switch (_tab)
             {
                 case Tab.Health:
-                    H("Overall");
-                    R($"Health: <b>{d.HealthPct}%</b>");
-                    R($"Pain: {d.PainPct}%");
+                    H(KmhText.Get("KMH_ColProf_Overall", "Overall"));
+                    R(KmhText.Get("KMH_ColProf_Health", "Health: <b>{0}%</b>", d.HealthPct));
+                    R(KmhText.Get("KMH_ColProf_Pain", "Pain: {0}%", d.PainPct));
                     foreach (ColonistCapacity c in d.Capacities) R($"{I(c.Name)}: {c.Pct}%");
                     L.Add(("", false));
-                    H("Conditions");
-                    if (d.Conditions.Count == 0) R("<color=#A9AFB9>No notable long-term conditions.</color>");
+                    H(KmhText.Get("KMH_ColProf_Conditions", "Conditions"));
+                    if (d.Conditions.Count == 0) R(Muted(KmhText.Get("KMH_ColProf_NoConditions", "No notable long-term conditions.")));
                     else foreach (string c in d.Conditions) R($"• {I(c)}");
                     break;
 
                 case Tab.Combat:
-                    H("Combat Summary");
-                    R($"Total kills: <b>{d.TotalKills}</b>");
-                    R($"Humanlike: {d.HumanlikeKills}   Mechanoid: {d.MechanoidKills}   Animal: {d.AnimalKills}");
-                    R($"Damage taken: {d.DamageTaken}");
-                    R($"Weapon: {I(d.Weapon)}{(string.IsNullOrEmpty(d.WeaponQuality) || d.WeaponQuality == "None" ? "" : $" ({I(d.WeaponQuality)})")}");
+                    H(KmhText.Get("KMH_ColProf_CombatSummary", "Combat Summary"));
+                    R(KmhText.Get("KMH_ColProf_TotalKills", "Total kills: <b>{0}</b>", d.TotalKills));
+                    R(KmhText.Get("KMH_ColProf_KillKinds", "Humanlike: {0}   Mechanoid: {1}   Animal: {2}", d.HumanlikeKills, d.MechanoidKills, d.AnimalKills));
+                    R(damage);
+                    R(KmhText.Get("KMH_ColProf_Weapon", "Weapon: {0}", I(d.Weapon)
+                        + (string.IsNullOrEmpty(d.WeaponQuality) || d.WeaponQuality == "None" ? "" : $" ({I(d.WeaponQuality)})")));
                     if (d.RecentCombat.Count > 0)
                     {
                         L.Add(("", false));
-                        H("Recent combat");
+                        H(KmhText.Get("KMH_ColProf_RecentCombat", "Recent combat"));
                         foreach (string c in d.RecentCombat) R($"• {I(c)}");
                     }
                     break;
 
                 case Tab.Skills:
-                    H("Skills");
-                    if (d.Skills.Count == 0) R("<color=#A9AFB9>No skills reported.</color>");
+                    H(KmhText.Get("KMH_ColProf_TabSkills", "Skills"));
+                    if (d.Skills.Count == 0) R(Muted(KmhText.Get("KMH_ColProf_NoSkills", "No skills reported.")));
                     else foreach (ColonistSkill sk in d.Skills) R($"{I(sk.Name)}   <b>{sk.Level}</b> {Passion(sk.Passion)}");
                     break;
 
                 case Tab.History:
                 {
-                    H("Service");
-                    R($"Days in colony: <b>{d.DaysInColony}</b>"
-                      + (d.DaysInColony > 0 ? $"  <color=#A9AFB9>· about {Mathf.Max(1, d.DaysInColony / 60)} year(s) of colony time</color>" : ""));
-                    R($"Origin: <color=#c4cad6>{(string.IsNullOrEmpty(d.Childhood) ? "-" : I(d.Childhood))}</color>");
+                    H(KmhText.Get("KMH_ColProf_Service", "Service"));
+                    R(KmhText.Get("KMH_ColProf_DaysBold", "Days in colony: <b>{0}</b>", d.DaysInColony)
+                      + (d.DaysInColony > 0 ? "  " + Muted(KmhText.Get("KMH_ColProf_Years", "· about {0} year(s) of colony time", Mathf.Max(1, d.DaysInColony / 60))) : ""));
+                    R(KmhText.Get("KMH_ColProf_Origin", "Origin: {0}", Story(d.Childhood)));
                     if (!string.IsNullOrEmpty(d.Adulthood))
-                        R($"Became: <color=#c4cad6>{I(d.Adulthood)}</color>");
+                        R(KmhText.Get("KMH_ColProf_Became", "Became: {0}", Story(d.Adulthood)));
 
                     L.Add(("", false));
-                    H("What they have been through");
-                    R($"Kills: <b>{d.TotalKills}</b>  <color=#A9AFB9>· {d.HumanlikeKills} humanlike, {d.MechanoidKills} mechanoid, {d.AnimalKills} animal</color>");
-                    R($"Damage taken: {d.DamageTaken}");
+                    H(KmhText.Get("KMH_ColProf_BeenThrough", "What they have been through"));
+                    R(KmhText.Get("KMH_ColProf_KillsLine", "Kills: <b>{0}</b>", d.TotalKills) + "  "
+                      + Muted(KmhText.Get("KMH_ColProf_KillsSplit", "· {0} humanlike, {1} mechanoid, {2} animal", d.HumanlikeKills, d.MechanoidKills, d.AnimalKills)));
+                    R(damage);
                     if (d.RecentCombat != null && d.RecentCombat.Count > 0)
                         foreach (string c in d.RecentCombat) R($"• {I(c)}");
-                    else R("<color=#A9AFB9>No recent combat recorded.</color>");
+                    else R(Muted(KmhText.Get("KMH_ColProf_NoRecentCombat", "No recent combat recorded.")));
 
                     L.Add(("", false));
-                    H("Lasting marks");
+                    H(KmhText.Get("KMH_ColProf_LastingMarks", "Lasting marks"));
                     if (d.Conditions != null && d.Conditions.Count > 0)
                         foreach (string c in d.Conditions) R($"• {I(c)}");
-                    else R("<color=#A9AFB9>None - unscarred so far.</color>");
+                    else R(Muted(KmhText.Get("KMH_ColProf_Unscarred", "None - unscarred so far.")));
                     break;
                 }
 
                 default:
-                    H("Backstory");
-                    R($"Childhood: <color=#c4cad6>{(string.IsNullOrEmpty(d.Childhood) ? "-" : I(d.Childhood))}</color>");
-                    R($"Adulthood: <color=#c4cad6>{(string.IsNullOrEmpty(d.Adulthood) ? "-" : I(d.Adulthood))}</color>");
-                    R($"Days in colony: {d.DaysInColony}");
+                    H(KmhText.Get("KMH_ColProf_Backstory", "Backstory"));
+                    R(KmhText.Get("KMH_ColProf_Childhood", "Childhood: {0}", Story(d.Childhood)));
+                    R(KmhText.Get("KMH_ColProf_Adulthood", "Adulthood: {0}", Story(d.Adulthood)));
+                    R(KmhText.Get("KMH_ColProf_Days", "Days in colony: {0}", d.DaysInColony));
                     L.Add(("", false));
-                    H("Traits");
-                    if (d.Traits.Count == 0) R("<color=#A9AFB9>None.</color>");
+                    H(KmhText.Get("KMH_ColProf_Traits", "Traits"));
+                    if (d.Traits.Count == 0) R(Muted(KmhText.Get("KMH_ColProf_None", "None.")));
                     else foreach (string t in d.Traits) R($"• {I(t)}");
                     L.Add(("", false));
-                    H("Incapable Of");
-                    if (d.Incapable.Count == 0) R("<color=#A9AFB9>No incapabilities recorded.</color>");
+                    H(KmhText.Get("KMH_ColProf_Incapable", "Incapable Of"));
+                    if (d.Incapable.Count == 0) R(Muted(KmhText.Get("KMH_ColProf_NoIncapable", "No incapabilities recorded.")));
                     else R(I(string.Join(", ", d.Incapable)));
                     break;
             }

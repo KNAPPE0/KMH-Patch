@@ -38,7 +38,7 @@ namespace KMHPatch.Features.Sites
             doCloseX = true; absorbInputAroundWindow = true; draggable = true;
             // Seeded from a selected caravan only, never the home tile, which dropped every site on the colony.
             Caravan car = CaravanReader.GetSelectedCaravan();
-            if (car != null) _tile = car.Tile.tileId;
+            if (car != null) _tile = KmhWorldPlacement.TileId(car.Tile, out _);
         }
 
         private Vector2 _scroll;
@@ -51,7 +51,7 @@ namespace KMHPatch.Features.Sites
         protected override void DrawContents(Rect rect)
         {
             // Not "custom": that is one site type, and the title then read as if it built only that one.
-            float top = DialogLayout.DrawTitle(rect, _setup ? "Set up the outpost" : "Build a site");
+            float top = DialogLayout.DrawTitle(rect, _setup ? KmhText.Get("KMH_BuildSite_TitleSetup", "Set up the outpost") : KmhText.Get("KMH_BuildSite_Title", "Build a site"));
             DialogLayout.DrawSectionDivider(rect, ref top);
 
             // The quote sizes the footer and so the scroll viewport, so it is read once per frame like the content height.
@@ -75,7 +75,7 @@ namespace KMHPatch.Features.Sites
             Widgets.EndScrollView();
             _measuredH = measured + 8f;
 
-            if (IconButton.Draw(new Rect(0f, btnY, btnW, btnH), KMHTextures.Cancel, "Cancel")) Close();
+            if (IconButton.Draw(new Rect(0f, btnY, btnW, btnH), KMHTextures.Cancel, KmhText.Get("KMH_Common_Cancel", "Cancel"))) Close();
             if (quoteFits)
                 DialogLayout.LabelTrunc(new Rect(btnW + 8f, btnY + 6f, midW, 22f), quote, TextAnchor.MiddleCenter);
             else
@@ -85,23 +85,24 @@ namespace KMHPatch.Features.Sites
                 Widgets.Label(new Rect(0f, btnY - quoteH - 4f, rect.width, quoteH), quote);
                 Text.Anchor = a;
             }
-            if (IconButton.Draw(new Rect(rect.width - btnW, btnY, btnW, btnH), KMHTextures.Post, _setup ? "Set up" : "Build")) Submit();
+            if (IconButton.Draw(new Rect(rect.width - btnW, btnY, btnW, btnH), KMHTextures.Post,
+                    _setup ? KmhText.Get("KMH_BuildSite_SetUp", "Set up") : KmhText.Get("KMH_BuildSite_Build", "Build"))) Submit();
             PumpQuote();
         }
 
         private string QuoteLine()
         {
-            if (_setup) return "<color=#A9AFB9>No build cost - this outpost already exists.</color>";
+            if (_setup) return "<color=#A9AFB9>" + KmhText.Get("KMH_BuildSite_NoCost", "No build cost - this outpost already exists.") + "</color>";
             if (string.IsNullOrEmpty(_itemDef)) return "";
             if (!int.TryParse((_amount ?? "").Trim(), out int amount) || amount <= 0) return "";
-            if (!SiteQuoteCache.Matches(_itemDef, amount, _archetype)) return "<color=#A9AFB9>Pricing…</color>";
+            if (!SiteQuoteCache.Matches(_itemDef, amount, _archetype)) return "<color=#A9AFB9>" + KmhText.Get("KMH_BuildSite_Pricing", "Pricing…") + "</color>";
 
             SiteBuildQuote q = SiteQuoteCache.Latest;
-            if (!q.Ok) return $"<color=#f07167>{q.Reason}</color>";
-            string cost = $"<b>{SilverFmt.Format(q.Cost)}</b> silver · ~{q.CycleMinutes} min/cycle";
+            if (!q.Ok) return $"<color=#f07167>{UI.KmhServerText.Localize(q.Reason)}</color>";
+            string cost = KmhText.Get("KMH_BuildSite_Cost", "<b>{0}</b> silver · ~{1} min/cycle", SilverFmt.Format(q.Cost), q.CycleMinutes);
             return q.Affordable
                 ? $"<color=#c4cad6>{cost}</color>"
-                : $"<color=#f0c04f>{cost} - your treasury has {SilverFmt.Format(q.Balance)}</color>";
+                : "<color=#f0c04f>" + KmhText.Get("KMH_BuildSite_CostShort", "{0} - your treasury has {1}", cost, SilverFmt.Format(q.Balance)) + "</color>";
         }
 
         // Debounced: amount is a text field, so quoting per keystroke or per frame would storm the server.
@@ -143,25 +144,29 @@ namespace KMHPatch.Features.Sites
             float y = 0f;
             const float labelW = 170f;
 
-            DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), "Location");
+            DialogLayout.LabelTrunc(new Rect(0f, y + 4f, labelW, 22f), KmhText.Get("KMH_BuildSite_Location", "Location"));
             // TileOk would refuse a captured outpost's own tile, because a site is already standing on it.
             string locText = _setup
-                ? $"<color=#A9AFB9>{TileLabel(_tile)} - the outpost you captured</color>"
+                ? "<color=#A9AFB9>" + KmhText.Get("KMH_BuildSite_LocCaptured", "{0} - the outpost you captured", TileLabel(_tile)) + "</color>"
                 : _tile >= 0
                     ? (TileOk(_tile, out _) ? $"<color=#A9AFB9>{TileLabel(_tile)}</color>"
-                                            : $"<color=#f07167>{TileLabel(_tile)} - not buildable here</color>")
-                    : "<color=#f07167>(no tile chosen - use Select on map)</color>";
+                                            : "<color=#f07167>" + KmhText.Get("KMH_BuildSite_LocNotBuildable", "{0} - not buildable here", TileLabel(_tile)) + "</color>")
+                    : "<color=#f07167>" + KmhText.Get("KMH_BuildSite_LocNone", "(no tile chosen - use Select on map)") + "</color>";
             DialogLayout.LabelTrunc(new Rect(labelW, y + 4f, rect.width - labelW, 22f), locText);
             y += 28f;
 
             if (!_setup)
             {
-                if (Widgets.ButtonText(new Rect(labelW, y, 150f, 26f), "Select on map"))
+                if (Widgets.ButtonText(new Rect(labelW, y, 150f, 26f), KmhText.Get("KMH_BuildSite_SelectOnMap", "Select on map")))
                     OpenTileSelector();
                 Caravan car = CaravanReader.GetSelectedCaravan();
                 if (car != null && Widgets.ButtonText(new Rect(labelW + 158f, y, rect.width - labelW - 158f, 26f),
-                        $"Use caravan ({car.LabelCap})"))
-                    _tile = car.Tile.tileId;
+                        KmhText.Get("KMH_BuildSite_UseCaravan", "Use caravan ({0})", car.LabelCap)))
+                {
+                    int at = KmhWorldPlacement.TileId(car.Tile, out string off);
+                    if (off != null) Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_BuildSite_CantBuildThere", "Can't build there - {0}", off));
+                    else _tile = at;
+                }
                 y += 34f;
             }
 
@@ -171,7 +176,7 @@ namespace KMHPatch.Features.Sites
             // Applied here, between frames: a mid-frame archetype change hands BeginScrollView two viewRects for one frame.
             if (_pendingArchetype != null) { _archetype = _pendingArchetype; _pendingArchetype = null; }
 
-            if (ButtonRow(rect, y, "<b>1. Type of site</b>", ArchetypeButtonLabel(catalog, _archetype)))
+            if (ButtonRow(rect, y, "<b>" + KmhText.Get("KMH_BuildSite_StepType", "1. Type of site") + "</b>", ArchetypeButtonLabel(catalog, _archetype)))
                 Find.WindowStack.Add(new FloatMenu(ArchetypeOptions(catalog)));
             y += 30f;
             y = Hint(rect, y, ArchetypeHint(catalog, _archetype));
@@ -184,9 +189,9 @@ namespace KMHPatch.Features.Sites
 
             // The curated server catalog, not the all-def browser: a site can only produce what this list offers.
             string itemDisplay = string.IsNullOrEmpty(_itemDef)
-                ? "<color=#f07167>(required - choose a site output)</color>"
+                ? "<color=#f07167>" + KmhText.Get("KMH_BuildSite_OutputRequired", "(required - choose a site output)") + "</color>"
                 : ItemLabels.ResolveLabel(_itemDef);
-            if (ButtonRow(rect, y, "<b>2. Produces</b>", itemDisplay))
+            if (ButtonRow(rect, y, "<b>" + KmhText.Get("KMH_BuildSite_StepProduces", "2. Produces") + "</b>", itemDisplay))
             {
                 Find.WindowStack.Add(new Dialog_KMHSiteOutputPicker(entry =>
                 {
@@ -206,7 +211,8 @@ namespace KMHPatch.Features.Sites
             if (picked != null && picked.CostMultiplier > 1.0001)
             {
                 DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, DialogLayout.TextRowH),
-                    $"<color=#f0c04f>{picked.DisplayName} costs {picked.CostMultiplier:0.00}x to build - the price of picking from the whole pool.</color>");
+                    "<color=#f0c04f>" + KmhText.Get("KMH_BuildSite_CostMult", "{0} costs {1}x to build - the price of picking from the whole pool.",
+                        picked.DisplayName, picked.CostMultiplier.ToString("0.00")) + "</color>");
                 y += DialogLayout.TextRowH + 2f;
             }
             else if (picked != null && !string.IsNullOrEmpty(picked.PerkText))
@@ -219,13 +225,14 @@ namespace KMHPatch.Features.Sites
             if (!string.IsNullOrEmpty(_itemDef))
             {
                 DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, DialogLayout.TextRowH),
-                    $"<color=#A9AFB9>Market value ~{_marketValue:0} silver/unit{(string.IsNullOrEmpty(_skill) ? "" : $" · skill: {_skill}")}</color>");
+                    "<color=#A9AFB9>" + KmhText.Get("KMH_BuildSite_MarketValue", "Market value ~{0} silver/unit", _marketValue.ToString("0"))
+                    + (string.IsNullOrEmpty(_skill) ? "" : " · " + KmhText.Get("KMH_BuildSite_Skill", "skill: {0}", _skill)) + "</color>");
                 y += DialogLayout.TextRowH + 2f;
             }
 
-            y = Row(rect, y, "Amount per cycle", ref _amount);
+            y = Row(rect, y, KmhText.Get("KMH_BuildSite_AmountPerCycle", "Amount per cycle"), ref _amount);
 
-            if (ButtonRow(rect, y, "Access", AccessLabel(_access)))
+            if (ButtonRow(rect, y, KmhText.Get("KMH_BuildSite_Access", "Access"), AccessLabel(_access)))
                 Find.WindowStack.Add(new FloatMenu(new List<FloatMenuOption>
                 {
                     new FloatMenuOption(AccessLabel(SiteEntry.AccessGuildOnly), () => _access = SiteEntry.AccessGuildOnly),
@@ -235,9 +242,9 @@ namespace KMHPatch.Features.Sites
             y += 30f;
 
             if (_access == SiteEntry.AccessPublic)
-                y = Row(rect, y, "Owner tax % (0-50)", ref _tax);
+                y = Row(rect, y, KmhText.Get("KMH_BuildSite_OwnerTax", "Owner tax % (0-50)"), ref _tax);
 
-            if (ButtonRow(rect, y, "Reward to", DestLabel(_dest)))
+            if (ButtonRow(rect, y, KmhText.Get("KMH_SitesRow_RewardTo", "Reward to"), DestLabel(_dest)))
                 Find.WindowStack.Add(new FloatMenu(new List<FloatMenuOption>
                 {
                     new FloatMenuOption(DestLabel(SiteEntry.DestTreasury),    () => _dest = SiteEntry.DestTreasury),
@@ -247,7 +254,7 @@ namespace KMHPatch.Features.Sites
             y += 30f;
 
             if (_dest == SiteEntry.DestMarketplace)
-                y = Row(rect, y, "Marketplace price/unit", ref _mktPrice);
+                y = Row(rect, y, KmhText.Get("KMH_BuildSite_MarketPrice", "Marketplace price/unit"), ref _mktPrice);
 
             return y;
         }
@@ -255,13 +262,17 @@ namespace KMHPatch.Features.Sites
         private void Submit()
         {
             if (!_setup && !TileOk(_tile, out string tileReason))
-            { Notifications.KmhNotifications.Rejected(_tile < 0 ? "Pick a tile first (Select on map)" : $"Can't build there - {tileReason}"); return; }
-            if (string.IsNullOrEmpty(_itemDef)) { Notifications.KmhNotifications.Rejected("Pick an item to produce"); return; }
-            if (!int.TryParse((_amount ?? "").Trim(), out int amount) || amount <= 0) { Notifications.KmhNotifications.Rejected("Amount per cycle must be > 0"); return; }
+            {
+                Notifications.KmhNotifications.Rejected(_tile < 0 ? KmhText.Get("KMH_BuildSite_PickTile", "Pick a tile first (Select on map)")
+                                                                  : KmhText.Get("KMH_BuildSite_CantBuildThere", "Can't build there - {0}", tileReason));
+                return;
+            }
+            if (string.IsNullOrEmpty(_itemDef)) { Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_BuildSite_PickItem", "Pick an item to produce")); return; }
+            if (!int.TryParse((_amount ?? "").Trim(), out int amount) || amount <= 0) { Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_BuildSite_AmountPositive", "Amount per cycle must be > 0")); return; }
             int tax = 0;
-            if (_access == SiteEntry.AccessPublic && (!int.TryParse((_tax ?? "").Trim(), out tax) || tax < 0 || tax > 50)) { Notifications.KmhNotifications.Rejected("Owner tax must be 0-50"); return; }
+            if (_access == SiteEntry.AccessPublic && (!int.TryParse((_tax ?? "").Trim(), out tax) || tax < 0 || tax > 50)) { Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_BuildSite_TaxRange", "Owner tax must be 0-50")); return; }
             int mkt = 1;
-            if (_dest == SiteEntry.DestMarketplace && (!int.TryParse((_mktPrice ?? "").Trim(), out mkt) || mkt < 1)) { Notifications.KmhNotifications.Rejected("Marketplace price must be >= 1"); return; }
+            if (_dest == SiteEntry.DestMarketplace && (!int.TryParse((_mktPrice ?? "").Trim(), out mkt) || mkt < 1)) { Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_BuildSite_PriceMin", "Marketplace price must be >= 1")); return; }
 
             bool sent = _setup
                 ? SiteHandler.TrySetup(_tile, _itemDef, amount, Mathf.RoundToInt(_marketValue), _access, tax, _dest, mkt, _archetype)
@@ -280,10 +291,10 @@ namespace KMHPatch.Features.Sites
 
         private bool OnTilePicked(GlobalTargetInfo target)
         {
-            int tile = target.Tile.tileId;
-            if (!TileOk(tile, out string reason))
+            int tile = KmhWorldPlacement.TileId(target.Tile, out string reason);
+            if (reason != null || !TileOk(tile, out reason))
             {
-                Messages.Message($"Can't build a site here - {reason}.", MessageTypeDefOf.RejectInput, false);
+                Messages.Message(KmhText.Get("KMH_BuildSite_CantBuildHere", "Can't build a site here - {0}.", reason), MessageTypeDefOf.RejectInput, false);
                 return false; // keeps targeting
             }
             _tile = tile;
@@ -295,32 +306,32 @@ namespace KMHPatch.Features.Sites
         private static bool TileOk(int tile, out string reason)
         {
             reason = "";
-            if (tile < 0) { reason = "no tile selected"; return false; }
+            if (tile < 0) { reason = KmhText.Get("KMH_BuildSite_NoTile", "no tile selected"); return false; }
             try
             {
-                if (Find.World.Impassable(tile)) { reason = "impassable terrain (ocean / mountain)"; return false; }
+                if (Find.World.Impassable(tile)) { reason = KmhText.Get("KMH_BuildSite_Impassable", "impassable terrain (ocean / mountain)"); return false; }
                 foreach (WorldObject wo in Find.WorldObjects.ObjectsAt(tile))
-                    if (wo is MapParent || wo is KMHSiteWorldObject) { reason = "the tile already has a base or site"; return false; }
+                    if (wo is MapParent || wo is KMHSiteWorldObject) { reason = KmhText.Get("KMH_BuildSite_TileTaken", "the tile already has a base or site"); return false; }
             }
             catch (System.Exception ex) { reason = ex.Message; return false; }
             return true;
         }
 
-        private static string TileLabel(int tile) => tile < 0 ? "(none)" : $"tile {tile}";
+        private static string TileLabel(int tile) => tile < 0 ? KmhText.Get("KMH_BuildSite_TileNone", "(none)") : KmhText.Get("KMH_BuildSite_Tile", "tile {0}", tile);
 
         private static float Row(Rect rect, float y, string label, ref string val) => DialogLayout.FormField(rect, y, 170f, label, ref val);
 
         private static bool ButtonRow(Rect rect, float y, string label, string value) => DialogLayout.FormButton(rect, y, 170f, label, value);
 
         private static string AccessLabel(string a)
-            => a == SiteEntry.AccessPublic ? "Public (owner takes a cut)"
-             : a == SiteEntry.AccessPrivate ? "Private (no workers)"
-             : "Guild + allies";
+            => a == SiteEntry.AccessPublic ? KmhText.Get("KMH_BuildSite_AccessPublic", "Public (owner takes a cut)")
+             : a == SiteEntry.AccessPrivate ? KmhText.Get("KMH_BuildSite_AccessPrivate", "Private (no workers)")
+             : KmhText.Get("KMH_BuildSite_AccessGuild", "Guild + allies");
 
         private static string DestLabel(string d)
-            => d == SiteEntry.DestMarketplace ? "Marketplace (auto-list)"
-             : d == SiteEntry.DestCaravan ? "Colony (delivered in-game)"
-             : "Treasury";
+            => d == SiteEntry.DestMarketplace ? KmhText.Get("KMH_SitesUi_DestMarket", "Marketplace (auto-list)")
+             : d == SiteEntry.DestCaravan ? KmhText.Get("KMH_SitesUi_DestColony", "Colony (delivered in-game)")
+             : KmhText.Get("KMH_SitesUi_DestTreasury", "Treasury");
 
         // Server-supplied; the hardcoded fallback is for a server too old to send the list.
         private static List<FloatMenuOption> ArchetypeOptions(SiteCatalogSnapshot cat)
@@ -354,8 +365,8 @@ namespace KMHPatch.Features.Sites
 
         private static string ArchetypeMenuLabel(SiteArchetypeInfo a)
         {
-            string skill = string.IsNullOrEmpty(a.WorkerSkill) ? "uses the output's own skill" : a.WorkerSkill;
-            string cost  = a.CostMultiplier > 1.0001 ? $" · {a.CostMultiplier:0.00}x cost" : "";
+            string skill = string.IsNullOrEmpty(a.WorkerSkill) ? KmhText.Get("KMH_BuildSite_OwnSkill", "uses the output's own skill") : a.WorkerSkill;
+            string cost  = a.CostMultiplier > 1.0001 ? " · " + KmhText.Get("KMH_BuildSite_CostX", "{0}x cost", a.CostMultiplier.ToString("0.00")) : "";
             return $"{a.DisplayName} - {skill}{cost}";
         }
 
@@ -369,12 +380,12 @@ namespace KMHPatch.Features.Sites
         {
             switch (archetype)
             {
-                case SiteEntry.ArchetypeFarmland:  return "Farmland - crops (Plants)";
-                case SiteEntry.ArchetypeQuarry:    return "Quarry - stone and ore (Mining)";
-                case SiteEntry.ArchetypeWoodland:  return "Woodland - timber and forage (Plants)";
-                case SiteEntry.ArchetypeRanch:     return "Ranch - animal products (Animals)";
-                case SiteEntry.ArchetypeRoadworks: return "Roadworks - also unlocks road building (Construction)";
-                default:                           return "Custom - uses the output's own skill";
+                case SiteEntry.ArchetypeFarmland:  return KmhText.Get("KMH_BuildSite_TypeFarmland", "Farmland - crops (Plants)");
+                case SiteEntry.ArchetypeQuarry:    return KmhText.Get("KMH_BuildSite_TypeQuarry", "Quarry - stone and ore (Mining)");
+                case SiteEntry.ArchetypeWoodland:  return KmhText.Get("KMH_BuildSite_TypeWoodland", "Woodland - timber and forage (Plants)");
+                case SiteEntry.ArchetypeRanch:     return KmhText.Get("KMH_BuildSite_TypeRanch", "Ranch - animal products (Animals)");
+                case SiteEntry.ArchetypeRoadworks: return KmhText.Get("KMH_BuildSite_TypeRoadworks", "Roadworks - also unlocks road building (Construction)");
+                default:                           return KmhText.Get("KMH_BuildSite_TypeCustom", "Custom - uses the output's own skill");
             }
         }
 
@@ -407,7 +418,7 @@ namespace KMHPatch.Features.Sites
             if (a != null && !string.IsNullOrEmpty(a.Description))
             {
                 string extra = a.UnlocksRoadworks
-                    ? " It also unlocks the Roadworks window, where you plan roads on the world map."
+                    ? " " + KmhText.Get("KMH_BuildSite_UnlocksRoadworks", "It also unlocks the Roadworks window, where you plan roads on the world map.")
                     : "";
                 string perk = string.IsNullOrEmpty(a.PerkText) ? "" : " " + a.PerkText;
                 return a.Description + extra + perk;
@@ -416,19 +427,18 @@ namespace KMHPatch.Features.Sites
             switch (archetype)
             {
                 case SiteEntry.ArchetypeFarmland:
-                    return "Names the site and makes its workers use <b>Plants</b>. It still produces the output you pick below.";
-                case SiteEntry.ArchetypeQuarry:
-                    return "Names the site and makes its workers use <b>Mining</b>. It still produces the output you pick below.";
                 case SiteEntry.ArchetypeWoodland:
-                    return "Names the site and makes its workers use <b>Plants</b>. It still produces the output you pick below.";
+                    return KmhText.Get("KMH_BuildSite_HintPlants", "Names the site and makes its workers use <b>Plants</b>. It still produces the output you pick below.");
+                case SiteEntry.ArchetypeQuarry:
+                    return KmhText.Get("KMH_BuildSite_HintMining", "Names the site and makes its workers use <b>Mining</b>. It still produces the output you pick below.");
                 case SiteEntry.ArchetypeRanch:
-                    return "Names the site and makes its workers use <b>Animals</b>. It still produces the output you pick below.";
+                    return KmhText.Get("KMH_BuildSite_HintAnimals", "Names the site and makes its workers use <b>Animals</b>. It still produces the output you pick below.");
                 case SiteEntry.ArchetypeRoadworks:
-                    return "Works like any other site AND unlocks the Roadworks window, where you plan roads on the world map. "
-                         + "Its workers use <b>Construction</b>. It still produces the output you pick below.";
+                    return KmhText.Get("KMH_BuildSite_HintRoadworks", "Works like any other site AND unlocks the Roadworks window, where you plan roads on the world map. "
+                         + "Its workers use <b>Construction</b>. It still produces the output you pick below.");
                 default:
-                    return "Keeps whatever skill the output implies, and names the site after it. Pick a specific type above "
-                         + "if you would rather choose the skill yourself.";
+                    return KmhText.Get("KMH_BuildSite_HintCustom", "Keeps whatever skill the output implies, and names the site after it. Pick a specific type above "
+                         + "if you would rather choose the skill yourself.");
             }
         }
 
@@ -438,12 +448,12 @@ namespace KMHPatch.Features.Sites
             SiteArchetypeInfo a = FindArchetype(cat, archetype);
             string scope = a == null || a.IsCustom
                 ? ""
-                : $" Only what a {a.DisplayName.ToLowerInvariant()} can produce is listed.";
+                : " " + KmhText.Get("KMH_BuildSite_OnlyThisType", "Only what this site type ({0}) can produce is listed.", a.DisplayName);
 
             return archetype == SiteEntry.ArchetypeRoadworks
-                ? "Required. A Roadworks site still produces goods like any other - and its output's tier is what decides "
-                + "how good a road it can build (Trail / Road / Highway)." + scope
-                : "Required. What this site makes each cycle. Its market value sets the build cost and the cycle time." + scope;
+                ? KmhText.Get("KMH_BuildSite_OutputRoadworks", "Required. A Roadworks site still produces goods like any other - and its output's tier is what decides "
+                + "how good a road it can build (Trail / Road / Highway).") + scope
+                : KmhText.Get("KMH_BuildSite_OutputHint", "Required. What this site makes each cycle. Its market value sets the build cost and the cycle time.") + scope;
         }
 
         // Wraps rather than truncates: half a sentence explains nothing.

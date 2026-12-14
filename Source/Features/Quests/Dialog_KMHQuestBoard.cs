@@ -55,14 +55,14 @@ namespace KMHPatch.Features.Quests
 
         protected override void DrawContents(Rect rect)
         {
-            float y = DialogLayout.DrawTitle(rect, "Quest Board", DialogLayout.LiveBadgeReserve);
+            float y = DialogLayout.DrawTitle(rect, KmhText.Get("KMH_Tab_QuestBoard", "Quest Board"), DialogLayout.LiveBadgeReserve);
             DialogLayout.DrawLiveBadge(rect, SecondsSinceRefresh, HasReceivedData, 0f);
             DialogLayout.DrawSectionDivider(rect, ref y);
 
             if (!QuestCache.HasSnapshot)
             {
                 DialogLayout.LabelTrunc(new Rect(0f, y + 4f, rect.width, 20f),
-                    "<color=#A9AFB9>Loading quest board…</color>");
+                    "<color=#A9AFB9>" + LoadingText("quests", KmhText.Get("KMH_QuestB_Loading", "Loading quest board…")) + "</color>");
                 if (DialogLayout.DrawCloseButton(rect)) Close();
                 return;
             }
@@ -72,31 +72,31 @@ namespace KMHPatch.Features.Quests
             Color oldCol = GUI.color;
             GUI.color = DialogLayout.MutedColor;
             DialogLayout.LabelTrunc(new Rect(0f, y, rect.width, 20f),
-                $"Posted: {s.LifetimeQuestsPosted}  |  " +
-                $"Completed: {s.LifetimeQuestsCompleted}  |  " +
-                $"Lifetime bounty: {SilverFmt.Format(s.LifetimeBountySilverPaid)}");
+                KmhText.Get("KMH_QuestB_Stats", "Posted: {0}  |  Completed: {1}  |  Lifetime bounty: {2}",
+                    s.LifetimeQuestsPosted, s.LifetimeQuestsCompleted, SilverFmt.Format(s.LifetimeBountySilverPaid)));
             GUI.color = oldCol;
             y += 24f;
 
             // Filter width is clamped, not fixed: against right-anchored buttons it overlaps below about 540px.
-            float toolbarBtnW = Mathf.Max(IconButton.WidthFor("Refresh", false), IconButton.WidthFor("Post Quest", true));
+            string refresh = KmhText.Get("KMH_GH_Refresh", "Refresh"), postQuest = KmhText.Get("KMH_QuestB_PostQuest", "Post Quest");
+            float toolbarBtnW = Mathf.Max(IconButton.WidthFor(refresh, false), IconButton.WidthFor(postQuest, true));
             float filterW = Mathf.Clamp(rect.width - toolbarBtnW * 2f - 12f, 120f, 320f);
-            _filter = DialogLayout.SearchField(new Rect(0f, y, filterW, 28f), _filter, "Filter by title, item, poster");
-            if (IconButton.Draw(new Rect(rect.width - toolbarBtnW, y, toolbarBtnW - 4f, 28f), KMHTextures.Post, "Post Quest"))
+            _filter = DialogLayout.SearchField(new Rect(0f, y, filterW, 28f), _filter, KmhText.Get("KMH_QuestB_Filter", "Filter by title, item, poster"));
+            if (IconButton.Draw(new Rect(rect.width - toolbarBtnW, y, toolbarBtnW - 4f, 28f), KMHTextures.Post, postQuest))
             {
                 Find.WindowStack.Add(new Dialog_KMHPostQuest());
             }
-            if (Widgets.ButtonText(new Rect(rect.width - toolbarBtnW * 2f, y, toolbarBtnW - 4f, 28f), "Refresh"))
+            if (Widgets.ButtonText(new Rect(rect.width - toolbarBtnW * 2f, y, toolbarBtnW - 4f, 28f), refresh))
             {
                 QuestHandler.RequestSnapshot();
             }
             y += 32f;
 
             float cbx = 0f;
-            cbx = DialogLayout.DrawTightCheckbox(cbx, y + 4f, "My quests",     ref _onlyMine);
-            cbx = DialogLayout.DrawTightCheckbox(cbx, y + 4f, "Open only",     ref _onlyOpen);
-            cbx = DialogLayout.DrawTightCheckbox(cbx, y + 4f, "Guild only",    ref _onlyGuild);
-            cbx = DialogLayout.DrawTightCheckbox(cbx, y + 4f, "Personal only", ref _onlyPersonal);
+            cbx = DialogLayout.DrawTightCheckbox(cbx, y + 4f, KmhText.Get("KMH_QuestB_Mine", "My quests"),         ref _onlyMine);
+            cbx = DialogLayout.DrawTightCheckbox(cbx, y + 4f, KmhText.Get("KMH_QuestB_OpenOnly", "Open only"),     ref _onlyOpen);
+            cbx = DialogLayout.DrawTightCheckbox(cbx, y + 4f, KmhText.Get("KMH_QuestB_GuildOnly", "Guild only"),   ref _onlyGuild);
+            cbx = DialogLayout.DrawTightCheckbox(cbx, y + 4f, KmhText.Get("KMH_QuestB_PersonalOnly", "Personal only"), ref _onlyPersonal);
             y += DialogLayout.ToolbarRowH;
 
             y = DrawGlobalQuests(rect, y);
@@ -124,10 +124,11 @@ namespace KMHPatch.Features.Quests
             Color old = GUI.color;
             GUI.color = new Color(0.886f, 0.757f, 0.420f);
             DialogLayout.LabelTrunc(new Rect(px, py, Mathf.Max(0f, pw - 90f), DialogLayout.TextRowH),
-                "<b>Global Quests</b>" + (gqs.Count > shown ? $"  <color=#A9AFB9>(+{gqs.Count - shown} more)</color>" : ""));
+                "<b>" + KmhText.Get("KMH_World_GlobalQuests", "Global Quests") + "</b>"
+                + (gqs.Count > shown ? "  <color=#A9AFB9>" + KmhText.Get("KMH_QuestB_More", "(+{0} more)", gqs.Count - shown) + "</color>" : ""));
             GUI.color = old;
 
-            if (Widgets.ButtonText(new Rect(px + pw - 86f, py - 2f, 86f, 20f), "All in World"))
+            if (Widgets.ButtonText(new Rect(px + pw - 86f, py - 2f, 86f, 20f), KmhText.Get("KMH_QuestB_AllInWorld", "All in World")))
                 Find.WindowStack.Add(new Features.World.Dialog_KMHWorld());
             py += 22f;
 
@@ -212,8 +213,8 @@ namespace KMHPatch.Features.Quests
             long now = DateTime.UtcNow.Ticks;
 
             string empty = (s.Quests == null || s.Quests.Count == 0)
-                ? "<color=#A9AFB9>No quests posted yet. Be the first!</color>"
-                : "<color=#A9AFB9>No quests match the filter.</color>";
+                ? "<color=#A9AFB9>" + KmhText.Get("KMH_QuestB_NoneYet", "No quests posted yet. Be the first!") + "</color>"
+                : "<color=#A9AFB9>" + KmhText.Get("KMH_QuestB_NoMatch", "No quests match the filter.") + "</color>";
 
             DialogLayout.ScrollList(box, ref _scroll, rows.Count, rowH,
                 (i, row) => DrawQuestRow(row, rows[i], now, mine), empty);
@@ -230,43 +231,47 @@ namespace KMHPatch.Features.Quests
 
             string ownership = IsGuildPosted(q)
                 ? $"<color=#82acff>{KmhDisplayText.GuildName(q.PosterTreasuryKey)}</color>"
-                : "<color=#c4cad6>personal</color>";
+                : "<color=#c4cad6>" + KmhText.Get("KMH_QuestB_Personal", "personal") + "</color>";
             string visTag = q.Visibility == QuestEntry.VisibilityGuildOnly
-                ? "  <color=#f0c04f>guild-only</color>"
+                ? "  <color=#f0c04f>" + KmhText.Get("KMH_GH_GuildOnly", "guild-only") + "</color>"
                 : "";
 
             string poster = LinkedAccountsCache.Format(q.PosterUsername);   // Format() already renders empty as "(unknown)"
 
             Rect titleR = new Rect(inner.x, inner.y, textW, DialogLayout.TextRowH);
             DialogLayout.LabelTrunc(titleR,
-                $"<b>#{q.Id}  {q.Title}</b>  {stateTag}{visTag}  <color=#A9AFB9>{kindTag} • by</color> {poster}{ReputationCache.Badge(q.PosterUsername)} <color=#A9AFB9>•</color> {ownership}");
+                $"<b>#{q.Id}  {q.Title}</b>  {stateTag}{visTag}  <color=#A9AFB9>" + KmhText.Get("KMH_QuestB_KindBy", "{0} • by", kindTag)
+                + $"</color> {poster}{ReputationCache.Badge(q.PosterUsername)} <color=#A9AFB9>•</color> {ownership}");
             if (!KmhSession.IsMe(q.PosterUsername)) KmhPlayerMenu.LinkRegion(titleR, q.PosterUsername);
 
             string detail;
             switch (q.Kind)
             {
                 case QuestEntry.KindDeliverItem:
-                    detail = $"Deliver {q.TargetItemQty}× {ItemLabels.ResolveLabel(q.TargetItemDefName)}" +
-                             (q.TargetQualityIndex > 0 ? $" ({UI.ItemKeys.QualityName(q.TargetQualityIndex)} or better)" : "");
+                    detail = KmhText.Get("KMH_QuestB_DetailDeliver", "Deliver {0}× {1}", q.TargetItemQty, ItemLabels.ResolveLabel(q.TargetItemDefName)) +
+                             (q.TargetQualityIndex > 0 ? " (" + KmhText.Get("KMH_Want_QualityOrBetter", "{0} or better", UI.ItemKeys.QualityName(q.TargetQualityIndex)) + ")" : "");
                     if (!string.IsNullOrEmpty(q.TargetTreasuryKey)) detail += $"  →  {KmhDisplayText.GuildName(q.TargetTreasuryKey)}";
                     break;
                 case QuestEntry.KindEscort:
-                    detail = $"Escort {(!string.IsNullOrEmpty(q.EscortTargetDescription) ? q.EscortTargetDescription : "target")}  (tile {q.EscortPickupTile} → {q.EscortDropoffTile})";
+                    detail = KmhText.Get("KMH_QuestB_DetailEscort", "Escort {0}  (tile {1} → {2})",
+                        !string.IsNullOrEmpty(q.EscortTargetDescription) ? q.EscortTargetDescription : KmhText.Get("KMH_QuestB_EscortTarget", "target"),
+                        q.EscortPickupTile, q.EscortDropoffTile);
                     break;
                 case QuestEntry.KindDefend:
-                    detail = $"Defend tile {q.DefendColonyTile} for {q.DefendDurationGameTicks / 60000L} day(s)";
+                    detail = KmhText.Get("KMH_QuestB_DetailDefend", "Defend tile {0} for {1} day(s)", q.DefendColonyTile, q.DefendDurationGameTicks / 60000L);
                     break;
                 case QuestEntry.KindHunt:
-                    detail = $"Hunt {q.HuntTargetCount}× {KmhDisplayText.Inert(q.HuntTargetDefName)}";
+                    detail = KmhText.Get("KMH_QuestB_DetailHunt", "Hunt {0}× {1}", q.HuntTargetCount, KmhDisplayText.Inert(q.HuntTargetDefName));
                     break;
                 case QuestEntry.KindBuild:
-                    detail = $"Build {q.BuildCount}× {q.BuildStructureDefName} at tile {q.BuildAtTile}";
+                    detail = KmhText.Get("KMH_QuestB_DetailBuild", "Build {0}× {1} at tile {2}", q.BuildCount, q.BuildStructureDefName, q.BuildAtTile);
                     break;
                 case QuestEntry.KindCustom:
-                    detail = q.ReviewState == QuestEntry.ReviewPending ? "Custom · proof submitted, awaiting review" : "Custom · poster-reviewed";
+                    detail = q.ReviewState == QuestEntry.ReviewPending ? KmhText.Get("KMH_QuestB_CustomPending", "Custom · proof submitted, awaiting review")
+                                                                       : KmhText.Get("KMH_QuestB_CustomReviewed", "Custom · poster-reviewed");
                     break;
                 default:
-                    detail = "Bounty";
+                    detail = KmhText.Get("KMH_QuestB_KindBounty", "Bounty");
                     break;
             }
             string desc = q.Description ?? "";
@@ -280,20 +285,21 @@ namespace KMHPatch.Features.Quests
             DialogLayout.LabelTrunc(new Rect(inner.x, inner.y + DialogLayout.TextRowH, textW, DialogLayout.TextRowH), detail);
             GUI.color = oldCol;
 
-            string bounty = q.BountySilver > 0 ? $"<color=yellow>{SilverFmt.Format(q.BountySilver)}</color>" : "<color=#A9AFB9>no silver</color>";
+            string bounty = q.BountySilver > 0 ? $"<color=yellow>{SilverFmt.Format(q.BountySilver)}</color>"
+                                               : "<color=#A9AFB9>" + KmhText.Get("KMH_QuestB_NoSilver", "no silver") + "</color>";
             int extraItems = q.BountyItems?.Count ?? 0;
-            if (extraItems > 0) bounty += $" + {extraItems} item type(s)";
+            if (extraItems > 0) bounty += " + " + KmhText.Get("KMH_QuestB_ItemTypes", "{0} item type(s)", extraItems);
 
             string claimedBy = !string.IsNullOrEmpty(q.ClaimedByUsername)
-                ? $"  •  claimed by {LinkedAccountsCache.Format(q.ClaimedByUsername)}"
+                ? "  •  " + KmhText.Get("KMH_QuestB_ClaimedBy", "claimed by {0}", LinkedAccountsCache.Format(q.ClaimedByUsername))
                 : "";
             string time = q.State == QuestEntry.StateOpen
-                ? $"  •  expires in {DialogLayout.TimeRemainingShort(q.ExpiresUtcTicks, nowTicks)}"
+                ? "  •  " + KmhText.Get("KMH_QuestB_ExpiresIn", "expires in {0}", DialogLayout.TimeRemainingShort(q.ExpiresUtcTicks, nowTicks))
                 : "";
 
             GUI.color = DialogLayout.MutedColor;
             DialogLayout.LabelTrunc(new Rect(inner.x, inner.y + DialogLayout.TextRowH * 2f, textW, DialogLayout.TextRowH),
-                $"Bounty: {bounty}{claimedBy}{time}");
+                KmhText.Get("KMH_QuestB_BountyLine", "Bounty: {0}", bounty) + claimedBy + time);
             GUI.color = oldCol;
 
             // These only fire mutation envelopes; authoritative state lands in the next snapshot push.
@@ -309,11 +315,11 @@ namespace KMHPatch.Features.Quests
             {
                 if (!isPoster)
                 {
-                    if (IconButton.Draw(topBtn, KMHTextures.Claim, "Claim")) QuestHandler.TryClaim(q.Id);
+                    if (IconButton.Draw(topBtn, KMHTextures.Claim, KmhText.Get("KMH_QuestB_Claim", "Claim"))) QuestHandler.TryClaim(q.Id);
                 }
                 else
                 {
-                    if (IconButton.Draw(topBtn, KMHTextures.Cancel, "Cancel")) QuestHandler.TryCancel(q.Id);
+                    if (IconButton.Draw(topBtn, KMHTextures.Cancel, KmhText.Get("KMH_Common_Cancel", "Cancel"))) QuestHandler.TryCancel(q.Id);
                 }
             }
             else if (isClaimer && (q.State == QuestEntry.StateClaimed
@@ -326,25 +332,25 @@ namespace KMHPatch.Features.Quests
                     {
                         case QuestEntry.KindDeliverItem:
                         case QuestEntry.KindBounty:
-                            if (IconButton.Draw(topBtn, KMHTextures.Submit, "Submit")) QuestHandler.TrySubmit(q.Id);
+                            if (IconButton.Draw(topBtn, KMHTextures.Submit, KmhText.Get("KMH_QuestB_Submit", "Submit"))) QuestHandler.TrySubmit(q.Id);
                             break;
                         case QuestEntry.KindCustom:
-                            if (IconButton.Draw(topBtn, KMHTextures.Submit, "Proof"))
+                            if (IconButton.Draw(topBtn, KMHTextures.Submit, KmhText.Get("KMH_QuestB_Proof", "Proof")))
                                 Find.WindowStack.Add(new Dialog_KMHMultilineTextInput(
-                                    title:        "Submit proof for review",
-                                    confirmLabel: "Submit",
+                                    title:        KmhText.Get("KMH_QuestB_ProofTitle", "Submit proof for review"),
+                                    confirmLabel: KmhText.Get("KMH_QuestB_Submit", "Submit"),
                                     initial:      "",
                                     maxChars:     1024,
                                     rejectEmpty:  true,
                                     onConfirm:    s => QuestHandler.TrySubmitProof(q.Id, s, "")));
                             break;
                         default:
-                            if (IconButton.Draw(topBtn, KMHTextures.Submit, "Report")) QuestHandler.TryVerify(q.Id);
+                            if (IconButton.Draw(topBtn, KMHTextures.Submit, KmhText.Get("KMH_QuestB_Report", "Report"))) QuestHandler.TryVerify(q.Id);
                             break;
                     }
                 }
                 // Abandoning costs reputation, server-side.
-                if (IconButton.Draw(bottomBtn, KMHTextures.Cancel, "Abandon")) QuestHandler.TryAbandon(q.Id);
+                if (IconButton.Draw(bottomBtn, KMHTextures.Cancel, KmhText.Get("KMH_QuestB_Abandon", "Abandon"))) QuestHandler.TryAbandon(q.Id);
             }
             else if (isPoster && (q.State == QuestEntry.StatePendingReview
                                   || (q.State == QuestEntry.StateSubmitted && q.Kind == QuestEntry.KindBounty)))
@@ -381,13 +387,13 @@ namespace KMHPatch.Features.Quests
         {
             switch (state)
             {
-                case QuestEntry.StateOpen:      return "<color=#4cc38a>OPEN</color>";
-                case QuestEntry.StateClaimed:   return "<color=yellow>CLAIMED</color>";
-                case QuestEntry.StateSubmitted: return "<color=cyan>SUBMITTED</color>";
-                case QuestEntry.StateCompleted: return "<color=#A9AFB9>DONE</color>";
-                case QuestEntry.StateCancelled: return "<color=#A9AFB9>CANCELLED</color>";
-                case QuestEntry.StateExpired:   return "<color=#A9AFB9>EXPIRED</color>";
-                case QuestEntry.StatePendingReview: return "<color=#f0c04f>REVIEW</color>";
+                case QuestEntry.StateOpen:      return "<color=#4cc38a>" + KmhText.Get("KMH_QuestB_StOpen", "OPEN") + "</color>";
+                case QuestEntry.StateClaimed:   return "<color=yellow>" + KmhText.Get("KMH_QuestB_StClaimed", "CLAIMED") + "</color>";
+                case QuestEntry.StateSubmitted: return "<color=cyan>" + KmhText.Get("KMH_QuestB_StSubmitted", "SUBMITTED") + "</color>";
+                case QuestEntry.StateCompleted: return "<color=#A9AFB9>" + KmhText.Get("KMH_QuestB_StDone", "DONE") + "</color>";
+                case QuestEntry.StateCancelled: return "<color=#A9AFB9>" + KmhText.Get("KMH_QuestB_StCancelled", "CANCELLED") + "</color>";
+                case QuestEntry.StateExpired:   return "<color=#A9AFB9>" + KmhText.Get("KMH_QuestB_StExpired", "EXPIRED") + "</color>";
+                case QuestEntry.StatePendingReview: return "<color=#f0c04f>" + KmhText.Get("KMH_QuestB_StReview", "REVIEW") + "</color>";
                 default:                        return string.IsNullOrEmpty(state) ? "?" : state.ToUpper();
             }
         }
@@ -396,13 +402,13 @@ namespace KMHPatch.Features.Quests
         {
             switch (kind)
             {
-                case QuestEntry.KindBounty: return "Bounty";
-                case QuestEntry.KindEscort: return "Escort";
-                case QuestEntry.KindDefend: return "Defend";
-                case QuestEntry.KindHunt:   return "Hunt";
-                case QuestEntry.KindBuild:  return "Build";
-                case QuestEntry.KindCustom: return "Custom";
-                default:                    return "Deliver";
+                case QuestEntry.KindBounty: return KmhText.Get("KMH_QuestB_KindBounty", "Bounty");
+                case QuestEntry.KindEscort: return KmhText.Get("KMH_QuestB_KindEscort", "Escort");
+                case QuestEntry.KindDefend: return KmhText.Get("KMH_QuestB_KindDefend", "Defend");
+                case QuestEntry.KindHunt:   return KmhText.Get("KMH_QuestB_KindHunt", "Hunt");
+                case QuestEntry.KindBuild:  return KmhText.Get("KMH_QuestB_KindBuild", "Build");
+                case QuestEntry.KindCustom: return KmhText.Get("KMH_QuestB_KindCustom", "Custom");
+                default:                    return KmhText.Get("KMH_Want_Deliver", "Deliver");
             }
         }
     }

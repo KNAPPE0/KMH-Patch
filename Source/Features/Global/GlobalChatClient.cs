@@ -70,7 +70,7 @@ namespace KMHPatch.Features.Global
                 if (!Linked)                       return Muted(UI.KmhText.Get("KMH_Comms_GlobalSignIn", "(sign in)"));
                 switch (State)
                 {
-                    case GlobalChatState.Online:       return "";
+                    case GlobalChatState.Online:       return PopulationSuffix();
                     case GlobalChatState.Reconnecting:
                         return Muted(LastErrorCode == TooManySessions
                             ? UI.KmhText.Get("KMH_Comms_GlobalTooMany", "(too many sessions)")
@@ -80,7 +80,61 @@ namespace KMHPatch.Features.Global
             }
         }
 
+        // The Comms header's badge for Global Chat: the server's snapshot badge says nothing about this connection.
+        public static (string Text, bool Good) Badge
+        {
+            get
+            {
+                if (!KmhGlobalCapabilities.Online) return (UI.KmhText.Get("KMH_GChat_BadgeUnreachable", "○ Global Chat unreachable"), false);
+                if (!Linked) return (UI.KmhText.Get("KMH_GChat_BadgeSignIn", "○ Global Chat · sign in"), false);
+                switch (State)
+                {
+                    case GlobalChatState.Online:       return (UI.KmhText.Get("KMH_GChat_BadgeLive", "● Global Chat connected"), true);
+                    case GlobalChatState.Reconnecting: return (LastErrorCode == TooManySessions
+                                                           ? UI.KmhText.Get("KMH_GChat_BadgeTooMany", "◐ Global Chat · too many sessions")
+                                                           : UI.KmhText.Get("KMH_GChat_BadgeReconnecting", "◐ Global Chat reconnecting…"), false);
+                    default:                           return (UI.KmhText.Get("KMH_GChat_BadgeConnecting", "○ Global Chat connecting…"), false);
+                }
+            }
+        }
+
         public static bool Linked => KmhAccountStore.HasToken(GlobalHttp.BaseUrl);
+
+        // People in Global Chat now, as Global counts them (one per account, no relays or bots); -1 until it says.
+        public static int Population { get; private set; } = -1;
+        private static long _populationAskedTicks;
+        private static int _populationBusy;
+        private static bool _populationUnsupported;
+        internal static readonly TimeSpan PopulationEvery = TimeSpan.FromSeconds(60);
+
+        // Asked by whatever shows the number, at most once a minute, so nobody looking costs nothing.
+        public static void RefreshPopulation()
+        {
+            if (_populationUnsupported || !KmhGlobalCapabilities.Online) return;
+            long now = DateTime.UtcNow.Ticks;
+            if (now - Interlocked.Read(ref _populationAskedTicks) < PopulationEvery.Ticks) return;
+            if (Interlocked.CompareExchange(ref _populationBusy, 1, 0) != 0) return;
+            Interlocked.Exchange(ref _populationAskedTicks, now);
+            Task.Run(async () =>
+            {
+                try
+                {
+                    GlobalHttp.Result r = await GlobalHttp.GetAsync("/api/v1/chat/global/population", CancellationToken.None).ConfigureAwait(false);
+                    if (r.Ok && r.Body?["players"] is JToken n && n.Type == JTokenType.Integer) Population = Math.Max(0, (int)n);
+                    else if (r.Status == 404) _populationUnsupported = true;   // an older Global: the number is simply not shown
+                }
+                catch (Exception) { }
+                finally { Interlocked.Exchange(ref _populationBusy, 0); }
+            });
+        }
+
+        // " · 3 online" beside Global Chat; nothing until Global has answered.
+        public static string PopulationSuffix()
+        {
+            RefreshPopulation();
+            int n = Population;
+            return n < 0 ? "" : "  <color=#A9AFB9>· " + UI.KmhText.Get("KMH_GChat_Online", "{0} online", n) + "</color>";
+        }
 
         public static List<GlobalChatEntry> Snapshot()
         {
@@ -132,7 +186,7 @@ namespace KMHPatch.Features.Global
                     GlobalChatEntry m = _messages[i];
                     bool hit = !string.IsNullOrEmpty(messageId)
                         ? string.Equals(m.MessageId, messageId, StringComparison.Ordinal)
-                        : string.IsNullOrEmpty(m.RelaySource) && string.Equals(m.UserId, fromUserId, StringComparison.Ordinal);
+                        : Features.Chat.GlobalChatBridge.AsAccount(m) && string.Equals(m.UserId, fromUserId, StringComparison.Ordinal);
                     if (!hit) continue;
                     gone.Add(m);
                     _messages.RemoveAt(i);
@@ -337,9 +391,9 @@ namespace KMHPatch.Features.Global
         // Empty means sendable; otherwise the caller keeps the draft, since a silent drop reads as delivered.
         public static string WhyCannotSend()
         {
-            if (!KmhGlobalCapabilities.Online)   return "Global is unreachable right now.";
-            if (!KmhGlobalCapabilities.GlobalChat) return "This directory does not offer Global Chat.";
-            if (!Linked)                         return "Link your Colony Nexus account to use Global Chat.";
+            if (!KmhGlobalCapabilities.Online)   return UI.KmhText.Get("KMH_GChat_GlobalDown", "Colony Nexus Global is unreachable right now, so Global Chat cannot send.");
+            if (!KmhGlobalCapabilities.GlobalChat) return UI.KmhText.Get("KMH_GChat_NotOffered", "This directory does not offer Global Chat.");
+            if (!Linked)                         return UI.KmhText.Get("KMH_GChat_Link", "Link your Colony Nexus account to use Global Chat.");
             if (LastErrorCode == TooManySessions)
                 return UI.KmhText.Get("KMH_Chat_TooManySessions",
                     "This Colony Nexus account already has the maximum number of Global Chat sessions open. "
@@ -365,29 +419,51 @@ namespace KMHPatch.Features.Global
                         new SendBody { body = text, origin_server_id = string.IsNullOrEmpty(origin) ? null : origin });
                     GlobalHttp.Result r = await GlobalHttp.PostAsync("/api/v1/chat/global", json, token,
                                                                     CancellationToken.None).ConfigureAwait(false);
-                    if (r.Ok) return;
-                    LastErrorCode = r.ErrorCode;
-                    // The post is accepted optimistically, so a refusal has to reach the player here or nowhere.
-                    string why = Explain(r.ErrorCode);
-                    if (why.Length > 0) KmhMainThread.Post(() => Notifications.KmhNotifications.Rejected(why));
+                    Answered(text, r);
                 }
-                catch (Exception ex) { KmhLog.Debug($"Global chat: send failed: {ex.GetType().Name}"); }
+                catch (Exception ex) { KmhLog.Debug($"Global chat: send failed: {ex.GetType().Name}"); Failed(text, Unreachable); }
             });
             return true;
+        }
+
+        // What Global answered a send: anything but a yes is reported and the words go back to the box.
+        internal static void Answered(string text, GlobalHttp.Result r)
+        {
+            if (r == null || r.Ok) return;
+            LastErrorCode = r.ErrorCode;
+            Failed(text, r.ErrorCode);
+        }
+
+        internal const string Unreachable = "KMH-NET-001";
+        private static string _failedDraft = "";
+
+        // The post is accepted optimistically, so a refusal has to reach the player here or nowhere, and the words come back.
+        internal static void Failed(string text, string code)
+        {
+            string why = Explain(string.IsNullOrEmpty(code) ? Unreachable : code);
+            lock (_lock) _failedDraft = text ?? "";
+            KmhLog.Info($"Global chat: a message was not posted ({(string.IsNullOrEmpty(code) ? Unreachable : code)}).");
+            KmhMainThread.Post(() => Notifications.KmhNotifications.Rejected(why));
+        }
+
+        internal static string TakeFailedDraft()
+        {
+            lock (_lock) { string d = _failedDraft; _failedDraft = ""; return d; }
         }
 
         public static string Explain(string code)
         {
             switch (code)
             {
-                case "KMH-GCH-901": return "Global Chat refused an empty message.";
-                case "KMH-GCH-902": return "Choose a Colony Nexus username before posting to Global Chat.";
-                case "KMH-GCH-903": return "You are muted in Global Chat.";
-                case "KMH-GCH-904": return "You are banned from Global Chat.";
-                case "KMH-GCH-905": return "Slow down - too many messages.";
-                case "KMH-GCH-907": return "That message was not posted: it contains words Global Chat does not allow.";
-                case "KMH-LNK-705": return "Link your Colony Nexus account to use Global Chat.";
-                default:            return code.Length > 0 ? $"Global Chat refused that ({code})." : "";
+                case "KMH-GCH-901": return UI.KmhText.Get("KMH_GChat_Empty", "Global Chat refused an empty message.");
+                case "KMH-GCH-902": return UI.KmhText.Get("KMH_GChat_NeedsName", "Choose a Colony Nexus username before posting to Global Chat.");
+                case "KMH-GCH-903": return UI.KmhText.Get("KMH_GChat_Muted", "You are muted in Global Chat.");
+                case "KMH-GCH-904": return UI.KmhText.Get("KMH_GChat_Banned", "You are banned from Global Chat.");
+                case "KMH-GCH-905": return UI.KmhText.Get("KMH_GChat_Slow", "Slow down - too many messages. Your message is back in the box.");
+                case "KMH-GCH-907": return UI.KmhText.Get("KMH_GChat_Words", "That message was not posted: it contains words Global Chat does not allow.");
+                case "KMH-LNK-705": return UI.KmhText.Get("KMH_GChat_Link", "Link your Colony Nexus account to use Global Chat.");
+                case Unreachable:   return UI.KmhText.Get("KMH_GChat_Unreachable", "That message was not sent: Colony Nexus Global could not be reached. It is back in the box; try again in a moment.");
+                default:            return code.Length > 0 ? UI.KmhText.Get("KMH_GChat_Refused", "Global Chat refused that message ({0}). It is back in the box.", code) : "";
             }
         }
 

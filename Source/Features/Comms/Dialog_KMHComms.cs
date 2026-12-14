@@ -58,6 +58,9 @@ namespace KMHPatch.Features.Comms
 
         public static void OpenGlobal() => OpenOn(ChatChannels.Global);
 
+        // A cross-server DM goes through Global; the pop-out speaks only to this server.
+        internal static bool CanPopOut(string channel, bool onServer) => onServer && !ChatChannels.IsGlobalDm(channel);
+
         private static bool WorksOffServer(string channel)
             => ChatChannels.IsGlobal(channel) || ChatChannels.IsGlobalDm(channel);
 
@@ -88,6 +91,8 @@ namespace KMHPatch.Features.Comms
             MailCache.Updated           -= MarkRefreshed;
             CommsFocus.Leave(_viewing);
             _viewing = null;
+            // Closed, the poll must stop marking that conversation read.
+            Features.Global.KmhGlobalDmClient.Showing("");
 
             ChatVideoPlayer.StopIfNobodyWatching();
         }
@@ -103,12 +108,12 @@ namespace KMHPatch.Features.Comms
 
             // Plain text, no emoji (the font atlas has none); widths from the labels, so a translation fits its button.
             string muteLabel = muted ? KmhText.Get("KMH_Comms_Unmute", "Muted - unmute") : KmhText.Get("KMH_Comms_NotifyOn", "Notifications on");
-            string popLabel  = "Pop out";
+            string popLabel  = KmhText.Get("KMH_VideoCtl_PopOut", "Pop out");
             string markLabel = KmhText.Get("KMH_Comms_MarkRead", "Mark all read");
             float muteW = Mathf.Min(DialogLayout.ButtonW(muteLabel, 146f), Mathf.Max(0f, rect.width - 200f));
             bool  showMute = muteW >= 90f;
 
-            float popW = showMute && onServer ? DialogLayout.ButtonW(popLabel, 78f) : 0f;
+            float popW = showMute && CanPopOut(_selected, onServer) ? DialogLayout.ButtonW(popLabel, 78f) : 0f;
             // Offered only while something is unread, so it never competes with the buttons above for room.
             float markW = ChatCache.TotalUnread() > 0 && popW > 0f && rect.width - muteW - popW - 10f >= 300f
                 ? DialogLayout.ButtonW(markLabel, 92f) : 0f;
@@ -131,7 +136,12 @@ namespace KMHPatch.Features.Comms
                 ChatCache.MarkAllRead();
 
             // Drawn after the buttons and told what they took, so the badge stops beside them rather than under.
-            DialogLayout.DrawLiveBadge(rect, SecondsSinceRefresh, HasReceivedData, buttonsW);
+            if (ChatChannels.IsGlobal(_selected) || !onServer)
+            {
+                var (badge, good) = Features.Global.GlobalChatClient.Badge;
+                DialogLayout.DrawStateBadge(rect, badge, good, buttonsW);
+            }
+            else DialogLayout.DrawLiveBadge(rect, SecondsSinceRefresh, HasReceivedData, buttonsW);
             if (onServer) DrawDiscordStatus(new Rect(0f, y, rect.width, 24f));
             else DialogLayout.LabelTrunc(new Rect(0f, y, rect.width - 8f, 24f),
                 "<color=#A9AFB9>" + KmhText.Get("KMH_Comms_OffServer", "Not on a server: Global Chat and messages across servers work from here. Join a server for its chat, mail and players.") + "</color>",
@@ -176,15 +186,15 @@ namespace KMHPatch.Features.Comms
                 string name = LinkedAccountsCache.DiscordNameFor(me);
                 DialogLayout.LabelTrunc(new Rect(r.x, r.y, r.width - 8f, r.height),
                     string.IsNullOrEmpty(name)
-                        ? $"{glyph} <color=#A9AFB9>Discord linked - relayed messages show this mark.</color>"
-                        : $"{glyph} <color=#A9AFB9>Discord linked as</color> <b>{name}</b>  <color=#A9AFB9>· relayed messages show this mark.</color>",
+                        ? $"{glyph} <color=#A9AFB9>" + KmhText.Get("KMH_Comms_DiscordLinked", "Discord linked - relayed messages show this mark.") + "</color>"
+                        : $"{glyph} <color=#A9AFB9>" + KmhText.Get("KMH_Comms_DiscordLinkedAs", "Discord linked as <b>{0}</b>  · relayed messages show this mark.", name) + "</color>",
                     TextAnchor.MiddleLeft);
                 return;
             }
 
             const float btnW = 150f;
             DialogLayout.LabelTrunc(new Rect(r.x, r.y, Mathf.Max(0f, r.width - btnW - 12f), r.height),
-                $"{glyph} <color=#A9AFB9>Discord not linked - link it to chat from Discord under your own name.</color>",
+                $"{glyph} <color=#A9AFB9>" + KmhText.Get("KMH_Comms_DiscordNotLinked", "Discord not linked - link it to chat from Discord under your own name.") + "</color>",
                 TextAnchor.MiddleLeft);
             if (Widgets.ButtonText(new Rect(r.xMax - btnW, r.y, btnW, r.height - 2f), KmhText.Get("KMH_Comms_LinkDiscord", "Link Discord")))
                 Features.LinkedAccounts.LinkedAccountsHandler.RequestCode();
@@ -235,7 +245,7 @@ namespace KMHPatch.Features.Comms
             {
                 string gc = ChatChannels.Guild(GuildCache.Guild.Name);
                 EnsureRequested(gc);   // preload history so the unread count + first view are ready
-                list.Add(Entry.Channel($"Guild · {KmhDisplayText.GuildName(GuildCache.Guild.Name)}", gc, this));
+                list.Add(Entry.Channel(KmhText.Get("KMH_Comms_GuildChannel", "Guild · {0}", KmhDisplayText.GuildName(GuildCache.Guild.Name)), gc, this));
             }
 
             // Held by Global per GlobalUserId, so they survive changing server; labelled apart from server-local DMs.
@@ -255,8 +265,9 @@ namespace KMHPatch.Features.Comms
                     list.Add(Entry.Channel("  " + KmhText.Get("KMH_Comms_NewConversation", "New: {0}", _globalDm.PeerShown(ChatChannels.GlobalDmPeer(_selected))), _selected, this));
                 else if (Features.Global.KmhGlobalDmClient.Conversations.Count == 0)
                     list.Add(Entry.Header(Features.Global.KmhGlobalDmClient.State == Features.Global.GlobalDmState.Unavailable
-                        ? "  Colony Nexus Global unreachable" : "  no conversations yet"));
-                list.Add(Entry.Button("  + Message a Colony Nexus player…", NewGlobalDm));
+                        ? "  " + KmhText.Get("KMH_Dash_GlobalDown", "Colony Nexus Global unreachable")
+                        : "  " + KmhText.Get("KMH_Comms_NoConversations", "no conversations yet")));
+                list.Add(Entry.Button("  + " + KmhText.Get("KMH_Comms_MessageCnPlayer", "Message a Colony Nexus player…"), NewGlobalDm));
             }
 
             if (!onServer)
@@ -277,7 +288,7 @@ namespace KMHPatch.Features.Comms
                 string other = ChatChannels.OtherParty(ch, me);
                 list.Add(Entry.Channel("  " + LinkedAccountsCache.Format(other), ch, this));
             }
-            list.Add(Entry.Button("  + New DM…", NewDm));
+            list.Add(Entry.Button("  + " + KmhText.Get("KMH_Comms_NewDm", "New DM…"), NewDm));
 
             // Kept while this server has blocking off, so it says those blocks do nothing here until it is back on.
             if (ChatModerationCache.Count > 0)
@@ -320,12 +331,12 @@ namespace KMHPatch.Features.Comms
 
         private List<Entry> BuildPlayers(string me)
         {
-            var rows = new List<Entry> { Entry.Header($"Players ({ChatRosterCache.Online.Count} online)") };
+            var rows = new List<Entry> { Entry.Header(KmhText.Get("KMH_Comms_PlayersOnline", "Players ({0} online)", ChatRosterCache.Online.Count)) };
             foreach (string name in ChatRosterCache.Online)
                 rows.Add(PlayerEntry(name, me, online: true));
 
             if (ChatRosterCache.Offline.Count == 0) return rows;
-            rows.Add(Entry.Header("Offline"));
+            rows.Add(Entry.Header(KmhText.Get("KMH_Comms_Offline", "Offline")));
             foreach (string name in ChatRosterCache.Offline)
                 rows.Add(PlayerEntry(name, me, online: false));
             return rows;
@@ -340,10 +351,13 @@ namespace KMHPatch.Features.Comms
             string note = online ? ChatRosterCache.ActiveOf(name) : ChatRosterCache.LastSeenOf(name);
             // Said in words, not by hiding the row: the player still needs to see that this person is here.
             if (ChatModerationCache.Hides(name))
-                note = note.Length > 0 ? note + " · blocked" : "blocked";
+            {
+                string blocked = KmhText.Get("KMH_Comms_Blocked", "blocked");
+                note = note.Length > 0 ? note + " · " + blocked : blocked;
+            }
             string tail = note.Length > 0 ? $" <color=#A9AFB9>· {note}</color>" : "";
 
-            string label = self ? $"  {dot} {shown} <color=#A9AFB9>(you)</color>{tail}"
+            string label = self ? $"  {dot} {shown} <color=#A9AFB9>" + KmhText.Get("KMH_Comms_You", "(you)") + $"</color>{tail}"
                                 : online ? $"  {dot} {shown}{tail}"
                                          : $"  <color=#A9AFB9>{dot} {shown}</color>{tail}";
             return Entry.Button(label, () => PlayerMenu(name));
@@ -418,7 +432,7 @@ namespace KMHPatch.Features.Comms
             foreach (string u in ChatModerationCache.Blocked())
             {
                 string who = u;
-                opts.Add(new FloatMenuOption($"Unblock {LinkedAccountsCache.Format(who)}", () => ChatHandler.TryBlock(who, false)));
+                opts.Add(new FloatMenuOption(KmhText.Get("KMH_Comms_Unblock", "Unblock {0}", LinkedAccountsCache.Format(who)), () => ChatHandler.TryBlock(who, false)));
             }
             if (opts.Count > 0) Find.WindowStack.Add(new FloatMenu(opts));
         }

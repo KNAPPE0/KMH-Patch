@@ -15,7 +15,7 @@ namespace KMHPatch.Patches
     // colony is settled or a site worker comes back, and its "Connection lost. Save game?" Yes runs after the game is gone.
     internal static class Patch_RwtSaves
     {
-        internal const int BackupsKept = 3;
+        internal const int BackupsKept = 10;
         private static PropertyInfo _localPath, _saveName;
         private static MethodInfo _toMenu;
         [ThreadStatic] private static string _backup;
@@ -66,59 +66,127 @@ namespace KMHPatch.Patches
             catch (Exception ex) { KmhLog.Warn($"Saves: could not hook {target.Name} ({ex.Message})."); return 0; }
         }
 
-        internal static string BackupFolder => Path.Combine(GenFilePaths.SaveDataFolderPath, "ColonyNexus", "SaveBackups");
+        internal static string BackupFolder => FolderForTest ?? Path.Combine(GenFilePaths.SaveDataFolderPath, "ColonyNexus", "SaveBackups");
+        internal const string PendingExt = ".pending";
+        internal static Func<string, string, bool> CopyForTest;
+        internal static string FolderForTest, LocalForTest;
+        internal static Action ToMenuForTest;
+        internal static string RefusalForTest { get => _refusal; set => _refusal = value; }
 
-        // The server's copy is about to overwrite this computer's: keep a dated copy until the two are compared.
-        private static void BeforeServerCopy(object __0)
+        // The server's copy is about to overwrite this computer's: keep a verified copy, or let nothing be overwritten.
+        private static bool BeforeServerCopy(object __0)
         {
             _backup = null;
+            string local = null;
             try
             {
-                string local = _localPath?.GetValue(null) as string;
+                local = LocalForTest ?? _localPath?.GetValue(null) as string;
                 bool force = Traverse.Create(__0).Property("ForceUseSave").GetValue() is true;
-                if (!force || string.IsNullOrEmpty(local) || !File.Exists(local)) return;
-                _localTicks = TicksIn(local);
-                Directory.CreateDirectory(BackupFolder);
-                _backup = Path.Combine(BackupFolder, Path.GetFileNameWithoutExtension(local) + " " + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss") + Path.GetExtension(local));
-                File.Copy(local, _backup, true);
+                if (!force || string.IsNullOrEmpty(local) || !File.Exists(local)) return true;
+                _localTicks = SafeTicks(local);
+                _backup = KeepCopy(local, BackupFolder, DateTime.UtcNow, _localTicks);
+                return true;
             }
             catch (Exception ex)
             {
                 _backup = null;
-                KmhLog.Warn($"Saves: keeping this computer's copy before the server's replaced it failed ({ex.Message}).");
+                KmhLog.Warn($"Saves: no verified copy of {Path.GetFileName(local ?? "?")} could be kept ({ex.Message}); the server's copy was not written and the load was stopped.");
+                _refusal = UI.KmhText.Get("KMH_SaveBackupFailed", "Colony Nexus could not make a safe copy of your colony before RimWorld Together replaced it with the server's copy, so nothing was changed and the load was stopped. Make sure your disk has free space, then join again.");
+                if (ToMenuForTest != null) ToMenuForTest();
+                else KmhMainThread.Later(() =>
+                {
+                    try { _toMenu?.Invoke(null, null); }
+                    catch (Exception e) { KmhLog.Warn($"Saves: leaving for the menu threw ({e.InnerException?.Message ?? e.Message})."); }
+                });
+                return false;
             }
         }
 
-        // Kept only when this computer's copy was further along; older copies are the server's own past and need no keeping.
+        private static string _refusal;
+
+        // Copied under a temporary name, compared byte for byte, then named; a note beside it keeps it if the load is interrupted.
+        internal static string KeepCopy(string local, string folder, DateTime now, long ticks)
+        {
+            Directory.CreateDirectory(folder);
+            string stem = Path.Combine(folder, Path.GetFileNameWithoutExtension(local) + " " + now.ToString("yyyyMMdd-HHmmss")), ext = Path.GetExtension(local);
+            string backup = stem + ext;
+            for (int n = 2; File.Exists(backup) || File.Exists(backup + PendingExt); n++) backup = stem + "-" + n + ext;
+            string tmp = backup + ".tmp";
+            if (CopyForTest != null) { if (!CopyForTest(local, tmp)) throw new IOException("copy refused"); }
+            else File.Copy(local, tmp, true);
+            if (!SameBytes(local, tmp)) { try { File.Delete(tmp); } catch (Exception) { } throw new IOException("the copy does not match the original"); }
+            File.WriteAllText(backup + PendingExt, local + "\n" + ticks);
+            File.Move(tmp, backup);
+            return backup;
+        }
+
+        internal static bool SameBytes(string a, string b)
+        {
+            var fa = new FileInfo(a);
+            var fb = new FileInfo(b);
+            if (!fa.Exists || !fb.Exists || fa.Length != fb.Length) return false;
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+            {
+                byte[] ha, hb;
+                using (FileStream s = File.OpenRead(a)) ha = sha.ComputeHash(s);
+                using (FileStream s = File.OpenRead(b)) hb = sha.ComputeHash(s);
+                return ha.SequenceEqual(hb);
+            }
+        }
+
+        // Ticks prove nothing, a paused game saves different colonies at one tick: only a byte-identical copy goes now.
         private static void AfterServerCopy()
         {
             string backup = _backup;
             _backup = null;
             if (backup == null) return;
-            try
-            {
-                long server = TicksIn(_localPath.GetValue(null) as string);
-                if (!LocalWasAhead(_localTicks, server))
-                {
-                    File.Delete(backup);
-                    return;
-                }
-                Prune(Path.GetFileNameWithoutExtension(_localPath.GetValue(null) as string));
-                float days = (_localTicks - server) / (float)GenDate.TicksPerDay;
-                KmhLog.Info($"Saves: this computer's copy was {days:0.0} day(s) ahead of the server's ({_localTicks} vs {server} ticks); kept as {backup}.");
-                _pendingLetter = UI.KmhText.Get("KMH_SaveAhead_Body",
-                    "The copy of this colony on your computer was {0} in-game day(s) further along than the server's, which RimWorld Together loaded instead. Your copy is kept at:\n\n{1}\n\nAsk the server owner if you want it restored.",
-                    days.ToString("0.0"), backup);
-            }
+            try { Settle(backup + PendingExt, onlyIfSame: true); }
             catch (Exception ex) { KmhLog.Warn($"Saves: comparing the two copies failed ({ex.Message}); kept {backup}."); }
         }
 
-        // Both ticks read, and this computer's strictly further along.
+        // A note's copy, compared with what is on this computer now: identical goes; anything else stays, with a letter.
+        // Returns the letter, or null.
+        internal static (string Title, string Body) Settle(string note, bool onlyIfSame)
+        {
+            string backup = note.Substring(0, note.Length - PendingExt.Length);
+            string[] lines = File.Exists(note) ? File.ReadAllLines(note) : new string[0];
+            string local = lines.Length > 0 ? lines[0] : null;
+            long localTicks = lines.Length > 1 && long.TryParse(lines[1], out long t) ? t : -1;
+            if (!File.Exists(backup)) { File.Delete(note); return (null, null); }
+            if (!string.IsNullOrEmpty(local) && SameBytes(backup, local)) { File.Delete(backup); File.Delete(note); return (null, null); }
+            if (onlyIfSame) return (null, null);
+            long server = SafeTicks(local);
+            Prune(Path.GetDirectoryName(backup), Path.GetFileNameWithoutExtension(local ?? backup));
+            File.Delete(note);
+            if (LocalWasAhead(localTicks, server))
+            {
+                float days = (localTicks - server) / (float)GenDate.TicksPerDay;
+                KmhLog.Info($"Saves: this computer's copy was {days:0.0} day(s) ahead of the server's ({localTicks} vs {server} ticks); kept as {backup}.");
+                return (UI.KmhText.Get("KMH_SaveAhead_Title", "Your copy was further along"), UI.KmhText.Get("KMH_SaveAhead_Body",
+                    "The copy of this colony on your computer was {0} in-game day(s) further along than the server's, which RimWorld Together loaded instead. Your copy is kept at:\n\n{1}\n\nAsk the server owner if you want it restored.",
+                    days.ToString("0.0"), backup));
+            }
+            KmhLog.Info($"Saves: this computer's copy differed from the server's ({localTicks} vs {server} ticks); kept as {backup}.");
+            return (UI.KmhText.Get("KMH_SaveDiffers_Title", "Your copy was different"), UI.KmhText.Get("KMH_SaveDiffers_Body",
+                "The copy of this colony on your computer was not the same as the server's, which RimWorld Together loaded instead. Your copy is kept at:\n\n{0}\n\nAsk the server owner if you want it restored.",
+                backup));
+        }
+
+        // Both ticks read, and this computer's strictly further along; it only picks the letter's wording.
         internal static bool LocalWasAhead(long local, long server) => local > 0 && server >= 0 && local > server;
 
-        private static void Prune(string saveName)
+        private static long SafeTicks(string path)
         {
-            foreach (FileInfo old in new DirectoryInfo(BackupFolder).GetFiles(saveName + " *").OrderByDescending(f => f.Name, StringComparer.Ordinal).Skip(BackupsKept))
+            try { return TicksIn(path); }
+            catch (Exception) { return -1; }
+        }
+
+        // Only differing copies are here; the newest of each colony are kept, and none still waiting for its comparison goes.
+        private static void Prune(string folder, string saveName)
+        {
+            foreach (FileInfo old in new DirectoryInfo(folder).GetFiles(saveName + " *")
+                         .Where(f => !f.Name.EndsWith(PendingExt, StringComparison.Ordinal) && !f.Name.EndsWith(".tmp", StringComparison.Ordinal) && !File.Exists(f.FullName + PendingExt))
+                         .OrderByDescending(f => f.Name, StringComparer.Ordinal).Skip(BackupsKept))
                 old.Delete();
         }
 
@@ -141,12 +209,38 @@ namespace KMHPatch.Patches
             return -1;
         }
 
+        private static float _nextNoteCheck;
+
+        // Notes are read once a game runs, so a copy kept by a load that crashed is still compared and reported.
         internal static void Pump()
         {
-            if (_pendingLetter == null || Current.ProgramState != ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting || Find.LetterStack == null) return;
-            Find.LetterStack.ReceiveLetter(UI.KmhText.Get("KMH_SaveAhead_Title", "Your copy was further along"), _pendingLetter, LetterDefOf.NegativeEvent);
+            if (_refusal != null && Current.ProgramState == ProgramState.Entry && !LongEventHandler.AnyEventNowOrWaiting && Find.WindowStack != null)
+            {
+                Find.WindowStack.Add(new Dialog_MessageBox(_refusal));
+                _refusal = null;
+            }
+            if (Current.ProgramState != ProgramState.Playing || LongEventHandler.AnyEventNowOrWaiting || Find.LetterStack == null) return;
+            if (_pendingLetter == null && UnityEngine.Time.realtimeSinceStartup >= _nextNoteCheck)
+            {
+                _nextNoteCheck = UnityEngine.Time.realtimeSinceStartup + 30f;
+                try
+                {
+                    if (Directory.Exists(BackupFolder))
+                        foreach (string note in Directory.GetFiles(BackupFolder, "*" + PendingExt))
+                        {
+                            (string title, string body) = Settle(note, onlyIfSame: false);
+                            if (body != null) { _pendingTitle = title; _pendingLetter = body; break; }
+                        }
+                }
+                catch (Exception ex) { KmhLog.Warn($"Saves: checking kept copies threw ({ex.Message}); they stay where they are."); }
+            }
+            if (_pendingLetter == null) return;
+            Find.LetterStack.ReceiveLetter(_pendingTitle, _pendingLetter, LetterDefOf.NegativeEvent);
             _pendingLetter = null;
+            _nextNoteCheck = 0f;
         }
+
+        private static string _pendingTitle;
 
         private static void AfterSettle() => SaveSoon("new colony settled");
         private static void AfterWorkerBack() => SaveSoon("site worker came back");
@@ -159,6 +253,7 @@ namespace KMHPatch.Patches
         {
             try { _nameAtDrop = _saveName?.GetValue(null) as string; }
             catch (Exception) { _nameAtDrop = null; }
+            Patch_RwtTransfers.NoteOpenOffer();
         }
 
         // RWT's Yes queues its save for after it has already left for the menu, where no game is left to save.
@@ -169,6 +264,7 @@ namespace KMHPatch.Patches
                 if (Current.Game == null || Current.ProgramState != ProgramState.Playing) return true;
                 string name = _nameAtDrop;
                 if (string.IsNullOrEmpty(name)) return true;
+                Patch_RwtTransfers.PutBackOpenOffer();
                 GameDataSaveLoader.SaveGame(name);
                 KmhLog.Info($"Saves: connection lost - saved \"{name}\" on this computer before leaving, as the player asked.");
                 _toMenu.Invoke(null, null);

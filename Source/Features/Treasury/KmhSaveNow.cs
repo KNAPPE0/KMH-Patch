@@ -47,10 +47,54 @@ namespace KMHPatch.Features.Treasury
             }
         }
 
+        // RimWorld never saves mid-cutscene, in a tile picker or under a window that forbids it: during a gravship's landing
+        // its colonists and engine are not on the map yet, and a save then loads without them.
+        internal static readonly TimeSpan MaxWait = TimeSpan.FromMinutes(15);
+        internal static Func<bool> BlockedForTest;
+        internal static Func<string, bool> SaveForTest;
+        private static string _waiting;
+        private static DateTime _waitingSince;
+        internal static string WaitingForTest { get => _waiting; set => _waiting = value; }
+
+        internal static bool Blocked()
+        {
+            if (BlockedForTest != null) return BlockedForTest();
+            try { return GameDataSaveLoader.SavingIsTemporarilyDisabled; }
+            catch (Exception) { return false; }
+        }
+
         // No cooldown: a short hop's landing must not be skipped for the takeoff save before it.
         internal static bool SaveForWorldChange(string why)
         {
-            if (!Available) return false;
+            if (SaveForTest == null && !Available) return false;
+            if (Blocked())
+            {
+                if (_waiting == null) { _waiting = why; _waitingSince = DateTime.UtcNow; KmhMainThread.Later(SaveWhenAllowed); }
+                else if (!_waiting.Contains(why)) _waiting += "; " + why;
+                return false;
+            }
+            return Save(why);
+        }
+
+        // One save, as soon as RimWorld allows it again, for every change that waited.
+        internal static void SaveWhenAllowed()
+        {
+            string why = _waiting;
+            if (why == null) return;
+            if (DateTime.UtcNow - _waitingSince > MaxWait || (SaveForTest == null && !Available))
+            {
+                _waiting = null;
+                KmhLog.Info($"Saving after '{why}' dropped: the game left the server, or RimWorld kept saving off for {MaxWait.TotalMinutes:0} minutes.");
+                return;
+            }
+            if (Blocked()) { KmhMainThread.Later(SaveWhenAllowed); return; }
+            _waiting = null;
+            Save(why);
+        }
+
+        private static bool Save(string why)
+        {
+            if (SaveForTest != null) return SaveForTest(why);
             try
             {
                 _forceSave.Invoke(null, null);

@@ -59,16 +59,22 @@ namespace KMHPatch.Features.Chat
             SentUtcTicks = DateTimeOffset.FromUnixTimeSeconds(entry.SentAtUnix).UtcDateTime.Ticks,
             // A Discord relay takes the "discord" origin, which drives the marker saying the name is self-chosen.
             Origin       = OriginFor(entry),
-            // Only a real account posting as itself is verified; anything a server relayed is a display name.
-            SenderVerified = string.IsNullOrEmpty(entry.RelaySource),
+            // Only an account speaking as itself is verified, in game or through the Discord it linked; any other relay is a display name.
+            SenderVerified = AsAccount(entry),
             // Blank for relays: a relayed line carries the server owner's id, not the sender's.
-            SenderGlobalId = string.IsNullOrEmpty(entry.RelaySource) ? entry.UserId ?? "" : "",
-            RelayedBy      = entry.RelaySource == "discord" ? entry.OriginServerName ?? "" : "",
+            SenderGlobalId = AsAccount(entry) ? entry.UserId ?? "" : "",
+            RelayedBy      = IsDiscord(entry) ? entry.OriginServerName ?? "" : "",
         };
+
+        internal const string DiscordLinked = "discord_linked";
+
+        internal static bool AsAccount(GlobalChatEntry e) => string.IsNullOrEmpty(e.RelaySource) || e.RelaySource == DiscordLinked;
+
+        private static bool IsDiscord(GlobalChatEntry e) => e.RelaySource == "discord" || e.RelaySource == DiscordLinked;
 
         private static string OriginFor(GlobalChatEntry entry)
         {
-            if (entry.RelaySource == "discord") return "discord";
+            if (IsDiscord(entry)) return "discord";
             return string.IsNullOrEmpty(entry.OriginServerName) ? "global" : entry.OriginServerName;
         }
     }

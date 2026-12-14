@@ -67,20 +67,31 @@ namespace KMHPatch.Features.Comms
         private GameFont _measuredFont;
         private float _measuredH;
         private readonly List<string> _shown = new List<string>();
+        private readonly List<string> _watch = new List<string>(), _file = new List<string>();
 
         internal bool Measure(List<GlobalDmMessage> messages, float textW, GameFont font, System.Func<string, float, float> heightOf)
         {
             if (ReferenceEquals(messages, _measured) && textW == _measuredW && font == _measuredFont) return false;
             _measured = messages; _measuredW = textW; _measuredFont = font;
-            _heights.Clear(); _shown.Clear(); _measuredH = 0f;
+            _heights.Clear(); _shown.Clear(); _watch.Clear(); _file.Clear(); _measuredH = 0f;
             foreach (GlobalDmMessage m in messages)
             {
                 string s = m.Shown;
                 float h = heightOf(s, textW);
                 _shown.Add(s); _heights.Add(h);
+                _watch.Add(Chat.ChatVideoLink.FirstWatchUrl(m.Body) ?? ""); _file.Add(Chat.ChatVideoLink.FirstVideoFileUrl(m.Body) ?? "");
                 _measuredH += h + 6f;
             }
             return true;
+        }
+
+        // A video in a message plays as it does in chat, below its words, while this game is on a server that converts.
+        internal string VideoAt(int i) => i < 0 || i >= _watch.Count ? "" : Chat.ChatPanel.PreparedLinkForWords(_watch[i], _file[i]);
+
+        internal float VideoHeightAt(int i, float viewW)
+        {
+            string link = VideoAt(i);
+            return link.Length > 0 ? Chat.ChatPanel.PreparedBlockHeight(link, viewW) + 2f : 0f;
         }
 
         private void DrawMessages(Rect rect, string peerId, List<GlobalDmMessage> messages)
@@ -89,7 +100,11 @@ namespace KMHPatch.Features.Comms
             // Measured at the width each message is drawn at, or wrapped lines outgrow the view and the last is cut.
             float viewW = rect.width - 18f;
             bool changed = Measure(messages, viewW - 24f, Text.Font, Text.CalcHeight);
-            float height = more + 4f + _measuredH;
+            // Re-read every frame: a picture or a playing video changes its block's height.
+            if (_videoH.Length < messages.Count) _videoH = new float[messages.Count];
+            float videos = 0f;
+            for (int i = 0; i < messages.Count; i++) { _videoH[i] = VideoHeightAt(i, viewW); videos += _videoH[i]; }
+            float height = more + 4f + _measuredH + videos;
             float maxY = Mathf.Max(0f, height - rect.height);
             _scroll.y = Follow(changed, _atBottom, _scroll.y, maxY);
 
@@ -111,21 +126,23 @@ namespace KMHPatch.Features.Comms
 
             for (int i = 0; i < messages.Count; i++)
             {
-                float h = _heights[i];
+                float h = _heights[i], vh = _videoH[i];
                 // Only what is in view is drawn; the rest only moves y.
-                if (y + h >= _scroll.y && y <= _scroll.y + rect.height)
+                if (y + h + vh >= _scroll.y && y <= _scroll.y + rect.height)
                 {
                     GUI.color = messages[i].Mine ? new Color(0.78f, 0.86f, 0.95f) : Color.white;
                     Widgets.Label(new Rect(12f, y, view.width - 24f, h), _shown[i]);
                     GUI.color = Color.white;
+                    if (vh > 0f) Chat.ChatPanel.DrawPreparedBlock(new Rect(0f, y + h + 2f, view.width, vh - 2f), VideoAt(i), "");
                 }
-                y += h + 6f;
+                y += h + vh + 6f;
             }
             Widgets.EndScrollView();
             _atBottom = _scroll.y >= maxY - 4f;
         }
 
         private bool _atBottom = true;
+        private float[] _videoH = new float[0];
 
         // A new page follows the newest message only while the reader is at the bottom; one reading older ones stays put.
         internal static float Follow(bool changed, bool atBottom, float current, float maxY)

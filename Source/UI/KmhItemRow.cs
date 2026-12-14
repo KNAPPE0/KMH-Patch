@@ -20,10 +20,11 @@ namespace KMHPatch.UI
 
             string countText = count > 0 ? $"   <color=#A9AFB9>x{count}</color>" : "";
             Rect labelRect = new Rect(row.x + 6f + IconSize + 8f, row.y + 6f, row.width - rightReserve - IconSize - 24f, row.height - 12f);
-            DialogLayout.LabelTrunc(labelRect, $"{ItemLabels.ResolveLabel(defName)}{countText}");
+            KmhItemFacts facts = KmhItemFactsText.ForPlainKey(defName);
+            DialogLayout.LabelTrunc(labelRect, $"{ItemLabels.ResolveLabel(defName)}{KmhItemFactsText.Brief(defName, facts)}{countText}");
             GUI.color = prev;
 
-            if (Mouse.IsOver(row)) TooltipHandler.TipRegion(row, KmhItemDisplayService.Tooltip(defName, d));
+            if (Mouse.IsOver(row)) TooltipHandler.TipRegion(row, KmhItemFactsText.JoinTip(KmhItemDisplayService.Tooltip(defName, d), KmhItemFactsText.Tip(defName, facts)));
             return d;
         }
 
@@ -32,7 +33,9 @@ namespace KMHPatch.UI
         {
             ItemLabels.DrawIcon(new Rect(row.x + 6f, row.y + 4f, IconSize, IconSize), p.DefName);
             Rect labelRect = new Rect(row.x + 6f + IconSize + 8f, row.y + 6f, row.width - rightReserve - IconSize - 24f, row.height - 12f);
-            DialogLayout.LabelTrunc(labelRect, $"{PayloadLabel(p)}{PayloadSuffix(p)}   <color=#A9AFB9>x{p.StackCount}</color>");
+            DialogLayout.LabelTrunc(labelRect, $"{PayloadLabel(p)}{PayloadSuffix(p)}{KmhItemFactsText.Brief(p.DefName, p.Facts)}   <color=#A9AFB9>x{p.StackCount}</color>");
+            string tip = KmhItemFactsText.Tip(p.DefName, p.Facts);
+            if (tip.Length > 0 && Mouse.IsOver(labelRect)) TooltipHandler.TipRegion(labelRect, tip);
         }
 
         // Written by the depositor's client and drawn as rich text, so made inert for every view.

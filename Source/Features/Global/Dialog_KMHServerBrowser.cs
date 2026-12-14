@@ -704,7 +704,7 @@ namespace KMHPatch.Features.Global
             if (card.Languages.Count > 0)
                 Row(list, KmhText.Get("KMH_Browser_Languages", "Languages"), string.Join(" / ", card.Languages.ToArray()));
             if (string.IsNullOrEmpty(card.JoinEndpoint))
-                Row(list, KmhText.Get("KMH_Browser_Address", "Address"), KmhText.Get("KMH_Browser_Address_None", "not published"));
+                Row(list, KmhText.Get("KMH_Browser_Address", "Address"), KmhText.Get("KMH_Browser_Address_None", "kept private"));
             else
                 LinkRow(list, KmhText.Get("KMH_Browser_Address", "Address"), card.JoinEndpoint);
             // Covered by the heartbeat signature, so it can be trusted; RWT asks for the password at the door.
@@ -720,7 +720,7 @@ namespace KMHPatch.Features.Global
                 ? "  (" + KmhText.Get("KMH_Browser_YouHave", "you have {0}").Replace("{0}", mineRw) + ")" : ""));
             Row(list, "RimWorld Together", card.RwtVersion + (KmhRwtVersions.Supports(card.RwtVersion)
                 ? "" : "  (" + KmhText.Get("KMH_Browser_YouHave", "you have {0}").Replace("{0}", KmhRwtVersions.Mine) + ")"));
-            Row(list, "Colony Nexus", card.KmhVersion);
+            Row(list, "Colony Nexus", KmhCompatibility.BuildLabel(card.KmhVersion));
             Row(list, KmhText.Get("KMH_Browser_Protocol", "Colony Nexus protocol"), "v" + card.Protocol);
             Row(list, KmhText.Get("KMH_Browser_Mods", "Mods"), KmhCompatibility.ModsLabel(card));
             ModProfileDto profile = ModProfileClient.Peek(card.ServerId)?.Profile;
@@ -924,7 +924,7 @@ namespace KMHPatch.Features.Global
             if (!card.TrySplitEndpoint(out string host, out int port))
             {
                 Messages.Message(KmhText.Get("KMH_Browser_Join_NoAddress",
-                    "This server has not published a connection address."), MessageTypeDefOf.RejectInput, false);
+                    "This server keeps its address private. Ask its owner for it, then connect with Direct Connect in RimWorld Together; Colony Nexus signs you in there too."), MessageTypeDefOf.RejectInput, false);
                 return false;
             }
 

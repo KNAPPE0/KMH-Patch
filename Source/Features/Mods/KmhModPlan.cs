@@ -37,13 +37,13 @@ namespace KMHPatch.Features.Mods
             KmhModPlan plan = new KmhModPlan();
             if (profile == null || installed == null)
             {
-                plan.Blocked = "no mod list to apply";
+                plan.Blocked = NoList;
                 return plan;
             }
             if (profile.Entries.Count == 0)
             {
                 // Names alone cannot give a load order; guessing a packageId from a display name enables the wrong mod.
-                plan.Blocked = "this server has not published enough detail about its mods to build a list";
+                plan.Blocked = UI.KmhText.Get("KMH_ModPlan_NoDetail", "this server has not published enough detail about its mods to build a list");
                 return plan;
             }
 
@@ -77,12 +77,12 @@ namespace KMHPatch.Features.Mods
 
             if (plan.NotInstalled.Count > 0)
             {
-                plan.Blocked = "some mods this server requires are not installed yet";
+                plan.Blocked = UI.KmhText.Get("KMH_ModPlan_Missing", "some mods this server requires are not installed yet");
                 return plan;
             }
             if (order.Count == 0)
             {
-                plan.Blocked = "none of this server's mods are installed here";
+                plan.Blocked = UI.KmhText.Get("KMH_ModPlan_NoneInstalled", "none of this server's mods are installed here");
                 return plan;
             }
 
@@ -128,7 +128,7 @@ namespace KMHPatch.Features.Mods
             KmhModPlan plan = new KmhModPlan();
             if (published == null || published.Count == 0 || installed == null)
             {
-                plan.Blocked = "no mod list to apply";
+                plan.Blocked = NoList;
                 return plan;
             }
 
@@ -162,20 +162,22 @@ namespace KMHPatch.Features.Mods
         // Without any of these the result cannot be undone from inside the game.
         private static string Refusal(List<string> order)
         {
-            if (!Has(order, CoreId)) return "this server's mod list does not include RimWorld's Core";
+            if (!Has(order, CoreId)) return UI.KmhText.Get("KMH_ModPlan_NoCore", "this server's mod list does not include RimWorld's Core");
             if (!Has(order, RwtId))
-                return "this server's mod list does not include RimWorld Together, "
-                     + "so applying it would leave you unable to connect to anything";
+                return UI.KmhText.Get("KMH_ModPlan_NoRwt", "this server's mod list does not include RimWorld Together, "
+                     + "so applying it would leave you unable to connect to anything");
             if (!Has(order, KmhId))
-                return "this server's mod list does not include Colony Nexus, "
-                     + "so applying it would turn off the browser you are reading this in";
+                return UI.KmhText.Get("KMH_ModPlan_NoKmh", "this server's mod list does not include Colony Nexus, "
+                     + "so applying it would turn off the browser you are reading this in");
             // What those three need to load at all, read from their own About.xml rather than kept by hand here.
             foreach (string dep in DependenciesOfProtected())
                 if (!Has(order, dep))
-                    return $"this server's mod list leaves out {dep}, which Colony Nexus or RimWorld Together needs to load, "
-                         + "so applying it would leave you unable to undo it from inside the game";
+                    return UI.KmhText.Get("KMH_ModPlan_NoDep", "this server's mod list leaves out {0}, which Colony Nexus or RimWorld Together needs to load, "
+                         + "so applying it would leave you unable to undo it from inside the game", dep);
             return null;
         }
+
+        private static string NoList => UI.KmhText.Get("KMH_ModPlan_NoList", "no mod list to apply");
 
         internal static Func<IEnumerable<string>> DependenciesForTest;
 
@@ -301,8 +303,8 @@ namespace KMHPatch.Features.Mods
             if (!byName.TryGetValue(e.Name, out List<InstalledMod> named)) return null;
             if (named.Count == 1) return named[0];
 
-            ambiguity = "you have " + named.Count + " mods called \"" + e.Name
-                      + "\", so Colony Nexus cannot tell which one this server means";
+            ambiguity = UI.KmhText.Get("KMH_ModPlan_Ambiguous", "you have {0} mods called \"{1}\", so Colony Nexus cannot tell which one this server means",
+                                       named.Count, e.Name);
             return null;
         }
 

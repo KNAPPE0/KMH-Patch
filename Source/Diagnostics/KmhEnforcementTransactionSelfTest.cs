@@ -202,6 +202,26 @@ namespace KMHPatch.Diagnostics
 
                 Check("PersistenceFailuresRefuseAdmission", failures >= 2);
 
+                // Mutation: Begin ignores settings_enforced (reads enforcement_enabled only).
+                if (!EnforcementAdmission.Pending && !EnforcementAdmission.Verified && !EnforcementAdmission.IdentityHeld)
+                {
+                    int beforeHeld = failures;
+                    bool HeldBy(object hello)
+                    {
+                        EnforcementAdmission.Reset();
+                        bool begun = EnforcementAdmission.Begin(KmhEnvelope.TryParse(new KmhEnvelope(KmhProtocol.Kind.Hello, hello).Serialize()));
+                        return begun && EnforcementAdmission.IdentityHeld && !EnforcementAdmission.Pending;
+                    }
+                    bool signInOnly = HeldBy(new { admission_required = true, enforcement_enabled = true, settings_enforced = false, identity_required = false });
+                    bool oldIdentity = HeldBy(new { admission_required = true, enforcement_enabled = false, identity_required = true });
+                    bool noFail = failures == beforeHeld;
+                    EnforcementAdmission.Reset();
+                    bool oldIncomplete = !EnforcementAdmission.Begin(KmhEnvelope.TryParse(new KmhEnvelope(KmhProtocol.Kind.Hello,
+                        new { admission_required = true, enforcement_enabled = false }).Serialize())) && failures == beforeHeld + 1;
+                    EnforcementAdmission.Reset();
+                    Check("HeldHelloWithSettingsOffHoldsForSignInAndAnOldIncompleteOneFails", signInOnly && oldIdentity && noFail && oldIncomplete);
+                }
+
                 // The player's file carries a BOM and CRLF, which a text round-trip loses while still reading equal.
                 string lastFailure = "";
                 EnforcementAdmission.FailureForTest = why => { failures++; lastFailure = why ?? ""; };

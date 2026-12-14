@@ -23,14 +23,14 @@ namespace KMHPatch.SubProtocol
             {
                 switch (Status)
                 {
-                    case KmhTransportStatus.ApiConnected:    return "Colony Nexus API connected";
-                    case KmhTransportStatus.ApiConnecting:   return "Colony Nexus API connecting…";
+                    case KmhTransportStatus.ApiConnected:    return UI.KmhText.Get("KMH_Transport_Connected", "Colony Nexus API connected");
+                    case KmhTransportStatus.ApiConnecting:   return UI.KmhText.Get("KMH_Transport_Connecting", "Colony Nexus API connecting…");
                     case KmhTransportStatus.ChatFallback:
-                        return string.IsNullOrEmpty(DegradedReason) ? "RWT chat fallback"
-                                                                    : "RWT chat - Colony Nexus port unreachable";
-                    case KmhTransportStatus.VersionMismatch: return "Version mismatch";
-                    case KmhTransportStatus.AuthFailed:      return "Colony Nexus auth failed";
-                    default:                                 return "Colony Nexus offline";
+                        return string.IsNullOrEmpty(DegradedReason) ? UI.KmhText.Get("KMH_Transport_ChatFallback", "RWT chat fallback")
+                                                                    : UI.KmhText.Get("KMH_Transport_PortDown", "RWT chat - Colony Nexus port unreachable");
+                    case KmhTransportStatus.VersionMismatch: return UI.KmhText.Get("KMH_Transport_VersionMismatch", "Version mismatch");
+                    case KmhTransportStatus.AuthFailed:      return UI.KmhText.Get("KMH_Transport_AuthFailed", "Colony Nexus auth failed");
+                    default:                                 return UI.KmhText.Get("KMH_Transport_Offline", "Colony Nexus offline");
                 }
             }
         }

@@ -81,6 +81,13 @@ namespace KMHPatch.Features.Guilds
         internal static string TransferConfirm(string username)
             => KmhText.Get("KMH_GH_TransferConfirm", "Make {0} the guild Owner? You become an Admin. This cannot be undone by you.", KmhDisplayText.Inert(username));
 
+        // The last member out disbands the guild, which the general text said never happens; there is no separate disband.
+        internal static string LeaveConfirmText(GuildSnapshot g)
+            => (g?.Members?.Count ?? 0) <= 1
+                ? KmhText.Get("KMH_GH_LeaveLastConfirm", "You are the last member, so leaving disbands {0}. Its vault comes back to your Treasury; its perks, chat and alliances end, and its sites pause until staff rebind them. This cannot be undone.",
+                              KmhDisplayText.GuildName(g?.Name ?? ""))
+                : KmhText.Get("KMH_GH_LeaveMemberConfirm", "Leave this guild? You lose your rank and contribution credit; the guild, its vault, sites and perks stay with the other members. An Owner must first make another member Owner (Transfer ownership in the member list).");
+
         private static (string Title, string Text)[] WhyAGuild => new[]
         {
             (KmhText.Get("KMH_GH_WhyVault", "Shared vault"),
@@ -126,7 +133,7 @@ namespace KMHPatch.Features.Guilds
             if (!GuildCache.HasSnapshot)
             {
                 DialogLayout.LabelTrunc(new Rect(0f, y + 4f, rect.width, 20f),
-                    "<color=#A9AFB9>" + KmhText.Get("KMH_GH_Loading", "Loading guild snapshot…") + "</color>");
+                    "<color=#A9AFB9>" + LoadingText("guilds", KmhText.Get("KMH_GH_Loading", "Loading guild snapshot…")) + "</color>");
                 if (DialogLayout.DrawCloseButton(rect)) Close();
                 return;
             }
@@ -314,7 +321,10 @@ namespace KMHPatch.Features.Guilds
                 float donateW = DialogLayout.ButtonW(donate, 120f, 220f), withdrawW = DialogLayout.ButtonW(withdraw, 130f, 220f);
                 if (KmhBrand.Button(new Rect(bx, y, donateW, bh), donate, false)) OpenDonate();
                 bx += donateW + 8f;
-                if (KmhBrand.Button(new Rect(bx, y, withdrawW, bh), withdraw, false))
+                if (!MayWithdrawFromVault(g, myRank))
+                    IconButton.DrawDisabled(new Rect(bx, y, withdrawW, bh), null, withdraw,
+                        KmhText.Get("KMH_ServerSays_GuildRankNoWithdraw", "Your rank can't withdraw from the vault (an Admin sets per-rank caps)."));
+                else if (KmhBrand.Button(new Rect(bx, y, withdrawW, bh), withdraw, false))
                     Find.WindowStack.Add(new Dialog_KMHAmountInput(KmhText.Get("KMH_Guild_VaultWithdrawTitle", "Withdraw from guild vault"), KmhText.Get("KMH_GH_Withdraw", "Withdraw"),
                         KmhText.Get("KMH_GH_WithdrawUnit", "silver (to your personal Treasury; daily cap by rank)"), g.GuildSilver > int.MaxValue ? int.MaxValue : (int)g.GuildSilver,
                         qty => GuildHandler.TryWithdrawFromGuild(qty)));
@@ -322,9 +332,7 @@ namespace KMHPatch.Features.Guilds
             }
             string leave = KmhText.Get("KMH_GH_LeaveGuild", "Leave guild");
             if (KmhBrand.Button(new Rect(bx, y, DialogLayout.ButtonW(leave, 100f, 200f), bh), leave, false))
-                Find.WindowStack.Add(Verse.Dialog_MessageBox.CreateConfirmation(
-                    KmhText.Get("KMH_GH_LeaveConfirm", "Leave this guild? You lose your rank and contribution credit. Guild vault/sites/perks are not deleted. The guild Owner must transfer ownership or disband before leaving."),
-                    () => GuildHandler.TryLeave()));
+                Find.WindowStack.Add(Verse.Dialog_MessageBox.CreateConfirmation(LeaveConfirmText(g), () => GuildHandler.TryLeave()));
             y += 34f;
 
             long myDonated = 0;
@@ -434,7 +442,7 @@ namespace KMHPatch.Features.Guilds
                 _payloads = g?.GuildPayloads;
                 Units = VaultUnits(g);
                 Line = VaultItemsSummary(g, labelFor, 4);
-                Tip = VaultItemsSummary(g, labelFor, TipRows);
+                Tip = VaultItemsSummary(g, labelFor, TipRows, withFacts: true);
             }
         }
 
@@ -447,22 +455,22 @@ namespace KMHPatch.Features.Guilds
         }
 
         // Largest stacks first, so the line names what matters when the vault holds more kinds than fit.
-        internal static string VaultItemsSummary(GuildSnapshot g, Func<string, string> labelFor, int maxNamed)
+        internal static string VaultItemsSummary(GuildSnapshot g, Func<string, string> labelFor, int maxNamed, bool withFacts = false)
         {
-            var rows = new List<(string Label, long Count)>();
+            var rows = new List<(string Label, long Count, string Facts)>();
             if (g?.GuildItems != null)
                 foreach (KeyValuePair<string, int> kv in g.GuildItems)
-                    if (kv.Value > 0) rows.Add((labelFor?.Invoke(kv.Key) ?? kv.Key, kv.Value));
+                    if (kv.Value > 0) rows.Add((labelFor?.Invoke(kv.Key) ?? kv.Key, kv.Value, withFacts ? UI.KmhItemFactsText.Brief(kv.Key, UI.KmhItemFactsText.ForPlainKey(kv.Key)) : ""));
             if (g?.GuildPayloads != null)
                 foreach (KMHPatch.Items.KmhThingPayload p in g.GuildPayloads)
-                    if (p != null && p.StackCount > 0) rows.Add((labelFor?.Invoke(p.DefName) ?? p.DefName, p.StackCount));
+                    if (p != null && p.StackCount > 0) rows.Add((labelFor?.Invoke(p.DefName) ?? p.DefName, p.StackCount, withFacts ? UI.KmhItemFactsText.Brief(p.DefName, p.Facts) : ""));
             string label = "<b>" + KmhText.Get("KMH_GH_VaultItems", "Vault items:") + "</b> ";
             if (rows.Count == 0) return label + "<color=#A9AFB9>" + KmhText.Get("KMH_GH_None", "none") + "</color>";
             rows.Sort((a, b) => b.Count.CompareTo(a.Count));
             var named = new List<string>();
-            for (int i = 0; i < rows.Count && i < maxNamed; i++) named.Add($"{rows[i].Count:N0}× {KmhDisplayText.Inert(rows[i].Label)}");
+            for (int i = 0; i < rows.Count && i < maxNamed; i++) named.Add($"{rows[i].Count:N0}× {KmhDisplayText.Inert(rows[i].Label)}{rows[i].Facts}");
             string more = rows.Count > maxNamed ? " <color=#A9AFB9>" + KmhText.Get("KMH_GH_PlusMore", "(+{0} more)", rows.Count - maxNamed) + "</color>" : "";
-            return label + string.Join(", ", named) + more;
+            return withFacts ? label + "\n" + string.Join("\n", named) + more : label + string.Join(", ", named) + more;
         }
 
         private static void OpenVaultItemPicker(GuildSnapshot g)
@@ -569,9 +577,15 @@ namespace KMHPatch.Features.Guilds
             Find.WorldTargeter.BeginTargeting(OnHallTilePicked, true);
         }
 
-        private bool OnHallTilePicked(GlobalTargetInfo target)
+        internal static bool OnHallTilePicked(GlobalTargetInfo target)
         {
-            GuildHandler.TrySetHallAt(target.Tile.tileId);
+            int tile = Sites.KmhWorldPlacement.TileId(target.Tile, out string off);
+            if (off != null)
+            {
+                Messages.Message(KmhText.Get("KMH_GuildC_HallCantPlace", "Can't place the Guild Hall here - {0}.", off), MessageTypeDefOf.RejectInput, false);
+                return false; // keeps targeting
+            }
+            GuildHandler.TrySetHallAt(tile);
             return true;
         }
 

@@ -41,7 +41,8 @@ namespace KMHPatch.Features.Enforcement
 
             Rect body = new Rect(0f, 40f, inRect.width, inRect.height - 40f - 44f);
             string text = Summary(_items, _plan);
-            float height = Text.CalcHeight(text, body.width - 18f);
+            // Measured narrower: 1.7 draws the bold mod ids and headings wider, and the last lines were cut off.
+            float height = Text.CalcHeight(text, body.width - 18f - DialogLayout.BoldWrapSlack);
             Rect view = new Rect(0f, 0f, body.width - 18f, Mathf.Max(height, body.height));
             Widgets.BeginScrollView(body, ref _scroll, view);
             Widgets.Label(view, text);

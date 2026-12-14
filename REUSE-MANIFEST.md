@@ -49,7 +49,7 @@ Everything else in the repository, including in particular:
 
 | Code | Why |
 |---|---|
-| In `Patch_RwtTransfers.cs`: `Ack`, `AckAfterSave`, `AfterSaveSent`, `AcksWaiting`, `ResetAcksForTest`, `RedeliveredOutcome`, `AckForTest`, and in `Pump` the statement that sends `RwtTransferReady` | The Colony Nexus transfer acknowledgement protocol, which works with the server's transaction journal (protected). The designated fixes stand without them. |
+| In `Patch_RwtTransfers.cs`: `Ack`, `AckAfterSave`, `AfterSaveSent`, `AcksWaiting`, `ResetAcksForTest`, `AckForTest`, `HaveOutcome`, `Expect`, `TakeExpected`, `Forget`, `OnAnnounce`, `OpenIdFor`, `TradeAnswer`, and in `Pump` the statement that sends `RwtTransferReady` | The Colony Nexus transfer acknowledgement protocol, which works with the server's transaction journal (protected). The designated fixes stand without them. |
 | The rest of `KmhSaveNow` (`TrySave`, `Busy`, `CoolingDown`, save names) and of `RwtCompat` (connection, dialing and login helpers) | Treasury and connection features. |
 | `Source/Patches/Patch_RwtLargePackets.cs` | Needs the Colony Nexus `large_packets` capability on the server. |
 | `Source/Patches/Patch_RwtBrowserGuard.cs` | Part of the Colony Nexus server-browser report flow. |

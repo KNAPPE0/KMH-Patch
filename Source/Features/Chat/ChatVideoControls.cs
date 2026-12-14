@@ -26,20 +26,20 @@ namespace KMHPatch.Features.Chat
             float rx = bar.xMax;
 
             rx -= BtnWide;
-            if (Widgets.ButtonText(new Rect(rx, bar.y, BtnWide, h), inFullscreen ? "Exit" : "Full"))
+            if (Widgets.ButtonText(new Rect(rx, bar.y, BtnWide, h), inFullscreen ? T("KMH_VideoCtl_Exit", "Exit") : T("KMH_VideoCtl_Full", "Full")))
                 toggleFullscreen = true;
             TooltipHandler.TipRegion(new Rect(rx, bar.y, BtnWide, h),
-                inFullscreen ? "Leave fullscreen (Esc or F). The video keeps playing in chat."
-                             : "Watch fullscreen. Esc or F comes back here without interrupting playback.");
+                inFullscreen ? T("KMH_VideoCtl_ExitTip", "Leave fullscreen (Esc or F). The video keeps playing in chat.")
+                             : T("KMH_VideoCtl_FullTip", "Watch fullscreen. Esc or F comes back here without interrupting playback."));
             rx -= Gap;
 
             if (!inFullscreen && bar.width >= 440f && !Find.WindowStack.IsOpen(typeof(Dialog_KMHVideoWindow)))
             {
                 rx -= BtnWide;
                 Rect popR = new Rect(rx, bar.y, BtnWide, h);
-                if (Widgets.ButtonText(popR, "Pop out")) Dialog_KMHVideoWindow.Open();
+                if (Widgets.ButtonText(popR, T("KMH_VideoCtl_PopOut", "Pop out"))) Dialog_KMHVideoWindow.Open();
                 TooltipHandler.TipRegion(popR,
-                    "Move the video into a small window you can drag anywhere and keep open while you play.");
+                    T("KMH_VideoCtl_PopOutTip", "Move the video into a small window you can drag anywhere and keep open while you play."));
                 rx -= Gap;
             }
 
@@ -47,8 +47,9 @@ namespace KMHPatch.Features.Chat
             {
                 rx -= BtnSmall;
                 Rect loopR = new Rect(rx, bar.y, BtnSmall, h);
-                if (Widgets.ButtonText(loopR, ChatVideoPlayer.Looping ? "Loop" : "Once")) ChatVideoPlayer.ToggleLoop();
-                TooltipHandler.TipRegion(loopR, ChatVideoPlayer.Looping ? "Repeating. Click to play through once." : "Plays once. Click to repeat.");
+                if (Widgets.ButtonText(loopR, ChatVideoPlayer.Looping ? T("KMH_VideoCtl_Loop", "Loop") : T("KMH_VideoCtl_Once", "Once"))) ChatVideoPlayer.ToggleLoop();
+                TooltipHandler.TipRegion(loopR, ChatVideoPlayer.Looping ? T("KMH_VideoCtl_LoopTip", "Repeating. Click to play through once.")
+                                                                         : T("KMH_VideoCtl_OnceTip", "Plays once. Click to repeat."));
                 rx -= Gap;
             }
 
@@ -59,24 +60,24 @@ namespace KMHPatch.Features.Chat
                 float shown = ChatVideoPlayer.Muted ? 0f : ChatVideoPlayer.Volume;
                 if (Bar(volR, inFullscreen ? "full:vol" : "vol", shown, out float picked)) ChatVideoPlayer.SetVolume(picked);
                 TooltipHandler.TipRegion(new Rect(rx, bar.y, VolW, h),
-                    "Volume. This is scaled by RimWorld's master volume, so the game's own slider still applies.");
+                    T("KMH_VideoCtl_VolumeTip", "Volume. This is scaled by RimWorld's master volume, so the game's own slider still applies."));
                 rx -= Gap;
             }
 
             rx -= BtnSmall;
             Rect muteR = new Rect(rx, bar.y, BtnSmall, h);
-            if (Widgets.ButtonText(muteR, ChatVideoPlayer.Muted ? "Unmute" : "Mute")) ChatVideoPlayer.ToggleMute();
+            if (Widgets.ButtonText(muteR, ChatVideoPlayer.Muted ? T("KMH_VideoCtl_Unmute", "Unmute") : T("KMH_VideoCtl_Mute", "Mute"))) ChatVideoPlayer.ToggleMute();
             rx -= Gap;
 
             float x = bar.x;
             Rect playR = new Rect(x, bar.y, BtnSmall, h);
             bool restart = ChatVideoPlayer.Finished;
-            if (Widgets.ButtonText(playR, ChatVideoPlayer.Paused || restart ? "Play" : "Pause")) ChatVideoPlayer.TogglePause();
-            TooltipHandler.TipRegion(playR, restart ? "Watch it again from the start (Space in fullscreen)."
-                                             : "Pause or resume (Space in fullscreen).");
+            if (Widgets.ButtonText(playR, ChatVideoPlayer.Paused || restart ? T("KMH_VideoCtl_Play", "Play") : T("KMH_VideoCtl_Pause", "Pause"))) ChatVideoPlayer.TogglePause();
+            TooltipHandler.TipRegion(playR, restart ? T("KMH_VideoCtl_AgainTip", "Watch it again from the start (Space in fullscreen).")
+                                             : T("KMH_VideoCtl_PauseTip", "Pause or resume (Space in fullscreen)."));
             x += BtnSmall + Gap;
 
-            if (Widgets.ButtonText(new Rect(x, bar.y, BtnSmall, h), "Stop")) ChatVideoPlayer.Stop();
+            if (Widgets.ButtonText(new Rect(x, bar.y, BtnSmall, h), T("KMH_VideoCtl_Stop", "Stop"))) ChatVideoPlayer.Stop();
             x += BtnSmall + Gap;
 
             // Fit, not a width threshold: a fixed one draws the clock straight through the mute button.
@@ -98,22 +99,24 @@ namespace KMHPatch.Features.Chat
                     float fill = len > 0d ? (float)(ChatVideoPlayer.Position / len) : 0f;
                     // Per bar, so a drag started on the inline bar never moves the fullscreen one, or the reverse.
                     if (Bar(seekR, inFullscreen ? "full:seek" : "seek", fill, out float at)) ChatVideoPlayer.Seek(at * len);
-                    TooltipHandler.TipRegion(new Rect(x, bar.y, seekW, h), "Click or drag to seek. Arrow keys jump 5 seconds in fullscreen.");
+                    TooltipHandler.TipRegion(new Rect(x, bar.y, seekW, h), T("KMH_VideoCtl_SeekTip", "Click or drag to seek. Arrow keys jump 5 seconds in fullscreen."));
                 }
                 else
                 {
-                    Widgets.Label(new Rect(x, bar.y + 2f, seekW, h), "<color=#A9AFB9>live</color>");
+                    Widgets.Label(new Rect(x, bar.y + 2f, seekW, h), "<color=#A9AFB9>" + T("KMH_VideoCtl_Live", "live") + "</color>");
                 }
             }
 
             return toggleFullscreen;
         }
 
+        private static string T(string key, string english) => UI.KmhText.Get(key, english);
+
         public static string StatusWord()
         {
-            if (ChatVideoPlayer.Buffering) return "buffering…";
-            if (ChatVideoPlayer.Paused)    return "paused";
-            if (ChatVideoPlayer.Finished)  return "finished - press play to watch it again";
+            if (ChatVideoPlayer.Buffering) return T("KMH_VideoCtl_Buffering", "buffering…");
+            if (ChatVideoPlayer.Paused)    return T("KMH_Perf_Paused", "paused");
+            if (ChatVideoPlayer.Finished)  return T("KMH_VideoCtl_Finished", "finished - press play to watch it again");
             return null;
         }
 

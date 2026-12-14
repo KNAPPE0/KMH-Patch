@@ -194,7 +194,7 @@ namespace KMHPatch.Features.Discord
                 if (!card.TrySplitEndpoint(out string host, out int port))
                 {
                     KmhNotifications.Rejected(KmhText.Get("KMH_Presence_JoinNoAddress",
-                        "That server publishes no address to connect to."));
+                        "That server keeps its address private. Ask its owner for it and use Direct Connect in RimWorld Together."));
                     return;
                 }
                 if (Features.Global.Dialog_KMHServerBrowser.RwtAccountMissing()) return;

@@ -49,6 +49,13 @@ namespace KMHPatch.Features.Treasury
             return n;
         }
 
+        public static long PendingSilver()
+        {
+            var pd = Personal?.PendingDeposits; long n = 0;
+            if (pd != null) foreach (PendingDeposit p in pd) if (p != null && p.Kind == PendingDeposit.KindSilver) n += p.Silver;
+            return n;
+        }
+
         // Per-vault: both arrive on the same kind, so one shared counter would make each drop the other.
         private static long _personalRevision;
         private static long _guildRevision;

@@ -24,7 +24,7 @@ namespace KMHPatch.UI
         // How Message reaches them, best first.
         internal enum Route { None, GlobalDm, ServerDm, Mail }
 
-        internal enum Why { None, NotLinked, NoGlobalId, NotOnServer, MailOff, ChatAndMailOff, BlockingOff, YouBlocked }
+        internal enum Why { None, NotLinked, NoGlobalId, NotOnServer, MailOff, ChatAndMailOff, BlockingOff, YouBlocked, StandingsOff }
 
         internal struct Choice
         {
@@ -51,6 +51,7 @@ namespace KMHPatch.UI
             public bool NameIsPlayer;
             public string GlobalId;
             public bool IsSelf, Linked, OnServer, ChatOn, MailOn, BlockingOn, BlockedHere, BlockedEverywhere;
+            public bool StandingsOff;   // the profile's stats come from Server Standings
             public string Friendship;   // "", "friend", "incoming" or "outgoing"
         }
 
@@ -120,7 +121,7 @@ namespace KMHPatch.UI
             bool local = named && f.NameIsPlayer;
             bool global = !string.IsNullOrEmpty(f.GlobalId);
 
-            if (local) c.Add(Pick(Act.Profile, f.OnServer, Why.NotOnServer));
+            if (local) c.Add(Pick(Act.Profile, f.OnServer && !f.StandingsOff, f.OnServer ? Why.StandingsOff : Why.NotOnServer));
             if (f.IsSelf) { c.Add(Pick(Act.Self, false, Why.None)); return c; }
 
             if (local || global)
@@ -179,6 +180,7 @@ namespace KMHPatch.UI
                 OnServer = SubProtocol.KmhDispatcher.IsKmhServer,
                 ChatOn = Features.KmhFeatures.IsEnabled("chat"),
                 MailOn = Features.KmhFeatures.IsEnabled("mail"),
+                StandingsOff = !Features.KmhFeatures.IsEnabled("standings"),
                 BlockingOn = ChatModerationCache.BlockingEnabled,
                 BlockedHere = local.Length > 0 && ChatModerationCache.IsBlocked(local),
                 BlockedEverywhere = id.Length > 0 && KmhFriendsClient.IsBlocked(id),
@@ -295,6 +297,7 @@ namespace KMHPatch.UI
                 case Why.ChatAndMailOff: return KmhText.Get("KMH_PlayerMenu_WhyNoRoute", "chat and mail are off here");
                 case Why.BlockingOff:    return KmhText.Get("KMH_PlayerMenu_WhyBlockingOff", "blocking is off here");
                 case Why.YouBlocked:     return KmhText.Get("KMH_PlayerMenu_WhyBlocked", "you blocked them");
+                case Why.StandingsOff:   return KmhText.Get("KMH_PlayerMenu_WhyStandingsOff", "standings are off here");
                 default:                 return "";
             }
         }

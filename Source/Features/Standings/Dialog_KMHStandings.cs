@@ -799,7 +799,7 @@ namespace KMHPatch.Features.Standings
         }
 
         private static string RecordLine(SeasonRecordDto r)
-            => $"<b>{KmhDisplayText.Inert(r.Category ?? "", 60)}</b>:  {LinkedAccountsCache.Format(r.Holder)}  <color=#A9AFB9>· {KmhDisplayText.Inert(r.Detail ?? "", 200)}</color>";
+            => $"<b>{Leaderboards.LeaderboardText.RecordCategory(r.Category)}</b>:  {LinkedAccountsCache.Format(r.Holder)}  <color=#A9AFB9>· {Leaderboards.LeaderboardText.RecordDetail(r.Detail)}</color>";
 
         private static string FormatDate(long utcTicks)
         {

@@ -25,7 +25,7 @@ namespace KMHPatch.Features.Auctions
                 buyout_silver  = buyout,
                 hours,
                 visibility     = visibility ?? "public",
-            }, KmhOpId.For($"auction.post|{itemDefName}|{stuffDefName}|{qualityIndex}|{qty}|{startingBid}")), "Posting auction…");
+            }, KmhOpId.For($"auction.post|{itemDefName}|{stuffDefName}|{qualityIndex}|{qty}|{startingBid}")), UI.KmhText.Get("KMH_Auction_Posting", "Posting auction…"));
 
         // By payload fingerprint, so a full-state item keeps its exact state through escrow.
         public static bool TryPostPayload(string fingerprint, int qty, long startingBid, long minIncrement,
@@ -39,14 +39,14 @@ namespace KMHPatch.Features.Auctions
                 buyout_silver  = buyout,
                 hours,
                 visibility     = visibility ?? "public",
-            }, KmhOpId.For($"auction.post|{fingerprint}|{qty}|{startingBid}")), "Posting auction (full state)…");
+            }, KmhOpId.For($"auction.post|{fingerprint}|{qty}|{startingBid}")), UI.KmhText.Get("KMH_Auction_PostingFull", "Posting auction (full state)…"));
 
         public static bool TryBid(long auctionId, long amount)
             => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.AuctionBid, new { auction_id = auctionId, amount }),
                                           UI.KmhText.Get("KMH_Auction_Bidding", "Bidding {0}…", UI.SilverFmt.Format(amount)));
 
         public static bool TryCancel(long auctionId)
-            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.AuctionCancel, new { auction_id = auctionId }), "Cancel sent");
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.AuctionCancel, new { auction_id = auctionId }), UI.KmhText.Get("KMH_Market_CancelSent", "Cancel request sent"));
 
         private static void OnSnapshot(KmhEnvelope env)
         {

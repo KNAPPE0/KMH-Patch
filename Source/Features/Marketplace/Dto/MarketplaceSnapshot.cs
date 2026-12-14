@@ -62,6 +62,7 @@ namespace KMHPatch.Features.Marketplace.Dto
         [JsonProperty("post_tx", NullValueHandling = NullValueHandling.Ignore)] public string PostTxId { get; set; }
         [JsonProperty("state_fingerprint")]   public string StateFingerprint { get; set; } = "";
         [JsonProperty("state_note")]          public string StateNote        { get; set; } = "";
+        [JsonProperty("item_facts", NullValueHandling = NullValueHandling.Ignore)] public Items.KmhItemFacts ItemFacts { get; set; }
 
         public long EffectiveMilli => UnitPriceMilli > 0 ? UnitPriceMilli : (long)UnitPriceSilver * 1000;
         public double UnitPriceDisplay => EffectiveMilli / 1000.0;

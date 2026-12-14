@@ -47,16 +47,16 @@ namespace KMHPatch.Features.Rwt
                     return $"RimWorld Together {Release.Version} ({Asset.Name})";
                 case RwtPlanState.AlreadyInstalled:
                     return PendingRestart
-                        ? $"RimWorld Together {RequestedVersion} is already downloaded - restart RimWorld to load it."
-                        : $"RimWorld Together {RequestedVersion} is already the version you are running.";
+                        ? KMHPatch.UI.KmhText.Get("KMH_RwtPlan_Downloaded", "RimWorld Together {0} is already downloaded - restart RimWorld to load it.", RequestedVersion)
+                        : KMHPatch.UI.KmhText.Get("KMH_RwtPlan_Running", "RimWorld Together {0} is already the version you are running.", RequestedVersion);
                 case RwtPlanState.VersionUnknown:
-                    return $"No official RimWorld Together release is published as {RequestedVersion}.";
+                    return KMHPatch.UI.KmhText.Get("KMH_RwtPlan_Unknown", "No official RimWorld Together release is published as {0}.", RequestedVersion);
                 case RwtPlanState.NoAssetForPlatform:
-                    return $"Release {RequestedVersion} publishes no client package for this platform.";
+                    return KMHPatch.UI.KmhText.Get("KMH_RwtPlan_NoAsset", "Release {0} publishes no client package for this platform.", RequestedVersion);
                 case RwtPlanState.NoVersionRequested:
-                    return "This server has not published which RimWorld Together version it runs.";
+                    return KMHPatch.UI.KmhText.Get("KMH_RwtPlan_NoVersion", "This server has not published which RimWorld Together version it runs.");
                 default:
-                    return "The official release list could not be reached, so no version can be resolved right now.";
+                    return KMHPatch.UI.KmhText.Get("KMH_RwtPlan_Offline", "The official release list could not be reached, so no version can be resolved right now.");
             }
         }
     }

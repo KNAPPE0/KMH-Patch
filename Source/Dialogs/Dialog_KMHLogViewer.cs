@@ -40,7 +40,7 @@ namespace KMHPatch.Dialogs
             float titleW  = Mathf.Max(0f, inRect.width - statusW - 8f);
 
             Text.Font = GameFont.Medium;
-            UI.DialogLayout.LabelTrunc(new Rect(0f, 0f, titleW, headerH), "Colony Nexus Log");
+            UI.DialogLayout.LabelTrunc(new Rect(0f, 0f, titleW, headerH), UI.KmhText.Get("KMH_LogView_Title", "Colony Nexus Log"));
             Text.Font = GameFont.Small;
 
             if (statusW > 0f)
@@ -95,15 +95,15 @@ namespace KMHPatch.Dialogs
             // Buttons share the row and shrink; at fixed widths a narrow window makes them overlap and mis-click.
             float btnW = Mathf.Clamp((footerRect.width - padding * 2f) / 3f, 60f, 130f);
 
-            if (Widgets.ButtonText(new Rect(0f, btnY, btnW, btnH), "Refresh"))
+            if (Widgets.ButtonText(new Rect(0f, btnY, btnW, btnH), UI.KmhText.Get("KMH_GH_Refresh", "Refresh")))
             {
                 ReloadLines();
             }
-            if (Widgets.ButtonText(new Rect(btnW + padding, btnY, btnW, btnH), "Open folder"))
+            if (Widgets.ButtonText(new Rect(btnW + padding, btnY, btnW, btnH), UI.KmhText.Get("KMH_LogView_OpenFolder", "Open folder")))
             {
                 Application.OpenURL(KmhLog.LogFolderPath);
             }
-            if (Widgets.ButtonText(new Rect(footerRect.width - btnW, btnY, btnW, btnH), "Close"))
+            if (Widgets.ButtonText(new Rect(footerRect.width - btnW, btnY, btnW, btnH), UI.KmhText.Get("KMH_Common_Close", "Close")))
             {
                 Close();
             }
@@ -116,8 +116,8 @@ namespace KMHPatch.Dialogs
 
             if (!File.Exists(path))
             {
-                _lines.Add($"(no log file at {path} yet)");
-                _statusLine = "<color=#A9AFB9>no file</color>";
+                _lines.Add(UI.KmhText.Get("KMH_LogView_NoFile", "(no log file at {0} yet)", path));
+                _statusLine = "<color=#A9AFB9>" + UI.KmhText.Get("KMH_LogView_NoFileShort", "no file") + "</color>";
                 return;
             }
 
@@ -138,14 +138,14 @@ namespace KMHPatch.Dialogs
                     foreach (string l in tail) _lines.Add(UI.KmhDisplayText.Inert(l));
                 }
 
-                _statusLine = $"<color=#A9AFB9>{_lines.Count} line(s), tail of {Path.GetFileName(path)}</color>";
+                _statusLine = "<color=#A9AFB9>" + UI.KmhText.Get("KMH_LogView_Tail", "{0} line(s), tail of {1}", _lines.Count, Path.GetFileName(path)) + "</color>";
 
                 _scroll = new Vector2(0f, float.MaxValue);
             }
             catch (System.Exception ex)
             {
-                _lines.Add($"(error reading log: {ex.Message})");
-                _statusLine = "<color=#FF7777>read error</color>";
+                _lines.Add(UI.KmhText.Get("KMH_LogView_ReadError", "(error reading log: {0})", UI.KmhDisplayText.Inert(ex.Message)));
+                _statusLine = "<color=#FF7777>" + UI.KmhText.Get("KMH_LogView_ReadErrorShort", "read error") + "</color>";
             }
         }
     }

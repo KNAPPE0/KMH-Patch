@@ -13,12 +13,18 @@ namespace KMHPatch.Features.Global
             "beginner-friendly", "whitelist", "18+",
         };
 
-        private static readonly Dictionary<string, string> Labels =
-            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        private static readonly Dictionary<string, (string Key, string English)> Labels =
+            new Dictionary<string, (string Key, string English)>(StringComparer.OrdinalIgnoreCase)
             {
-                { "pve", "PvE" }, { "pvp", "PvP" },
-                { "beginner-friendly", "Beginner friendly" },
-                { "18+", "18+" },
+                { "vanilla", ("KMH_Tag_Vanilla", "Vanilla") }, { "modded", ("KMH_Tag_Modded", "Modded") },
+                { "questing", ("KMH_Tag_Questing", "Questing") }, { "building", ("KMH_Tag_Building", "Building") },
+                { "economy", ("KMH_LbG_Economy", "Economy") }, { "events", ("KMH_Tag_Events", "Events") },
+                { "pve", (null, "PvE") }, { "pvp", (null, "PvP") },
+                { "casual", ("KMH_Tag_Casual", "Casual") }, { "hardcore", ("KMH_Tag_Hardcore", "Hardcore") },
+                { "roleplay", ("KMH_Tag_Roleplay", "Roleplay") },
+                { "beginner-friendly", ("KMH_Tag_BeginnerFriendly", "Beginner friendly") },
+                { "whitelist", ("KMH_Tag_Whitelist", "Whitelist") },
+                { "18+", (null, "18+") },
             };
 
         public static string Canonical(string tag) => (tag ?? "").Trim().ToLowerInvariant();
@@ -34,7 +40,7 @@ namespace KMHPatch.Features.Global
         {
             string c = Canonical(tag);
             if (c.Length == 0) return "";
-            if (Labels.TryGetValue(c, out string known)) return known;
+            if (Labels.TryGetValue(c, out var known)) return known.Key == null ? known.English : UI.KmhText.Get(known.Key, known.English);
             return char.ToUpperInvariant(c[0]) + c.Substring(1).Replace('-', ' ');
         }
 

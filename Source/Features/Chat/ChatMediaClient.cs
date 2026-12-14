@@ -24,12 +24,14 @@ namespace KMHPatch.Features.Chat
             private int _have, _received;
 
             // The meta is a claim, so the client's own bounds decide whether to believe it enough to allocate.
+            internal static string Corrupt => UI.KmhText.Get("KMH_Media_Corrupt", "the media stream is corrupt");
+
             internal static Assembly Begin(string mime, int total, int chunks, string hash, int maxBytes, out string error)
             {
                 error = null;
-                if (total <= 0 || total > maxBytes) { error = "the prepared media is too large"; return null; }
-                if (chunks <= 0 || chunks > 4096)   { error = "the prepared media is malformed"; return null; }
-                if (string.IsNullOrEmpty(hash))     { error = "the prepared media has no integrity hash"; return null; }
+                if (total <= 0 || total > maxBytes) { error = UI.KmhText.Get("KMH_Media_TooLarge", "the prepared media is too large"); return null; }
+                if (chunks <= 0 || chunks > 4096)   { error = UI.KmhText.Get("KMH_Media_Malformed", "the prepared media is malformed"); return null; }
+                if (string.IsNullOrEmpty(hash))     { error = UI.KmhText.Get("KMH_Media_NoHash", "the prepared media has no integrity hash"); return null; }
                 return new Assembly { Mime = mime ?? "", Total = total, Chunks = chunks, Hash = hash, _parts = new byte[chunks][] };
             }
 
@@ -39,11 +41,11 @@ namespace KMHPatch.Features.Chat
             public bool Add(int i, int n, byte[] part)
             {
                 if (Error != null) return false;
-                if (part == null)         { Error = "the media stream is corrupt"; return false; }
-                if (n != Chunks)          { Error = "the media stream changed shape mid-transfer"; return false; }
-                if (i < 0 || i >= Chunks) { Error = "the media stream is out of range"; return false; }
-                if (_parts[i] != null)    { Error = "the media stream repeated a chunk"; return false; }
-                if (_received + part.Length > Total) { Error = "the media stream is longer than declared"; return false; }
+                if (part == null)         { Error = Corrupt; return false; }
+                if (n != Chunks)          { Error = UI.KmhText.Get("KMH_Media_ShapeChanged", "the media stream changed shape mid-transfer"); return false; }
+                if (i < 0 || i >= Chunks) { Error = UI.KmhText.Get("KMH_Media_OutOfRange", "the media stream is out of range"); return false; }
+                if (_parts[i] != null)    { Error = UI.KmhText.Get("KMH_Media_Repeated", "the media stream repeated a chunk"); return false; }
+                if (_received + part.Length > Total) { Error = UI.KmhText.Get("KMH_Media_TooLong", "the media stream is longer than declared"); return false; }
 
                 _parts[i] = part;
                 _have++;
@@ -55,14 +57,14 @@ namespace KMHPatch.Features.Chat
             public byte[] Take()
             {
                 if (Error != null) return null;
-                if (_have != Chunks) { Error = "the media stream is missing a chunk"; return null; }
+                if (_have != Chunks) { Error = UI.KmhText.Get("KMH_Media_MissingChunk", "the media stream is missing a chunk"); return null; }
 
                 byte[] all = new byte[_received];
                 int at = 0;
                 for (int c = 0; c < Chunks; c++) { Buffer.BlockCopy(_parts[c], 0, all, at, _parts[c].Length); at += _parts[c].Length; }
 
-                if (all.Length != Total) { Error = "the media is the wrong length"; return null; }
-                if (!HashMatches(all, Hash)) { Error = "the media failed its integrity check"; return null; }
+                if (all.Length != Total) { Error = UI.KmhText.Get("KMH_Media_WrongLength", "the media is the wrong length"); return null; }
+                if (!HashMatches(all, Hash)) { Error = UI.KmhText.Get("KMH_Media_Integrity", "the media failed its integrity check"); return null; }
 
                 _parts = null;
                 return all;
@@ -223,7 +225,7 @@ namespace KMHPatch.Features.Chat
                     (late ?? (late = new List<string>())).Add(kv.Key);
             if (late == null) return;
             // Collected first: Fail can insert, and mutating the dictionary mid-enumeration would throw.
-            foreach (string id in late) Fail(id, "the server did not finish preparing this in time");
+            foreach (string id in late) Fail(id, UI.KmhText.Get("KMH_Media_NotInTime", "the server did not finish preparing this in time"));
         }
 
         // The timeout counts from the last thing that arrived, so a large transfer still coming in is not failed.
@@ -239,14 +241,15 @@ namespace KMHPatch.Features.Chat
             if (!env.GetBool("ok"))
             {
                 string reason = env.GetString("reason") ?? "unavailable";
-                Fail(id, reason == "expired" ? "no longer available - ask for it again" : UI.KmhDisplayText.Inert(reason, 160));
+                Fail(id, reason == "expired" ? UI.KmhText.Get("KMH_Media_Expired", "no longer available - ask for it again")
+                                             : UI.KmhDisplayText.Inert(UI.KmhServerText.Localize(reason), 160));
                 return;
             }
 
             Assembly building = Assembly.Begin(env.GetString("mime"), env.GetInt("bytes", 0), env.GetInt("chunks", 0),
                                                env.GetString("hash"), ChatImageCache.MaxBytes, out string error);
             if (building == null) { Fail(id, error); return; }
-            if (BuildingBytes() + building.Total > MaxBuildingBytes) { Fail(id, "too much media is loading at once"); return; }
+            if (BuildingBytes() + building.Total > MaxBuildingBytes) { Fail(id, UI.KmhText.Get("KMH_Media_TooMuch", "too much media is loading at once")); return; }
 
             Entry e = asked;
             e.State = State.Waiting;
@@ -265,7 +268,7 @@ namespace KMHPatch.Features.Chat
 
             byte[] part;
             try { part = Convert.FromBase64String(env.GetString("b64") ?? ""); }
-            catch { Fail(id, "the media stream is corrupt"); return; }
+            catch { Fail(id, Assembly.Corrupt); return; }
 
             if (!e.Building.Add(env.GetInt("i", -1), env.GetInt("n", -1), part)) { Fail(id, e.Building.Error); return; }
             Progress(e);

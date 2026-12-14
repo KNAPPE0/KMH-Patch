@@ -12,7 +12,7 @@ namespace KMHPatch.Features.Account
     internal enum DiscordLinkState { Unknown, Loading, Ready, Linking, Pending, Reconfirm, Unavailable }
 
     // What the last step ended in, so the page can say it in words; never a reason to retry on its own.
-    internal enum DiscordLinkOutcome { None, Linked, Unlinked, Expired, Cancelled, Declined, Unavailable, Taken, Mismatch, RateLimited, NeedsUsername }
+    internal enum DiscordLinkOutcome { None, Linked, Unlinked, Expired, Cancelled, Declined, Unavailable, Taken, Mismatch, RateLimited, NeedsUsername, ChatRestricted }
 
     // Never sees a code, token or secret, and cannot state its own Discord id; Global decides everything. The link is
     // finished here, in the signed-in game, for the exact account the player was shown - never in the browser.
@@ -27,6 +27,9 @@ namespace KMHPatch.Features.Account
         internal const string CodeMismatch       = "KMH-DSC-776";
         internal const string CodeNeedsUsername  = "KMH-DSC-778";
         internal const string CodeNoRecentJoin   = "KMH-DSC-779";
+        // Global refuses an unlink while the account is muted or banned in Global Chat.
+        internal const string CodeChatMuted      = "KMH-GCH-903";
+        internal const string CodeChatBanned     = "KMH-GCH-904";
         // No code from Global: unreachable, signed out, or no answer at all.
         internal const string CodeNoAnswer       = "unavailable";
 
@@ -115,6 +118,14 @@ namespace KMHPatch.Features.Account
         }
 
         public static void Refresh() => Refresh(false);
+
+        // A link finished in the browser while this window was closed waits on Global for minutes after the game's own
+        // poll gave up, so the window asks again each time it opens. A link still being polled is left to that poll.
+        public static void RefreshOnOpen()
+        {
+            if (State == DiscordLinkState.Linking || State == DiscordLinkState.Loading) return;
+            Refresh();
+        }
 
         private static void Refresh(bool keepLinking)
         {
@@ -229,7 +240,8 @@ namespace KMHPatch.Features.Account
 
         public static void Unlink() => Run("unlink", async (token, ct) =>
         {
-            if (await UnlinkAsync(token, ct).ConfigureAwait(false)) Outcome = DiscordLinkOutcome.Unlinked;
+            // The server holding this session learns of it now, as it does of a link, not at the next join.
+            if (await UnlinkAsync(token, ct).ConfigureAwait(false)) { Outcome = DiscordLinkOutcome.Unlinked; KmhMainThread.Post(AfterLinked); }
         });
 
         // Unlink first, so a new account is never linked beside the old one even for a moment.
@@ -290,6 +302,8 @@ namespace KMHPatch.Features.Account
                 case CodeStateInvalid:   return DiscordLinkOutcome.Expired;
                 case CodeRateLimited:    return DiscordLinkOutcome.RateLimited;
                 case CodeNeedsUsername:  return DiscordLinkOutcome.NeedsUsername;
+                case CodeChatMuted:
+                case CodeChatBanned:     return DiscordLinkOutcome.ChatRestricted;
             }
             if (r.RateLimited) return DiscordLinkOutcome.RateLimited;
             return DiscordLinkOutcome.Unavailable;

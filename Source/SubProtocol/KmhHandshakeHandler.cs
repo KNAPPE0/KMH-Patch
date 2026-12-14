@@ -32,11 +32,15 @@ namespace KMHPatch.SubProtocol
             {
                 string serverGame = env.GetString("server_game") ?? "";
                 KmhLog.Warn($"RimWorld version refused by the server: server RimWorld {serverGame}, this game {Compat.KmhGameVersion.Full}");
-                KmhNotifications.Rejected(GameVersionText(serverGame, Compat.KmhGameVersion.Full));
+                LastRefusalText = GameVersionText(serverGame, Compat.KmhGameVersion.Full);
+                KmhNotifications.Rejected(LastRefusalText);
                 return;
             }
             KmhLog.Warn($"KMH protocol mismatch reported by the server: server v{serverVersion}, client v{KmhProtocol.CurrentVersion}");
             NotifyMismatch(serverVersion);
+            // Held, it is a refusal: the toast dies with the connection, so the main menu repeats it.
+            if (Features.Enforcement.EnforcementAdmission.Pending || Features.Enforcement.EnforcementAdmission.IdentityHeld)
+                KmhNotifications.AfterLeaving(MismatchText(serverVersion, env?.GetString("server_build")));
         }
 
         internal const string GameVersionReason = "game_version";
@@ -53,18 +57,26 @@ namespace KMHPatch.SubProtocol
             KmhDispatcher.IsKmhServer = false;
             UI.KmhDashboardState.ClearConfirmed();
             KmhTransport.Status = KmhTransportStatus.VersionMismatch;
-            if (!said) KmhNotifications.Rejected(GameVersionText(serverGame, Compat.KmhGameVersion.Full));
+            LastRefusalText = GameVersionText(serverGame, Compat.KmhGameVersion.Full);
+            if (!said) KmhNotifications.Rejected(LastRefusalText);
             return true;
         }
 
         internal static string GameVersionText(string serverGame, string mine)
-            => $"This server runs RimWorld {Compat.KmhGameVersion.MajorMinorOf(serverGame)} and you are running {mine}. Players on "
+            => UI.KmhText.Get("KMH_Handshake_GameVersion", "This server runs RimWorld {0} and you are running {1}. Players on "
              + "different RimWorld versions cannot share a server yet, so Colony Nexus stays off for this session. Play here on RimWorld "
-             + $"{Compat.KmhGameVersion.MajorMinorOf(serverGame)} (Steam: RimWorld > Properties > Betas). (This is the game version, not Colony Nexus or RimWorld Together.)";
+             + "{0} (Steam: RimWorld > Properties > Betas). (This is the game version, not Colony Nexus or RimWorld Together.)",
+                 Compat.KmhGameVersion.MajorMinorOf(serverGame), mine);
 
         // Named as a KMH problem, never an RWT one: they are separate compatibility contracts.
         internal static void NotifyMismatch(int serverVersion, string serverBuild = null)
-            => KmhNotifications.Rejected(MismatchText(serverVersion, serverBuild));
+        {
+            LastRefusalText = MismatchText(serverVersion, serverBuild);
+            KmhNotifications.Rejected(LastRefusalText);
+        }
+
+        // What this session was refused for, so a held disconnect repeats it on the menu instead of a generic reason.
+        internal static string LastRefusalText;
 
         // Release versions first, protocol numbers last: players know "1.4.0", not "v3".
         internal static string MismatchText(int serverVersion, string serverBuild)
@@ -139,11 +151,13 @@ namespace KMHPatch.SubProtocol
             Features.Chat.ChatYouTube.Configure(env.GetBool("yt_playback"), env.GetInt("yt_max_height", 720),
                                                 env.GetInt("yt_max_seconds", 0));
             Features.Chat.ChatVideoServer.Configure(env.GetBool("yt_server"));
+            // Absent on an older server: video then plays as before, straight from its link or through the browser.
+            Features.Chat.ChatVideoPrepare.Configure(env.GetBool("video_any"), env.GetBool("video_yt"), env.GetBool("video_webm"));
 
             KmhLog.Info($"KMH presentation applied: {Features.Identity.KmhStaff.RoleCount} staff role(s), "
                       + $"{Features.Identity.KmhStaff.BadgeCount} badge style(s), "
                       + $"media resolver {(Features.Chat.ChatMediaClient.Available ? "on" : "off")}, "
-                      + $"video links {(Features.Chat.ChatYouTube.Available ? "playable in game" : "browser only")}");
+                      + $"video links {(Features.Chat.ChatVideoPrepare.Available ? "converted by the server" : Features.Chat.ChatYouTube.Available ? "playable in game" : "browser only")}");
         }
 
         private static void OnHello(KmhEnvelope env)
@@ -173,6 +187,7 @@ namespace KMHPatch.SubProtocol
             KmhDispatcher.ServerName = env.GetString("server_name") ?? "";
             // Absent on an older server: history then stays keyed on the endpoint until a connection teaches it this id.
             KmhDispatcher.ServerId = env.GetString("server_id") ?? "";
+            NoteServerBuild(KmhDispatcher.ServerId, env.GetString("server_build"));
             // An older server omits it and takes no reports; one without reports_v ignores destinations.
             Features.Reports.KmhReportClient.ApplyHello(env.GetString("reports"), env.GetInt("reports_v", 0));
             // This session's own nonce, signed into a v2 ticket so the server can tell it was asked for here.
@@ -238,6 +253,29 @@ namespace KMHPatch.SubProtocol
         }
 
         // Shared by the chat hello and the API ack, so it is idempotent and never downgrades a live API link to chat.
+        // Release and build tag, sent by rel-308 servers and newer; logged once per server so a log names the pair that played.
+        internal static string ServerBuild { get; private set; } = "";
+        private static string _buildNotedFor;
+
+        internal static void NoteServerBuild(string serverId, string reported)
+        {
+            ServerBuild = CleanBuild(reported);
+            string key = serverId + "|" + ServerBuild;
+            if (key == _buildNotedFor) return;
+            _buildNotedFor = key;
+            KmhLog.Info($"Session: server build {(ServerBuild.Length > 0 ? ServerBuild : "not reported (older than rel-308)")}, client build {KmhProtocol.ClientBuild}");
+        }
+
+        // Server-supplied and logged: version characters only, at most 40.
+        internal static string CleanBuild(string reported)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (char ch in reported ?? "")
+                if (sb.Length < 40 && ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '.' || ch == '+' || ch == '-'))
+                    sb.Append(ch);
+            return sb.ToString();
+        }
+
         internal static bool ActivateSession(int serverVersion, string serverBuild, KmhTransportStatus status)
         {
             if (serverVersion != KmhProtocol.CurrentVersion)
@@ -316,8 +354,8 @@ namespace KMHPatch.SubProtocol
         // Named as every other notice names a server, never by its hello alone; main thread, as it reads the directory cards.
         internal static string ConnectedToast(int serverVersion)
             => string.IsNullOrEmpty(KmhDispatcher.ServerName)
-                ? $"Colony Nexus server connected (protocol v{serverVersion})"
-                : $"Connected to Colony Nexus server '{KmhServerLabel.Current()}' (protocol v{serverVersion})";
+                ? UI.KmhText.Get("KMH_Handshake_Connected", "Colony Nexus server connected (protocol v{0})", serverVersion)
+                : UI.KmhText.Get("KMH_Handshake_ConnectedTo", "Connected to Colony Nexus server '{0}' (protocol v{1})", KmhServerLabel.Current(), serverVersion);
 
         // Deferred to whichever transport actually carries it, or ~20 packets land on the chat carrier before the API connects.
         private static bool _catalogPushed;
@@ -442,7 +480,7 @@ namespace KMHPatch.SubProtocol
             string text = env?.GetString("text");
             if (string.IsNullOrEmpty(text)) return;
             // Server text can quote what another player typed; no server notice uses markup.
-            text = UI.KmhDisplayText.Inert(text, 600);
+            text = UI.KmhServerText.Localize(UI.KmhDisplayText.Inert(text, 600));
             switch (env.GetString("level") ?? "neutral")
             {
                 case "positive": KmhNotifications.FromServer(text, RimWorld.MessageTypeDefOf.PositiveEvent); break;

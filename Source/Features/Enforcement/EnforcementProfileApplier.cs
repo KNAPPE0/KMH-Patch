@@ -262,7 +262,7 @@ namespace KMHPatch.Features.Enforcement
             files = 0;
             ConfigBaseline b = ConfigBaseline.Verify(BackupPath, out string why);
             if (b != null) { files = b.Count; detail = ""; return BaselineState.Verified; }
-            if (!Directory.Exists(BackupPath)) { detail = "no personal configs have been recorded yet"; return BaselineState.None; }
+            if (!Directory.Exists(BackupPath)) { detail = UI.KmhText.Get("KMH_Enf_NoBaselineYet", "no personal configs have been recorded yet"); return BaselineState.None; }
             detail = why;
             return BaselineState.Damaged;
         }
@@ -1256,7 +1256,7 @@ namespace KMHPatch.Features.Enforcement
                 SaveState();
                 ProveDurableState();
                 if (RestartForTest != null) { RestartForTest(); return; }
-                Messages.Message("Applying this server's enforced mod configs - restarting RimWorld...",
+                Messages.Message(UI.KmhText.Get("KMH_Enf_RestartingNow", "Applying this server's enforced mod configs - restarting RimWorld..."),
                     MessageTypeDefOf.NeutralEvent, historical: false);
                 GenCommandLine.Restart();
             }

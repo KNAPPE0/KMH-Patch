@@ -17,6 +17,7 @@ namespace KMHPatch.Features.Chat
             ChatMediaClient.Register();
             ChatMediaRefreshClient.Register();
             ChatVideoServer.Register();
+            ChatVideoPrepare.Register();
             ChatRosterCache.Register();
             ChatOverlay.Register();
         }
@@ -42,7 +43,7 @@ namespace KMHPatch.Features.Chat
             {
                 if (Features.Global.GlobalChatClient.Send(body)) return true;
                 string why = Features.Global.GlobalChatClient.WhyCannotSend();
-                KmhNotifications.Rejected(why.Length > 0 ? why : "Global Chat is not ready yet.");
+                KmhNotifications.Rejected(why.Length > 0 ? why : UI.KmhText.Get("KMH_GChat_NotReady", "Global Chat is still connecting. Try again in a moment."));
                 return false;
             }
 

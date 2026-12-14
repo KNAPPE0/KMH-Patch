@@ -61,6 +61,14 @@ namespace KMHPatch.Features.Chat
         // Kept apart from the current video, so a refused row does not stop what is already playing.
         private static string _refused = "";
 
+        // A new attempt at this link: its old failure would otherwise stand in for the new attempt's progress.
+        public static void ClearFailure(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            if (_state == State.Failed && _url == url) Stop();
+            if (_refused == url) _refused = "";
+        }
+
         public static bool AnythingPlaying => _state == State.Playing;
 
         // One list, because a copy per window goes stale the moment another window is added.
@@ -427,16 +435,17 @@ namespace KMHPatch.Features.Chat
             try { _audio?.Play(); } catch { }
         }
 
-        // Scaled by RimWorld's master volume, or a video is the one loud thing left when a player turns everything down.
+        // RimWorld's master volume is the AudioListener's own (PrefsData.Apply), so it already scales this source; applying it
+        // here as well squared it, and a player at half volume heard videos at a quarter.
         private static void ApplyAudio()
         {
             if (_audio == null) return;
             LoadPrefs();
-            float master = 1f;
-            try { master = Mathf.Clamp01(Verse.Prefs.VolumeMaster); } catch { }
             _audio.mute = _muted;
-            _audio.volume = _volume * master;
+            _audio.volume = _volume;
         }
+
+        internal static float SourceVolumeForTest => _audio != null ? _audio.volume : -1f;
 
         private static void LoadPrefs()
         {

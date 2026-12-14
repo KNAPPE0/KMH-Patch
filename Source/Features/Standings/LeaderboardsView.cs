@@ -41,9 +41,11 @@ namespace KMHPatch.Features.Standings
             if (snap == null || snap.Boards == null || snap.Boards.Count == 0)
             {
                 bool waited = _askedUtc != DateTime.MinValue && (DateTime.UtcNow - _askedUtc).TotalSeconds > 8;
-                if (waited)
+                // Off on the server drops the request unanswered; that is not an outdated addon.
+                string off = Window_KMHBase.FeatureOff("standings");
+                if (off != null || waited)
                     DialogLayout.LabelWrapped(c.x + 6f, c.y + 6f, c.width - 12f,
-                        "<color=#A9AFB9>" + KmhText.Get("KMH_Lb_NotSent", "This server does not send leaderboards yet (its Colony Nexus server addon needs an update). The other sections on the left still work.") + "</color>");
+                        "<color=#A9AFB9>" + (off ?? KmhText.Get("KMH_Lb_NotSent", "This server does not send leaderboards yet (its Colony Nexus server addon needs an update). The other sections on the left still work.")) + "</color>");
                 else DialogLayout.DrawWaiting(new Rect(c.x + 6f, c.y + 6f, c.width - 12f, 32f), KmhText.Get("KMH_Lb_Asking", "Asking the server for its leaderboards…"));
                 return;
             }

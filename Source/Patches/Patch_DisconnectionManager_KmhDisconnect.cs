@@ -22,6 +22,7 @@ namespace KMHPatch.Patches
             {
                 KmhLog.Info("Disconnected from server");
             }
+            Features.Enforcement.EnforcementAdmission.ExplainIfUnadmitted();
             KmhDispatcher.ResetSession();
             KmhClientCaches.ClearAll();
             KmhDebugUplink.ResetForNewServer();   // session consent never follows the player to the next server

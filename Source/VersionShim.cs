@@ -194,6 +194,43 @@ namespace KMHPatch
         internal static bool MayDial(string networkState)
             => string.IsNullOrEmpty(networkState) || string.Equals(networkState, "Disconnected", StringComparison.Ordinal);
 
+#if RWT_RT || RWT_NEW
+        private static PropertyInfo _serverEndpoint, _connection;
+        private static bool _reachResolved;
+#endif
+
+        // The ip:port this game's socket is connected to, read from the socket: what a typed name or a tunnel resolved to.
+        // Empty on an RWT build without that socket, or while nothing is connected.
+        public static string ReachedEndpoint()
+        {
+#if RWT_RT || RWT_NEW
+            try
+            {
+                if (!_reachResolved)
+                {
+                    _reachResolved = true;
+                    _serverEndpoint = AccessTools.Property(typeof(TCPNetwork.Network), "ServerEndpoint");
+                    _connection = AccessTools.Property(typeof(TCPNetwork.Listener), "Connection");
+                }
+                object listener = _serverEndpoint?.GetValue(null);
+                var ep = (listener == null ? null : _connection?.GetValue(listener) as System.Net.Sockets.TcpClient)?.Client?.RemoteEndPoint
+                         as System.Net.IPEndPoint;
+                return ep == null ? "" : Literal(ep.Address, ep.Port);
+            }
+            catch (Exception) { return ""; }
+#else
+            return "";
+#endif
+        }
+
+        // Canonical, as Global takes it: IPv4 plain, IPv6 bracketed without a scope.
+        internal static string Literal(System.Net.IPAddress ip, int port)
+        {
+            if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+            if (ip.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6) return ip + ":" + port;
+            return "[" + new System.Net.IPAddress(ip.GetAddressBytes()) + "]:" + port;
+        }
+
         // Disconnected, Connecting or Connected, as RWT's own session reports it.
         public static string NetworkState
         {

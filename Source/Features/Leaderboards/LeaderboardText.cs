@@ -28,7 +28,7 @@ namespace KMHPatch.Features.Leaderboards
             ["streak"]         = (() => KmhText.Get("KMH_LbT_Streak", "Contract streak"),
                                    () => KmhText.Get("KMH_LbD_Streak", "Contracts completed in a row since the last failure.")),
             ["posted"]         = (() => KmhText.Get("KMH_LbT_Posted", "Contracts posted"),
-                                   () => KmhText.Get("KMH_LbD_Posted", "Contracts offered to other players.")),
+                                   () => KmhText.Get("KMH_LbD_PostedDone", "Contracts posted that another player completed.")),
             ["sites-built"]    = (() => KmhText.Get("KMH_LbT_SitesBuilt", "Sites built"),
                                    () => KmhText.Get("KMH_LbD_SitesBuilt", "New sites established.")),
             ["sites-held"]     = (() => KmhText.Get("KMH_LbT_SitesHeld", "Sites held"),
@@ -81,6 +81,47 @@ namespace KMHPatch.Features.Leaderboards
                 case "Colony":    return KmhText.Get("KMH_LbG_Colony", "Colony");
                 case "Guilds":    return KmhText.Get("KMH_LbG_Guilds", "Guilds");
                 default:          return KmhDisplayText.Inert(group ?? "", 40);
+            }
+        }
+
+        // Season archives store a record's category by its English name, so that name is the key.
+        private static readonly Dictionary<string, Func<string>> RecordCategories =
+            new Dictionary<string, Func<string>>(StringComparer.Ordinal)
+        {
+            ["Richest Colony"]     = () => KmhText.Get("KMH_Rec_RichestColony", "Richest Colony"),
+            ["Deadliest Player"]   = () => KmhText.Get("KMH_Rec_DeadliestPlayer", "Deadliest Player"),
+            ["Best Trader"]        = () => KmhText.Get("KMH_Rec_BestTrader", "Best Trader"),
+            ["Most Contracts"]     = () => KmhText.Get("KMH_Rec_MostContracts", "Most Contracts"),
+            ["Oldest Colony"]      = () => KmhText.Get("KMH_Rec_OldestColony", "Oldest Colony"),
+            ["Largest Sale"]       = () => KmhText.Get("KMH_Rec_LargestSale", "Largest Sale"),
+            ["Top Site Owner"]     = () => KmhText.Get("KMH_Rec_TopSiteOwner", "Top Site Owner"),
+            ["Frontier Claims"]    = () => KmhText.Get("KMH_Rec_FrontierClaims", "Frontier Claims"),
+            ["Most Reliable"]      = () => KmhText.Get("KMH_Rec_MostReliable", "Most Reliable"),
+            ["Deadliest Colonist"] = () => KmhText.Get("KMH_Rec_DeadliestColonist", "Deadliest Colonist"),
+            ["Top Guild"]          = () => KmhText.Get("KMH_Rec_TopGuild", "Top Guild"),
+            ["Highest Treasury"]   = () => KmhText.Get("KMH_Rec_HighestTreasury", "Highest Treasury"),
+            ["Top Banker"]         = () => KmhText.Get("KMH_Rec_TopBanker", "Top Banker"),
+        };
+
+        internal static string RecordCategory(string category)
+            => category != null && RecordCategories.TryGetValue(category, out var t) ? t() : KmhDisplayText.Inert(category ?? "", 60);
+
+        private static readonly System.Text.RegularExpressions.Regex RecordCount =
+            new System.Text.RegularExpressions.Regex(@"^([0-9][0-9.,]*) (kills|contracts|days|claimed|rep|members)$");
+
+        internal static string RecordDetail(string detail)
+        {
+            System.Text.RegularExpressions.Match m = RecordCount.Match(detail ?? "");
+            if (!m.Success) return KmhDisplayText.Inert(detail ?? "", 200);
+            string n = m.Groups[1].Value;
+            switch (m.Groups[2].Value)
+            {
+                case "kills":     return KmhText.Get("KMH_RecD_Kills", "{0} kills", n);
+                case "contracts": return KmhText.Get("KMH_RecD_Contracts", "{0} contracts", n);
+                case "days":      return KmhText.Get("KMH_RecD_Days", "{0} days", n);
+                case "claimed":   return KmhText.Get("KMH_RecD_Claimed", "{0} claimed", n);
+                case "rep":       return KmhText.Get("KMH_RecD_Rep", "{0} rep", n);
+                default:          return KmhText.Get("KMH_RecD_Members", "{0} members", n);
             }
         }
     }

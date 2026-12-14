@@ -20,12 +20,17 @@ namespace KMHPatch.SubProtocol
         // Declared only when the market hooks applied; otherwise the server would undo a placed delivery.
         public const string RwtMarket = "rwt_market";
 
+        // The client sends its own quest sites' tiles and draws everyone else's, so the server sends it their list.
+        public const string QuestSites = "quest_sites";
+
         // Sent verbatim; a server that does not know a token simply never asks for it.
         public static List<string> All
         {
             get
             {
-                var all = new List<string> { DurableNotifications, Features.Enforcement.EnforcementAdmission.Capability, SelfHydrates, LargePackets, RwtTransfers };
+                var all = new List<string> { DurableNotifications, Features.Enforcement.EnforcementAdmission.Capability, SelfHydrates, LargePackets, QuestSites };
+                // A game whose transfer hooks failed cannot answer announcements or confirm saves, so the server sends it RWT's way.
+                if (Patches.Patch_RwtTransfers.Applied) all.Add(RwtTransfers);
                 if (Patches.Patch_RwtMarket.Applied) all.Add(RwtMarket);
                 return all;
             }

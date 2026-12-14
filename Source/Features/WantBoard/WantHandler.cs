@@ -27,14 +27,14 @@ namespace KMHPatch.Features.WantBoard
                 allow_complex     = allowComplex,
                 allow_tainted     = allowTainted,
                 allow_damaged     = allowDamaged,
-            }, KmhOpId.For($"want.post|{itemDefName}|{qty}|{unitPriceMilli}")), "Posting want…");
+            }, KmhOpId.For($"want.post|{itemDefName}|{qty}|{unitPriceMilli}")), UI.KmhText.Get("KMH_Want_Posting", "Posting want…"));
 
         public static bool TryFulfill(long wantId, int qty)
             => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.WantFulfill, new { want_id = wantId, qty },
-                KmhOpId.For($"want.fulfill|{wantId}|{qty}")), $"Delivering {qty}…");
+                KmhOpId.For($"want.fulfill|{wantId}|{qty}")), UI.KmhText.Get("KMH_Want_Delivering", "Delivering {0}…", qty));
 
         public static bool TryCancel(long wantId)
-            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.WantCancel, new { want_id = wantId }), "Cancel sent");
+            => KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.WantCancel, new { want_id = wantId }), UI.KmhText.Get("KMH_Market_CancelSent", "Cancel request sent"));
 
         private static void OnSnapshot(KmhEnvelope env)
         {

@@ -16,9 +16,16 @@ namespace KMHPatch.Features.Global
             public volatile ModProfileDto Profile;
             public volatile ModComparison Comparison;
             public volatile string ErrorCode = "";
+            // Global did not answer (unreachable, 5xx, rate limited): no verdict on the list either way.
+            public volatile bool Transient;
             public int Failures;
             public DateTime RetryAtUtc;
         }
+
+        // A failed fetch is not an unpublished list: callers that compare lists wait for a real answer instead.
+        internal static bool Unanswered(Entry e) => e != null && !e.Pending && e.Profile == null && e.Transient;
+
+        internal static bool IsTransient(GlobalHttp.Result r) => r == null || r.Unreachable || r.RateLimited;
 
         // Backed off so a server whose profile route is down is not polled every frame.
         internal static TimeSpan RetryDelay(int failures)
@@ -87,6 +94,7 @@ namespace KMHPatch.Features.Global
                 catch (Exception ex)
                 {
                     entry.ErrorCode = "KMH-NET-001";
+                    entry.Transient = true;
                     KmhLog.Debug($"Global: mod profile fetch failed: {ex.Message}");
                 }
                 finally
@@ -103,7 +111,7 @@ namespace KMHPatch.Features.Global
             GlobalHttp.Result r = await GlobalHttp.GetAsync(
                 "/api/v1/directory/servers/" + Uri.EscapeDataString(serverId) + "/mod-profile", ct).ConfigureAwait(false);
 
-            if (!r.Ok) { entry.ErrorCode = r.ErrorCode ?? ""; return; }
+            if (!r.Ok) { entry.ErrorCode = r.ErrorCode ?? ""; entry.Transient = IsTransient(r); return; }
 
             ModProfileDto profile = ModProfileDto.Parse(r.Body);
             if (profile == null) { entry.ErrorCode = "KMH-SEC-503"; return; }

@@ -71,7 +71,7 @@ namespace KMHPatch.Features.Chat
             }
 
             e.State = State.Gone;
-            e.Reason = UI.KmhDisplayText.Inert(env.GetString("reason") ?? "no longer available", 160);
+            e.Reason = UI.KmhDisplayText.Inert(UI.KmhServerText.Localize(env.GetString("reason") ?? "no longer available"), 160);
             KmhLog.Debug($"Chat media: {reference} cannot be refreshed - {e.Reason}");
         }
 

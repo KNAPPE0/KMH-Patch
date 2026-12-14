@@ -37,7 +37,8 @@ namespace KMHPatch.Features.Enforcement
             // Read once: Apply agrees to exactly the list drawn here, even if a snapshot replaces it mid-frame.
             System.Collections.Generic.List<string> shown = EnforcementCache.ModOrder;
             string text = SummaryFor(shown);
-            float height = Text.CalcHeight(text, body.width - 18f);
+            // Measured narrower: 1.7 draws the bold mod ids and headings wider, and the last lines were cut off.
+            float height = Text.CalcHeight(text, body.width - 18f - DialogLayout.BoldWrapSlack);
             Rect view = new Rect(0f, 0f, body.width - 18f, Mathf.Max(height, body.height));
             Widgets.BeginScrollView(body, ref _scroll, view);
             Widgets.Label(view, text);

@@ -40,23 +40,23 @@ namespace KMHPatch.Patches
                 float y = inner.y;
 
                 UI.DialogLayout.LabelTrunc(new Rect(inner.x, y, inner.width, 22f), recovery
-                    ? "<color=#ff6b6b>Config enforcement needs recovery.</color>"
-                    : "<color=#f0c04f>A server's config profile is still applied.</color>");
+                    ? "<color=#ff6b6b>" + UI.KmhText.Get("KMH_EnfMenu_NeedsRecovery", "Config enforcement needs recovery.") + "</color>"
+                    : "<color=#f0c04f>" + UI.KmhText.Get("KMH_EnfMenu_StillApplied", "A server's config profile is still applied.") + "</color>");
                 y += 22f;
 
                 int enforced = EnforcementProfileApplier.EnforcedFiles().Count;
                 UI.DialogLayout.LabelTrunc(new Rect(inner.x, y, inner.width, 20f),
-                    $"<color=#b8b8b8>{enforced} file(s) enforced.</color>");
+                    "<color=#b8b8b8>" + UI.KmhText.Get("KMH_EnfMenu_FilesEnforced", "{0} file(s) enforced.", enforced) + "</color>");
                 y += 20f;
 
                 // Truncated to one line: the reason names a file and overflows this fixed panel.
                 UI.DialogLayout.LabelTrunc(new Rect(inner.x, y, inner.width, 20f), health switch
                 {
                     EnforcementProfileApplier.BaselineState.Verified =>
-                        $"<color=#7ddc7d>Your originals are backed up and verified ({backedUp} file(s)).</color>",
+                        "<color=#7ddc7d>" + UI.KmhText.Get("KMH_EnfMenu_BackupVerified", "Your originals are backed up and verified ({0} file(s)).", backedUp) + "</color>",
                     EnforcementProfileApplier.BaselineState.None =>
-                        $"<color=#b8b8b8>No personal backup: {why}.</color>",
-                    _ => $"<color=#ff6b6b>The personal backup is damaged: {why}.</color>",
+                        "<color=#b8b8b8>" + UI.KmhText.Get("KMH_EnfMenu_NoBackup", "No personal backup: {0}.", why) + "</color>",
+                    _ => "<color=#ff6b6b>" + UI.KmhText.Get("KMH_EnfMenu_BackupDamaged", "The personal backup is damaged: {0}.", why) + "</color>",
                 });
                 y += 24f;
 
@@ -75,12 +75,12 @@ namespace KMHPatch.Patches
                     return;
                 }
 
-                if (Widgets.ButtonText(button, "Restore my original configs"))
+                if (Widgets.ButtonText(button, UI.KmhText.Get("KMH_Settings_RestoreConfigs", "Restore my original configs")))
                 {
                     Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                        $"Restore your {backedUp} personal config file(s) and remove the server profile?\n\n" +
-                        "Files the server profile added are removed; files it replaced go back to your own. " +
-                        "RimWorld will restart. (It re-applies if you rejoin an enforcing server.)"
+                        UI.KmhText.Get("KMH_EnfMenu_RestoreConfirm", "Restore your {0} personal config file(s) and remove the server profile?", backedUp) + "\n\n"
+                        + UI.KmhText.Get("KMH_EnfMenu_RestoreConfirmBody", "Files the server profile added are removed; files it replaced go back to your own. " +
+                        "RimWorld will restart. (It re-applies if you rejoin an enforcing server.)")
                         + (EnforcementProfileApplier.RestoresModList
                             ? "\n\n" + UI.KmhText.Get("KMH_Enf_RestoreAlsoModList", "Your own mod list from before a server changed it is put back too, unless you have changed it yourself since.")
                             : ""),
@@ -105,8 +105,8 @@ namespace KMHPatch.Patches
         // Every restore button says so when it fails: a silent failure reads as "nothing happened".
         internal static void ShowRestoreFailed()
             => Find.WindowStack.Add(new Dialog_MessageBox(
-                "Your personal configs could not be restored. Nothing was changed.\n\n" +
-                "The Colony Nexus log has the reason. Your backup is in ConfigKMH_Originals next to Config."));
+                UI.KmhText.Get("KMH_EnfMenu_RestoreFailed", "Your personal configs could not be restored. Nothing was changed.") + "\n\n"
+                + UI.KmhText.Get("KMH_EnfMenu_RestoreFailedBody", "The Colony Nexus log has the reason. Your backup is in ConfigKMH_Originals next to Config.")));
 
         // Once per boot at the menu: a damaged copy of the player's mod list, then a server's settings still applied.
         private static void BootPrompts(bool applied, bool recovery)

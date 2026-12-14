@@ -72,14 +72,16 @@ To update, let Steam update the Workshop copy, or replace the folder and restart
 
 | RimWorld | RimWorld Together | Status |
 |:--|:--|:--|
-| 1.7 | 26.11.21.1 | Tested with v1.4.0.1; what the official servers run |
-| 1.7 | 26.11.2.1 or 26.10.20.1 | Supported |
-| 1.6 | 26.10.15.1 | Tested with v1.4.0.1 |
+| 1.7 | 26.11.21.1 | Tested with v1.4.0.1 rel-308 in real games; what the official servers run |
+| 1.7 | 26.11.2.1 | Tested with v1.4.0.1 rel-308 in the server's in-process checks |
+| 1.7 | 26.10.20.1 | Supported, not tested for this build |
+| 1.6 | 26.10.15.1 | Tested with v1.4.0.1 rel-308 |
 
 - Your RimWorld Together must be the same release as the server's; the browser shows each server's versions before you
   join. Below 26.5.24.1 Colony Nexus does not start and says why, leaving RimWorld Together running normally.
-- A v1.4.0.1 server admits only v1.4.0.1 players and asks an older copy to update. v1.4.0.1 still speaks protocol v3,
-  so once you are signed in it also plays on v1.4.0 and v1.3.1.x servers.
+- Colony Nexus v1.4.0.1 (exact build rel-308) speaks protocol v4, so servers and players must both be on it. A server
+  asks an older copy of the mod to update through the Steam Workshop; on an older server, the mod asks you to have its
+  owner update. This is separate from saves, which stay compatible both ways.
 - On RimWorld Together 26.6.23.1 and newer, Colony Nexus talks to the server over its own port (the API transport, on
   by default), because RimWorld Together's chat is not a reliable carrier there.
 

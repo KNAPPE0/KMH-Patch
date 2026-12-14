@@ -134,6 +134,9 @@ namespace KMHPatch
         // Its own level, not ChatNotifyServer's: server chat is quiet because it is busy, which says nothing about Global.
         public int  ChatNotifyGlobal = 1;
 
+        // Global Chat read through this send time (ticks), so lines that came while the game was closed are unread at launch.
+        public long GlobalChatReadThrough = 0;
+
         public bool ShowPerfOverlay = false;
 
         public bool AnimatedVisuals = true;
@@ -229,6 +232,7 @@ namespace KMHPatch
             Scribe_Values.Look(ref ChatNotifyGuild,            "ChatNotifyGuild",            defaultValue: 1);
             Scribe_Values.Look(ref ChatNotifyDm,               "ChatNotifyDm",               defaultValue: 2);
             Scribe_Values.Look(ref ChatNotifyGlobal,           "ChatNotifyGlobal",           defaultValue: 1);
+            Scribe_Values.Look(ref GlobalChatReadThrough,      "GlobalChatReadThrough",      defaultValue: 0L);
             Scribe_Values.Look(ref ShowPerfOverlay,            "ShowPerfOverlay",            defaultValue: false);
             Scribe_Values.Look(ref AnimatedVisuals,            "AnimatedVisuals",            defaultValue: true);
             Scribe_Values.Look(ref ReduceMotion,               "ReduceMotion",               defaultValue: false);

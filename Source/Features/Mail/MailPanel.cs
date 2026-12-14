@@ -208,10 +208,11 @@ namespace KMHPatch.Features.Mail
                 GUI.color = old;
                 return ry + 24f;
             }
-            if (sel.AttachState == 3)   // refunded / withdrawn
+            if (sel.AttachState == 3)   // refunded, withdrawn, or burned by a sender reset: the server marks all three alike
             {
                 GUI.color = DialogLayout.MutedColor;
-                DialogLayout.LabelTrunc(new Rect(inner.x, ry + 4f, inner.width, 20f), "Attachment returned to sender.");
+                DialogLayout.LabelTrunc(new Rect(inner.x, ry + 4f, inner.width, 20f), KmhText.Get("KMH_Mail_AttachWithdrawn",
+                    "Attachment withdrawn - returned to the sender, or removed when the sender's data was reset."));
                 GUI.color = old;
                 return ry + 24f;
             }
@@ -223,14 +224,18 @@ namespace KMHPatch.Features.Mail
             if (m.HasItems)
             {
                 GUI.color = DialogLayout.MutedColor;
-                DialogLayout.LabelTrunc(new Rect(inner.x, ry, inner.width, 18f), ItemsLine(m));
+                Rect r = new Rect(inner.x, ry, inner.width, 18f);
+                DialogLayout.LabelTrunc(r, ItemsLine(m, ",  "));
+                if (Mouse.IsOver(r)) TooltipHandler.TipRegion(r, ItemsLine(m, "\n"));
                 GUI.color = restore;
                 ry += 20f;
             }
             if (m.HasGear)
             {
                 GUI.color = new Color(0.72f, 0.82f, 1f);
-                DialogLayout.LabelTrunc(new Rect(inner.x, ry, inner.width, 18f), GearLine(m));
+                Rect r = new Rect(inner.x, ry, inner.width, 18f);
+                DialogLayout.LabelTrunc(r, GearLine(m, ",  "));
+                if (Mouse.IsOver(r)) TooltipHandler.TipRegion(r, GearLine(m, "\n"));
                 GUI.color = restore;
                 ry += 20f;
             }
@@ -248,21 +253,23 @@ namespace KMHPatch.Features.Mail
             return parts.Count > 0 ? string.Join(" + ", parts) : "attachment";
         }
 
-        private static string ItemsLine(MailMessage sel)
+        private static string ItemsLine(MailMessage sel, string sep)
         {
             List<string> parts = new List<string>();
             if (sel.AttachedItems != null)
-                foreach (KeyValuePair<string, int> kv in sel.AttachedItems) parts.Add($"{ItemLabels.ResolveLabel(kv.Key)} x{kv.Value}");
-            return string.Join(",  ", parts);
+                foreach (KeyValuePair<string, int> kv in sel.AttachedItems)
+                    parts.Add($"{ItemLabels.ResolveLabel(kv.Key)}{UI.KmhItemFactsText.Brief(kv.Key, UI.KmhItemFactsText.ForPlainKey(kv.Key))} x{kv.Value}");
+            return string.Join(sep, parts);
         }
 
-        private static string GearLine(MailMessage sel)
+        private static string GearLine(MailMessage sel, string sep)
         {
             List<string> parts = new List<string>();
             if (sel.AttachedPayloads != null)
                 foreach (KMHPatch.Items.KmhThingPayload p in sel.AttachedPayloads)
-                    if (p != null) parts.Add(string.IsNullOrEmpty(p.DisplayLabel) ? ItemLabels.ResolveLabel(p.DefName) : p.DisplayLabel);
-            return string.Join(",  ", parts);
+                    if (p != null) parts.Add((string.IsNullOrEmpty(p.DisplayLabel) ? ItemLabels.ResolveLabel(p.DefName) : p.DisplayLabel)
+                                             + UI.KmhItemFactsText.Brief(p.DefName, p.Facts));
+            return string.Join(sep, parts);
         }
 
         private void Select(MailMessage m)

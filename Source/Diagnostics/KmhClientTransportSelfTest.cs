@@ -169,6 +169,33 @@ namespace KMHPatch.Diagnostics
                           + string.Join(", ", handed.ConvertAll(e => e.Kind).ToArray()));
             });
 
+            // Mutations: drop the open-time size check (wide stays open), or the received == declared check (allocates).
+            Check("Client transport: a transfer declaring more than its chunks can carry, or shorter than declared, is refused without allocating its size", () =>
+            {
+                System.Reflection.MethodInfo m = typeof(GC).GetMethod("GetAllocatedBytesForCurrentThread", Type.EmptyTypes);
+                if (m == null) return (false, KmhSelfTestResult.SkipPrefix + "this runtime cannot count allocations");
+                var Alloc = (Func<long>)Delegate.CreateDelegate(typeof(Func<long>), m);
+                KmhEnvelope Frag(string tid, int i, int n, long len) => new KmhEnvelope(KmhFragments.Kind,
+                    new { tid, kind = "k", i, n, len, hash = "x", data = Convert.ToBase64String(new byte[8]) });
+                var wide = new KmhFragments.Assembler();
+                KmhEnvelope wideGot = wide.Accept(Frag("wide", 0, 2, KmhFragments.MaxTransferBytes));
+                bool wideRefused = wideGot == null && wide.OpenTransfers == 0;
+                // Warmed first and declared large: a 1.7 runtime's first-call overhead (~90 KB) must not hide or fake the buffer.
+                var warm = new KmhFragments.Assembler();
+                warm.Accept(Frag("warm", 0, 2, 2 * KmhFragments.RawChunkBytes)); warm.Accept(Frag("warm", 1, 2, 2 * KmhFragments.RawChunkBytes));
+                const int n = 32;
+                long declared = (long)n * KmhFragments.RawChunkBytes;
+                var parts = new KmhEnvelope[n];
+                for (int i = 0; i < n; i++) parts[i] = Frag("short", i, n, declared);
+                var shortOne = new KmhFragments.Assembler();
+                long before = Alloc();
+                KmhEnvelope shortGot = null;
+                foreach (KmhEnvelope p in parts) shortGot = shortOne.Accept(p) ?? shortGot;
+                long allocated = Alloc() - before;
+                bool ok = wideRefused && shortGot == null && shortOne.OpenTransfers == 0 && allocated < declared / 4;
+                return (ok, $"8 MiB over 2 chunks refused at open: {wideRefused}; short transfer declaring {declared} bytes allocated {allocated} (want < {declared / 4})");
+            });
+
             Check("Held replies: a reply naming its content is kept as it arrived; \"unchanged\" replays it with the new revision; a copy not held asks again", () =>
             {
                 const string board = "kmh.selftest.held.snapshot", ask = "kmh.selftest.held.request";

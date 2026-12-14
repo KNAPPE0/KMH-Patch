@@ -12,21 +12,21 @@ namespace KMHPatch.Features.Roadworks
                                    out List<PlanetTile> route, out string reason)
         {
             route = null; reason = null;
-            if (!from.Valid || !to.Valid) { reason = "Pick a tile on this planet."; return false; }
-            if (from == to) { reason = "Pick a tile away from the site."; return false; }
+            if (!from.Valid || !to.Valid) { reason = UI.KmhText.Get("KMH_Road_PickOnPlanet", "Pick a tile on this planet."); return false; }
+            if (from == to) { reason = UI.KmhText.Get("KMH_Road_PickAway", "Pick a tile away from the site."); return false; }
             // A cross-layer key would name two unconnected places.
-            if (from.LayerId() != to.LayerId()) { reason = "A road cannot run between planet layers."; return false; }
+            if (from.LayerId() != to.LayerId()) { reason = UI.KmhText.Get("KMH_Road_CrossLayer", "A road cannot run between planet layers."); return false; }
 
             List<PlanetTile> nodes = FindNodes(from, to);
-            if (nodes == null || nodes.Count < 2) { reason = "No overland route to that tile."; return false; }
+            if (nodes == null || nodes.Count < 2) { reason = UI.KmhText.Get("KMH_Road_NoRoute", "No overland route to that tile."); return false; }
             if (nodes.Count - 1 > maxSegments)
-            { reason = $"That route is too long ({nodes.Count - 1} segments, max {maxSegments})."; return false; }
+            { reason = KmhRoadQuote.TooLong(nodes.Count - 1, maxSegments); return false; }
 
             // Re-checked: a gap would key a segment between tiles that do not touch, and the server cannot catch it.
             WorldGrid grid = Find.WorldGrid;
             for (int i = 0; i + 1 < nodes.Count; i++)
                 if (grid == null || !grid.IsNeighbor(nodes[i], nodes[i + 1]))
-                { reason = "That route skips a tile - try a nearer destination."; return false; }
+                { reason = UI.KmhText.Get("KMH_Road_SkipsTile", "That route skips a tile - try a nearer destination."); return false; }
 
             route = nodes;
             return true;

@@ -83,23 +83,23 @@ namespace KMHPatch.Features.Sites
 
         public override string GetInspectString()
         {
-            string s = KmhMarkerArt.IsOutpost(Entry) ? "Frontier outpost" : "Production site";
+            string s = KmhMarkerArt.IsOutpost(Entry) ? KmhText.Get("KMH_Marker_FrontierOutpost", "Frontier outpost") : KmhText.Get("KMH_Marker_ProductionSite", "Production site");
 
             string archetype = KmhMarkerArt.ArchetypeWord(Entry?.Archetype);
-            if (archetype.Length > 0) s += $"\nType: {archetype}";
+            if (archetype.Length > 0) s += "\n" + KmhText.Get("KMH_Marker_Type", "Type: {0}", archetype);
 
             if (KmhMarkerArt.IsOutpost(Entry))
             {
                 string state = KmhMarkerArt.StateWord(Entry.OutpostState);
-                if (state.Length > 0) s += $"\nState: {state}";
-                if (Entry.CanClaim) s += "\n<color=#FFD65C>You can claim this location.</color>";
-                if (!string.IsNullOrEmpty(Entry.CapturedBy)) s += $"\nTaken by: {KmhDisplayText.GuildName(Entry.CapturedBy)}";
+                if (state.Length > 0) s += "\n" + KmhText.Get("KMH_Marker_State", "State: {0}", state);
+                if (Entry.CanClaim) s += "\n<color=#FFD65C>" + KmhText.Get("KMH_Marker_CanClaim", "You can claim this location.") + "</color>";
+                if (!string.IsNullOrEmpty(Entry.CapturedBy)) s += "\n" + KmhText.Get("KMH_Marker_TakenBy", "Taken by: {0}", KmhDisplayText.GuildName(Entry.CapturedBy));
             }
 
-            if (!string.IsNullOrEmpty(SiteItem))  s += $"\nProduces: {SiteItem}";
-            if (!string.IsNullOrEmpty(SiteOwner)) s += $"\nOwner: {SiteOwner}";
-            if (Entry != null && Entry.Stability < 100) s += $"\nCondition: {Entry.Stability}%";
-            s += $"\nWorkers: {SiteWorkers}/{SiteMaxWorkers}";
+            if (!string.IsNullOrEmpty(SiteItem))  s += "\n" + KmhText.Get("KMH_Marker_Produces", "Produces: {0}", SiteItem);
+            if (!string.IsNullOrEmpty(SiteOwner)) s += "\n" + KmhText.Get("KMH_Marker_Owner", "Owner: {0}", SiteOwner);
+            if (Entry != null && Entry.Stability < 100) s += "\n" + KmhText.Get("KMH_Marker_Condition", "Condition: {0}%", Entry.Stability);
+            s += "\n" + KmhText.Get("KMH_Marker_Workers", "Workers: {0}/{1}", SiteWorkers, SiteMaxWorkers);
             return s;
         }
 
@@ -107,8 +107,8 @@ namespace KMHPatch.Features.Sites
         {
             yield return new Command_Action
             {
-                defaultLabel = "Manage sites",
-                defaultDesc  = "Open the Sites dialog to join as a worker, set the reward destination, or cancel.",
+                defaultLabel = KmhText.Get("KMH_Marker_ManageSites", "Manage sites"),
+                defaultDesc  = KmhText.Get("KMH_Marker_ManageSitesDesc", "Open the Sites dialog to join as a worker, set the reward destination, or cancel."),
                 icon         = KMHTextures.Sites ?? BaseContent.BadTex,
                 action       = () => Find.WindowStack.Add(new Dialog_KMHSites())
             };

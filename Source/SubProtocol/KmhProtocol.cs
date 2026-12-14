@@ -3,7 +3,8 @@ namespace KMHPatch.SubProtocol
     internal static class KmhProtocol
     {
         // Bump when the wire format changes incompatibly; a mismatched peer is refused rather than half-used.
-        public const int CurrentVersion = 3;
+        // v4 (rel-308): mandatory sign-in and the new admission; v3 peers (v1.4.0, rel-307) are refused with update text.
+        public const int CurrentVersion = 4;
 
         // Reports the true build and gates nothing: compatibility is capability-based, and the wire rides CurrentVersion.
         public const string BuildVersion = "1.4.0";
@@ -12,7 +13,7 @@ namespace KMHPatch.SubProtocol
         public const string DisplayVersion = "1.4.0.1";
 
         // Lets a player confirm which client DLL is loaded, since a stale install is the usual "fix not showing" cause.
-        public const string UiBuildTag = "rel-307";
+        public const string UiBuildTag = "rel-308";
 
         // Sent in the hello ack and in reports, so a server names the exact build behind a version.
         public const string ClientBuild = DisplayVersion + "+" + UiBuildTag;
@@ -45,6 +46,7 @@ namespace KMHPatch.SubProtocol
             public const string DeliveryAck = "kmh.delivery.ack";    // client -> server
             public const string RwtTransferAck   = "kmh.rwt.transfer.ack";   // client -> server
             public const string RwtTransferReady = "kmh.rwt.transfer.ready"; // client -> server
+            public const string RwtTransferAnnounce = "kmh.rwt.transfer.announce"; // server -> client
             public const string RwtMarketPlacing = "kmh.rwt.market.placing"; // client -> server, always on the RWT connection
 
             // Batch of notices that piled up while offline; delivered once on login, shown as letters.
@@ -242,6 +244,9 @@ namespace KMHPatch.SubProtocol
             public const string ChatRoster       = "kmh.chat.roster";          // server -> client (online, offline)
             public const string VideoResolve       = "kmh.chat.video.resolve";        // client -> server (watch_url, height)
             public const string VideoResolved      = "kmh.chat.video.resolved";       // server -> client (watch_url, port, video, audio, reason)
+            public const string VideoPrepare       = "kmh.chat.video.prepare";        // client -> server (link, ref, profile, height)
+            public const string VideoPrepared      = "kmh.chat.video.prepared";       // server -> client (link, port, video, thumb, ext, seconds, width, height, audio, title, reason)
+            public const string VideoProgress      = "kmh.chat.video.progress";       // server -> client (link, stage, percent)
 
             public const string SiteRequest         = "kmh.site.request";           // client -> server
             public const string SiteSnapshot        = "kmh.site.snapshot";          // server -> client
@@ -269,6 +274,10 @@ namespace KMHPatch.SubProtocol
             public const string RoadworksSnapshot   = "kmh.roadworks.snapshot";     // server -> client
             public const string RoadworksStart      = "kmh.roadworks.start";        // client -> server (route + tier, charges silver)
             public const string RoadworksCancel     = "kmh.roadworks.cancel";       // client -> server (refunds unbuilt segments)
+
+            public const string QuestSiteRequest    = "kmh.questsite.request";      // client -> server
+            public const string QuestSiteSnapshot   = "kmh.questsite.snapshot";     // server -> client (owner + layer + tile, nothing more)
+            public const string QuestSiteSync       = "kmh.questsite.sync";         // client -> server (the owner's whole list)
 
             // The server accumulates the union, so friendly names work for items its own headless build has no def for.
             public const string ItemLabels             = "kmh.item_labels";              // client -> server

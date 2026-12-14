@@ -31,7 +31,7 @@ namespace KMHPatch.Features.Sites
             List<WorldObject> list = ListField.GetValue(__instance) as List<WorldObject>;
             if (list == null) return;
             for (int i = list.Count - 1; i >= 0; i--)
-                if (list[i] is KMHSiteWorldObject || list[i] is Guilds.KMHGuildHallWorldObject)
+                if (list[i] is KMHSiteWorldObject || list[i] is Guilds.KMHGuildHallWorldObject || list[i] is KMHQuestSiteWorldObject)
                 { _pulled.Add(list[i]); list.RemoveAt(i); }
         }
 

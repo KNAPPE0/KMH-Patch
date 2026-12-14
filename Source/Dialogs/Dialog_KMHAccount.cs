@@ -43,6 +43,7 @@ namespace KMHPatch.Dialogs
             base.PreOpen();
             KmhAccountClient.Refresh();
             KmhUsernameClient.Refresh();
+            KmhDiscordLinkClient.RefreshOnOpen();
             _wasLinked = KmhAccountClient.State == AccountState.Linked;
         }
 
@@ -50,7 +51,7 @@ namespace KMHPatch.Dialogs
         public override void PostClose()
         {
             base.PostClose();
-            KmhAccountClient.Cancel();
+            KmhAccountClient.CloseWithFinalPoll();
         }
 
         private bool _wasLinked;
@@ -64,7 +65,6 @@ namespace KMHPatch.Dialogs
 
         protected override void DrawContents(Rect inRect)
         {
-            KmhAccountClient.Tick();
             FollowLink();
 
             if (KmhScroll.NewFrame(ref _lastScrollFrame)) _viewHeight = _measuredHeight;
@@ -91,7 +91,7 @@ namespace KMHPatch.Dialogs
                 Text.Font = GameFont.Small;
 
                 listing.Gap(4f);
-                listing.Label($"<color=#9AA4B2>Directory: {DirectoryLabel()}</color>");
+                listing.Label("<color=#9AA4B2>" + KmhText.Get("KMH_AccountUi_Directory", "Directory: {0}", DirectoryLabel()) + "</color>");
                 listing.GapLine(10f);
 
                 // All links before the settings.
@@ -113,7 +113,7 @@ namespace KMHPatch.Dialogs
         }
 
         private static string DirectoryLabel()
-            => GlobalHttp.IsOfficial ? "Official Colony Nexus Global" : GlobalHttp.BaseUrl;
+            => GlobalHttp.IsOfficial ? KmhText.Get("KMH_AccountUi_OfficialGlobal", "Official Colony Nexus Global") : GlobalHttp.BaseUrl;
 
         // The same answer the Federation window gives, so a signed-in player is never told to sign in.
         private static void DrawServerVerification(Listing_Standard listing)
@@ -167,8 +167,8 @@ namespace KMHPatch.Dialogs
 
             if (KmhPrivacyClient.State == PrivacyState.Unavailable)
             {
-                listing.Label("<color=#9AA4B2>Colony Nexus Global cannot be reached, so your privacy settings cannot be "
-                            + "shown or changed right now. They are unchanged.</color>");
+                listing.Label("<color=#9AA4B2>" + KmhText.Get("KMH_AccountUi_PrivacyUnreachable", "Colony Nexus Global cannot be reached, so your privacy settings cannot be "
+                            + "shown or changed right now. They are unchanged.") + "</color>");
                 if (!KmhPrivacyClient.Busy && listing.ButtonText(KmhText.Get("KMH_Account_TryAgain", "Try again"))) KmhPrivacyClient.Load();
                 return;
             }
@@ -178,25 +178,25 @@ namespace KMHPatch.Dialogs
                 return;
             }
 
-            AudienceRow(listing, "Show me online to", KmhPrivacyClient.PresenceVisibility, false,
+            AudienceRow(listing, KmhText.Get("KMH_AccountUi_ShowOnlineTo", "Show me online to"), KmhPrivacyClient.PresenceVisibility, false,
                 KmhPrivacyClient.SetPresenceVisibility);
 
             bool showServer = KmhPrivacyClient.ShowServer;
             listing.CheckboxLabeled(KmhText.Get("KMH_Account_AlsoShowWhichServer", "Also show which server I am on"), ref showServer,
-                "Separate from being shown as online. Turn this off to appear online without saying where.");
+                KmhText.Get("KMH_AccountUi_ShowServerTip", "Separate from being shown as online. Turn this off to appear online without saying where."));
             if (showServer != KmhPrivacyClient.ShowServer) KmhPrivacyClient.SetShowServer(showServer);
 
-            AudienceRow(listing, "Friend requests from", KmhPrivacyClient.FriendRequests, true,
+            AudienceRow(listing, KmhText.Get("KMH_AccountUi_FriendRequestsFrom", "Friend requests from"), KmhPrivacyClient.FriendRequests, true,
                 KmhPrivacyClient.SetFriendRequests);
 
-            AudienceRow(listing, "Direct messages from", KmhPrivacyClient.DirectMessages, false,
+            AudienceRow(listing, KmhText.Get("KMH_AccountUi_DmsFrom", "Direct messages from"), KmhPrivacyClient.DirectMessages, false,
                 KmhPrivacyClient.SetDirectMessages);
 
             bool steam = KmhPrivacyClient.SteamDiscovery;
             listing.CheckboxLabeled(
                 KmhText.Get("KMH_Account_SteamDiscovery", "Let my Steam friends find me on Colony Nexus"), ref steam,
-                "Matches you with Steam friends who also have this on. Only your Steam friend ids are sent, never "
-                + "names. Turning it off removes the friends it added and forgets the list.");
+                KmhText.Get("KMH_AccountUi_SteamDiscoveryTip", "Matches you with Steam friends who also have this on. Only your Steam friend ids are sent, never "
+                + "names. Turning it off removes the friends it added and forgets the list."));
             if (steam != KmhPrivacyClient.SteamDiscovery) KmhPrivacyClient.SetSteamDiscovery(steam);
         }
 
@@ -220,9 +220,9 @@ namespace KMHPatch.Dialogs
 
         private static string AudienceLabel(string audience)
         {
-            if (audience == KmhPrivacyClient.Everyone) return "Everyone";
-            if (audience == KmhPrivacyClient.Friends) return "Friends only";
-            return "No one";
+            if (audience == KmhPrivacyClient.Everyone) return KmhText.Get("KMH_AccountUi_Everyone", "Everyone");
+            if (audience == KmhPrivacyClient.Friends) return KmhText.Get("KMH_AccountUi_FriendsOnly", "Friends only");
+            return KmhText.Get("KMH_AccountUi_NoOne", "No one");
         }
 
         private void DrawUsername(Listing_Standard listing)
@@ -245,7 +245,7 @@ namespace KMHPatch.Dialogs
                     {
                         listing.Label($"<b>{KmhUsernameClient.Username}</b>");
                         if (!KmhUsernameClient.CanChange)
-                            listing.Label($"<color=#9AA4B2>Changeable again on {KmhUsernameClient.ChangeAllowedText()}.</color>");
+                            listing.Label("<color=#9AA4B2>" + KmhText.Get("KMH_AccountUi_ChangeableOn", "Changeable again on {0}.", KmhUsernameClient.ChangeAllowedText()) + "</color>");
                     }
                     else
                     {
@@ -253,7 +253,8 @@ namespace KMHPatch.Dialogs
                     }
 
                     listing.Gap(6f);
-                    if (listing.ButtonText(KmhUsernameClient.HasUsername ? "Change username" : "Choose a username"))
+                    if (listing.ButtonText(KmhUsernameClient.HasUsername ? KmhText.Get("KMH_AccountUi_ChangeUsername", "Change username")
+                                                                         : KmhText.Get("KMH_AccountUi_ChooseUsername", "Choose a username")))
                         Dialog_KMHUsername.Open();
 
                     // Offered even on rename cooldown: releasing takes nothing from anyone and frees an abandoned handle.
@@ -283,7 +284,7 @@ namespace KMHPatch.Dialogs
                     break;
 
                 case AccountState.Linked:
-                    listing.Label($"Linked as <b>{Name()}</b>");
+                    listing.Label(KmhText.Get("KMH_AccountUi_LinkedAs", "Linked as <b>{0}</b>", Name()));
                     DrawPlayerId(listing.GetRect(28f), KmhAccountClient.PlayerGlobalId);
                     if (Features.Friends.KmhFriendsClient.MyCode == null) Features.Friends.KmhFriendsClient.FetchCode();
                     else if (Features.Friends.KmhFriendsClient.MyCode.Length > 0) DrawFriendCode(listing.GetRect(28f), Features.Friends.KmhFriendsClient.MyCode);
@@ -293,7 +294,8 @@ namespace KMHPatch.Dialogs
                         Dialog_KMHFriends.Open();
                     if (!KmhAccountClient.Busy && listing.ButtonText(KmhText.Get("KMH_Account_UnlinkSteam", "Unlink Steam")))
                         Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
-                            "Unlink this Steam account from Colony Nexus?\n\nYour progress on each server is kept. You will need to link again to be recognised as the same player.",
+                            KmhText.Get("KMH_AccountUi_UnlinkSteamConfirm", "Unlink this Steam account from Colony Nexus?")
+                            + "\n\n" + KmhText.Get("KMH_AccountUi_UnlinkSteamBody", "Your progress on each server is kept. You will need to link again to be recognised as the same player."),
                             KmhAccountClient.Unlink, destructive: true));
                     // Unlink revokes only this machine's credential; this also kills copies on PCs the player no longer has.
                     if (!KmhAccountClient.Busy && listing.ButtonText(KmhText.Get("KMH_Account_SignOutEverywhere",
@@ -316,7 +318,7 @@ namespace KMHPatch.Dialogs
 
                 case AccountState.Expired:
                     listing.Label(KmhText.Get("KMH_Account_ThatCodeExpiredBefore", "<color=#f0c04f>That code expired before it was used.</color>"));
-                    DrawLinkButton(listing, "Get a new code");
+                    DrawLinkButton(listing, KmhText.Get("KMH_AccountUi_GetNewCode", "Get a new code"));
                     break;
 
                 // Also reached when this copy's own reply was lost in transit, so it must not blame another copy.
@@ -326,7 +328,7 @@ namespace KMHPatch.Dialogs
                     listing.Label(KmhText.Get("KMH_Account_CodeAlreadyUsedWhy",
                         "<color=#9AA4B2>Either another copy of the game claimed it, or the reply to this one was "
                       + "lost. Nothing is linked yet - start over and approve a new code.</color>"));
-                    DrawLinkButton(listing, "Start over");
+                    DrawLinkButton(listing, KmhText.Get("KMH_AccountUi_StartOver", "Start over"));
                     break;
 
                 // The credential is kept for the Steam account that owns it, but this copy must not act as that player.
@@ -351,7 +353,7 @@ namespace KMHPatch.Dialogs
                 case AccountState.GlobalUnavailable:
                     listing.Label(KmhText.Get("KMH_Account_KmhGlobalCouldNot", "<color=#f0c04f>Colony Nexus Global could not be reached.</color>"));
                     listing.Label(KmhText.Get("KMH_Account_YourLinkIsUnaffected", "<color=#9AA4B2>Your link is unaffected - try again when you are back online.</color>"));
-                    if (KmhAccountClient.RetryIsRelink) DrawLinkButton(listing, "Try again");
+                    if (KmhAccountClient.RetryIsRelink) DrawLinkButton(listing, KmhText.Get("KMH_Account_TryAgain", "Try again"));
                     else if (!KmhAccountClient.Busy)
                     {
                         listing.Gap(6f);
@@ -360,16 +362,16 @@ namespace KMHPatch.Dialogs
                     break;
 
                 case AccountState.Failed:
-                    listing.Label($"<color=#f0c04f>Linking failed{Code()}.</color>");
+                    listing.Label("<color=#f0c04f>" + KmhText.Get("KMH_AccountUi_LinkFailed", "Linking failed{0}.", Code()) + "</color>");
                     string why = WhyLinkFailed(KmhAccountClient.ErrorCode);
                     if (why.Length > 0) listing.Label($"<color=#9AA4B2>{why}</color>");
-                    DrawLinkButton(listing, "Try again");
+                    DrawLinkButton(listing, KmhText.Get("KMH_Account_TryAgain", "Try again"));
                     break;
 
                 default:
                     listing.Label(KmhText.Get("KMH_Account_NotLinked", "Not linked"));
                     listing.Label(KmhText.Get("KMH_Account_LinkingProvesYouAre", "<color=#9AA4B2>Linking proves you are the same player on every Colony Nexus server, so your name and history follow you.</color>"));
-                    DrawLinkButton(listing, "Link Steam");
+                    DrawLinkButton(listing, KmhText.Get("KMH_AccountUi_LinkSteam", "Link Steam"));
                     break;
             }
         }
@@ -388,14 +390,15 @@ namespace KMHPatch.Dialogs
 
             listing.Gap(6f);
             long left = KmhAccountClient.SecondsLeft;
-            listing.Label($"<color=#9AA4B2>Sign in with Steam at {KmhAccountClient.LinkUrl}\nWaiting... expires in {left / 60}:{left % 60:00}</color>");
+            listing.Label("<color=#9AA4B2>" + KmhText.Get("KMH_AccountUi_SignInAt", "Sign in with Steam at {0}", KmhAccountClient.LinkUrl) + "\n"
+                        + KmhText.Get("KMH_AccountUi_WaitingExpires", "Waiting... expires in {0}", $"{left / 60}:{left % 60:00}") + "</color>");
 
             listing.Gap(6f);
             if (listing.ButtonText(KmhText.Get("KMH_Account_OpenSteamLink", "Open Steam link"))) OpenLinkPage();
             listing.Gap(4f);
-            if (listing.ButtonText(KmhText.Get("KMH_Account_CopyLink", "Copy link"))) CopyToClipboard(KmhAccountClient.DeepLink, "Link copied.");
+            if (listing.ButtonText(KmhText.Get("KMH_Account_CopyLink", "Copy link"))) CopyToClipboard(KmhAccountClient.DeepLink, KmhText.Get("KMH_AccountUi_LinkCopied", "Link copied."));
             listing.Gap(4f);
-            if (listing.ButtonText(KmhText.Get("KMH_Account_CopyCode", "Copy code"))) CopyToClipboard(KmhAccountClient.Code, "Code copied.");
+            if (listing.ButtonText(KmhText.Get("KMH_Account_CopyCode", "Copy code"))) CopyToClipboard(KmhAccountClient.Code, KmhText.Get("KMH_AccountUi_CodeCopied", "Code copied."));
             listing.Gap(4f);
             if (listing.ButtonText(KmhText.Get("KMH_Account_Cancel", "Cancel"))) KmhAccountClient.CancelToIdle();
         }
@@ -414,6 +417,8 @@ namespace KMHPatch.Dialogs
         public override void WindowUpdate()
         {
             base.WindowUpdate();
+            // Once a frame; a draw runs once per GUI event, which made the interval a fraction of its intent.
+            KmhAccountClient.Tick();
             // Opened from the main thread once the code exists, so the browser lands on a page that can be completed.
             if (!_openBrowserWhenReady || KmhAccountClient.State != AccountState.Waiting) return;
             _openBrowserWhenReady = false;
@@ -433,14 +438,14 @@ namespace KMHPatch.Dialogs
             string url = KmhAccountClient.DeepLink;
             if (string.IsNullOrEmpty(url)) return;
             try { Application.OpenURL(url); }
-            catch (Exception) { Messages.Message("Could not open a browser - use Copy link.", MessageTypeDefOf.RejectInput, false); }
+            catch (Exception) { Messages.Message(KmhText.Get("KMH_AccountUi_NoBrowser", "Could not open a browser - use Copy link."), MessageTypeDefOf.RejectInput, false); }
         }
 
         // Global only ever proved a SteamID64, so the readable name comes from Steam on this machine.
         private static string Name()
         {
             if (KmhAccountClient.DisplayName.Length > 0) return KmhAccountClient.DisplayName;
-            return KmhSteamPersona.Known ? KmhSteamPersona.Name : "your Steam account";
+            return KmhSteamPersona.Known ? KmhSteamPersona.Name : KmhText.Get("KMH_AccountUi_YourSteamAccount", "your Steam account");
         }
 
         // All 32 characters: a friend request needs the whole id, and eight of them could not be typed back in.
@@ -555,7 +560,7 @@ namespace KMHPatch.Dialogs
 
             if (KmhDiscordLinkClient.Linked)
             {
-                listing.Label(KmhText.Get("KMH_Account_DiscordLinkedAs", "Linked as <b>{0}</b> (id {1})",
+                DialogLayout.ListingLabelWrapped(listing, KmhText.Get("KMH_Account_DiscordLinkedAs", "Linked as <b>{0}</b> (id {1})",
                     DiscordName(KmhDiscordLinkClient.Username), KmhDiscordLinkClient.DiscordId));
                 DrawDiscordServers(listing);
                 if (KmhDiscordLinkClient.Busy) { listing.Gap(6f); return; }
@@ -595,7 +600,7 @@ namespace KMHPatch.Dialogs
         // The browser only fetched an account; the player names it here as theirs, by its unique @username and id.
         private void DrawDiscordConfirm(Listing_Standard listing)
         {
-            listing.Label(KmhText.Get("KMH_Account_DiscordConfirmQuestion", "Link Discord <b>{0}</b> (id {1}) to your Colony Nexus account?",
+            DialogLayout.ListingLabelWrapped(listing, KmhText.Get("KMH_Account_DiscordConfirmQuestion", "Link Discord <b>{0}</b> (id {1}) to your Colony Nexus account?",
                 DiscordName(KmhDiscordLinkClient.PendingUsername), KmhDiscordLinkClient.PendingDiscordId));
             string display = KmhDisplayText.Inert(KmhDiscordLinkClient.PendingDisplayName ?? "", 40);
             if (display.Length > 0)
@@ -610,7 +615,7 @@ namespace KMHPatch.Dialogs
         // A link from before in-game confirmation: used nowhere until confirmed here once, without signing in again.
         private void DrawDiscordReconfirm(Listing_Standard listing)
         {
-            listing.Label(KmhText.Get("KMH_Account_DiscordReconfirmQuestion", "Confirm your existing link: Discord <b>{0}</b> (id {1})?",
+            DialogLayout.ListingLabelWrapped(listing, KmhText.Get("KMH_Account_DiscordReconfirmQuestion", "Confirm your existing link: Discord <b>{0}</b> (id {1})?",
                 DiscordName(KmhDiscordLinkClient.Username), KmhDiscordLinkClient.DiscordId));
             listing.Label(KmhText.Get("KMH_Account_DiscordReconfirmWhy",
                 "<color=#9AA4B2>Links made before Colony Nexus asked in game are not used anywhere until you confirm them once.</color>"));
@@ -710,7 +715,8 @@ namespace KMHPatch.Dialogs
                 case DiscordLinkOutcome.Mismatch:    return KmhText.Get("KMH_Account_DiscordOutcomeMismatch", "Discord returned a different account than the one shown, so nothing was linked. Start again.");
                 case DiscordLinkOutcome.RateLimited: return KmhText.Get("KMH_Account_DiscordOutcomeRateLimited", "Too many tries. Wait a few minutes, then start again.");
                 case DiscordLinkOutcome.NeedsUsername: return KmhText.Get("KMH_Account_DiscordOutcomeNeedsUsername", "Choose a Colony Nexus username first.");
-                default:                             return "";
+                case DiscordLinkOutcome.ChatRestricted: return KmhText.Get("KMH_Account_DiscordOutcomeChatRestricted", "Discord stays linked while you are muted or banned in Global Chat. Nothing was changed.");
+                default:                            return "";
             }
         }
 
