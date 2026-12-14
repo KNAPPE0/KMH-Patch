@@ -2383,7 +2383,7 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Enf_Release_Button>Keep the current files and release the lock</KMH_Enf_Release_Button>
   <KMH_Enf_Release_Confirm>Colony Nexus cannot put your own settings back because its copy of them is missing or damaged. Release the lock and keep the files as they are now? The damaged copy is set aside, not deleted, and any file still exactly the server's is listed on the main menu so you can keep it or reset it.</KMH_Enf_Release_Confirm>
   <KMH_Enf_Release_Failed>The lock could not be released: {0}</KMH_Enf_Release_Failed>
-  <KMH_Enf_RestartAsk>This server's mod settings are in place, but RimWorld has to restart before every mod reads them. Restart now?</KMH_Enf_RestartAsk>
+  <KMH_Enf_RestartAsk>This server's mod settings are in place, but RimWorld has to restart before every mod reads them. Until then you cannot play on this server. Restart now, then join it again?</KMH_Enf_RestartAsk>
   <KMH_Enf_RestartLater>Later</KMH_Enf_RestartLater>
   <KMH_Enf_UnsafeRestored>The last server's mod settings named code a settings file never needs ({0}), so Colony Nexus put your own settings and mod list back. Restart RimWorld to load them.</KMH_Enf_UnsafeRestored>
   <KMH_Prep_ChangedSinceApproval>This server changed what it asks for since you accepted ({0}). Nothing more was changed on this computer. Cancel, then open Prepare and join again to see the new plan.</KMH_Prep_ChangedSinceApproval>
@@ -2415,7 +2415,8 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Review_More>and {0} more mod(s)</KMH_Review_More>
   <KMH_Review_Nothing>Every file already matches what you have.</KMH_Review_Nothing>
   <KMH_Review_Replaces>Replaces your settings for</KMH_Review_Replaces>
-  <KMH_Review_Restart>RimWorld restarts once afterwards so every mod reads its new settings.</KMH_Review_Restart>
+  <KMH_Review_Restart>RimWorld then has to restart once so every mod reads its new settings. You are asked before it restarts, and you join the server again afterwards.</KMH_Review_Restart>
+  <KMH_Consent_Restart>&lt;b&gt;RimWorld has to restart once&lt;/b&gt; to apply everything above together. You are asked before it restarts, and you join the server again afterwards. Nothing is changed until you choose Apply.</KMH_Consent_Restart>
   <KMH_Review_Title>What this server's settings change</KMH_Review_Title>
   <KMH_Review_Unused>{0} file(s) are for mods you do not have running; they are stored but nothing reads them.</KMH_Review_Unused>
   <KMH_Update_Title>Update Colony Nexus</KMH_Update_Title>
@@ -3799,7 +3800,6 @@ The sender linked their Discord to a player on this server, so the name shown is
   <KMH_EnfLock_SafeMods>Safe mods you can still change ({0})</KMH_EnfLock_SafeMods>
   <KMH_EnfLock_NoSafe>None - the server hasn't marked any mods as safe to edit.</KMH_EnfLock_NoSafe>
   <KMH_Enf_NoBaselineYet>no personal configs have been recorded yet</KMH_Enf_NoBaselineYet>
-  <KMH_Enf_RestartingNow>Applying this server's enforced mod configs - restarting RimWorld...</KMH_Enf_RestartingNow>
   <KMH_EnfMenu_NeedsRecovery>Config enforcement needs recovery.</KMH_EnfMenu_NeedsRecovery>
   <KMH_EnfMenu_StillApplied>A server's config profile is still applied.</KMH_EnfMenu_StillApplied>
   <KMH_EnfMenu_FilesEnforced>{0} file(s) enforced.</KMH_EnfMenu_FilesEnforced>

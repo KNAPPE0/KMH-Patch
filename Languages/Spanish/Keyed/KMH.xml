@@ -2356,7 +2356,7 @@ Dejará de ser tu amigo, no podrá volver a solicitarlo y no podrá verte.</KMH_
   <KMH_Enf_Release_Button>Conservar los archivos actuales y quitar el bloqueo</KMH_Enf_Release_Button>
   <KMH_Enf_Release_Confirm>Colony Nexus no puede restaurar tus ajustes porque su copia falta o está dañada. ¿Quitar el bloqueo y dejar los archivos como están ahora? La copia dañada se aparta, no se borra, y cualquier archivo que siga siendo exactamente el del servidor aparece en el menú principal para que lo conserves o lo restablezcas.</KMH_Enf_Release_Confirm>
   <KMH_Enf_Release_Failed>No se pudo quitar el bloqueo: {0}</KMH_Enf_Release_Failed>
-  <KMH_Enf_RestartAsk>Los ajustes de mods de este servidor ya están puestos, pero RimWorld debe reiniciarse para que cada mod los lea. ¿Reiniciar ahora?</KMH_Enf_RestartAsk>
+  <KMH_Enf_RestartAsk>Los ajustes de mods de este servidor ya están puestos, pero RimWorld debe reiniciarse para que cada mod los lea. Hasta entonces no puedes jugar en este servidor. ¿Reiniciar ahora y volver a unirte después?</KMH_Enf_RestartAsk>
   <KMH_Enf_RestartLater>Más tarde</KMH_Enf_RestartLater>
   <KMH_Enf_UnsafeRestored>Los ajustes de mods del último servidor nombraban código que un archivo de ajustes nunca necesita ({0}), así que Colony Nexus restauró tus propios ajustes y tu lista de mods. Reinicia RimWorld para cargarlos.</KMH_Enf_UnsafeRestored>
   <KMH_Prep_ChangedSinceApproval>Este servidor cambió lo que pide desde que aceptaste ({0}). No se cambió nada más en este equipo. Cancela y vuelve a abrir «Preparar y unirse» para ver el nuevo plan.</KMH_Prep_ChangedSinceApproval>
@@ -2388,7 +2388,8 @@ Dejará de ser tu amigo, no podrá volver a solicitarlo y no podrá verte.</KMH_
   <KMH_Review_More>y {0} mod(s) más</KMH_Review_More>
   <KMH_Review_Nothing>Todos los archivos ya coinciden con los tuyos.</KMH_Review_Nothing>
   <KMH_Review_Replaces>Sustituye tus ajustes para</KMH_Review_Replaces>
-  <KMH_Review_Restart>RimWorld se reinicia una vez después para que cada mod lea sus nuevos ajustes.</KMH_Review_Restart>
+  <KMH_Review_Restart>Después RimWorld debe reiniciarse una vez para que cada mod lea sus nuevos ajustes. Se te pregunta antes de reiniciar y vuelves a unirte al servidor después.</KMH_Review_Restart>
+  <KMH_Consent_Restart>&lt;b&gt;RimWorld debe reiniciarse una vez&lt;/b&gt; para aplicar todo lo anterior a la vez. Se te pregunta antes de reiniciar y vuelves a unirte al servidor después. No se cambia nada hasta que elijas Aplicar.</KMH_Consent_Restart>
   <KMH_Review_Title>Qué cambian los ajustes de este servidor</KMH_Review_Title>
   <KMH_Review_Unused>{0} archivo(s) son de mods que no tienes en marcha; se guardan pero nada los lee.</KMH_Review_Unused>
   <KMH_Update_Title>Actualiza Colony Nexus</KMH_Update_Title>
@@ -3780,7 +3781,6 @@ El remitente vinculó su Discord a un jugador de este servidor, así que el nomb
   <KMH_EnfLock_SafeMods>Mods seguros que aún puedes cambiar ({0})</KMH_EnfLock_SafeMods>
   <KMH_EnfLock_NoSafe>Ninguno: el servidor no ha marcado ningún mod como seguro para editar.</KMH_EnfLock_NoSafe>
   <KMH_Enf_NoBaselineYet>aún no se ha guardado ninguna configuración personal</KMH_Enf_NoBaselineYet>
-  <KMH_Enf_RestartingNow>Aplicando las configuraciones de mods impuestas por este servidor: reiniciando RimWorld...</KMH_Enf_RestartingNow>
   <KMH_EnfMenu_NeedsRecovery>La imposición de configuración necesita recuperación.</KMH_EnfMenu_NeedsRecovery>
   <KMH_EnfMenu_StillApplied>El perfil de configuración de un servidor sigue aplicado.</KMH_EnfMenu_StillApplied>
   <KMH_EnfMenu_FilesEnforced>{0} archivo(s) impuesto(s).</KMH_EnfMenu_FilesEnforced>

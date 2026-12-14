@@ -18,6 +18,8 @@ namespace KMHPatch.Features.Global
             public JObject Body;
             // Non-zero only when the server named a delay.
             public TimeSpan RetryAfter;
+            // Global's clock when it answered, from the Date header; null if it sent none.
+            public DateTimeOffset? ServerDate;
 
             // A 429 is the directory answering, not down; conflating them showed Global offline while it was online.
             public bool RateLimited => Status == 429;
@@ -84,6 +86,10 @@ namespace KMHPatch.Features.Global
         public static Task<Result> GetAsync(string path, string bearer, CancellationToken ct)
             => SendAsync(HttpMethod.Get, path, null, bearer, ct);
 
+        // For the one answer that can legitimately outgrow MaxResponseBytes; still bounded.
+        public static Task<Result> GetLargeAsync(string path, int maxBytes, CancellationToken ct)
+            => SendAsync(HttpMethod.Get, path, null, null, ct, maxBytes: Math.Max(MaxResponseBytes, maxBytes));
+
         public static Task<Result> PostAsync(string path, string json, string bearer, CancellationToken ct)
             => SendAsync(HttpMethod.Post, path, json, bearer, ct);
 
@@ -104,7 +110,7 @@ namespace KMHPatch.Features.Global
         internal const string IdentityChangedCode = "KMH-CLI-IDENTITY-CHANGED";
 
         private static async Task<Result> SendAsync(HttpMethod method, string path, string json, string bearer,
-            CancellationToken ct, bool upload = false)
+            CancellationToken ct, bool upload = false, int maxBytes = MaxResponseBytes)
         {
             Func<HttpRequestMessage, HttpResponseMessage> responder = SuppressForTest ? RespondForTest : null;
             if (SuppressForTest && responder == null)
@@ -138,7 +144,7 @@ namespace KMHPatch.Features.Global
                 {
                     deadline.CancelAfter(BodyTimeout);
                     using (deadline.Token.Register(() => { try { res.Dispose(); } catch (Exception) { } }))
-                        text = await ReadBoundedAsync(res.Content, MaxResponseBytes, deadline.Token).ConfigureAwait(false);
+                        text = await ReadBoundedAsync(res.Content, maxBytes, deadline.Token).ConfigureAwait(false);
                 }
                 if (text == null) return new Result { Status = (int)res.StatusCode, ErrorCode = "KMH-SEC-502" };
                 // Asked again: the body can take seconds, and a sign-out meanwhile makes it the previous account's.
@@ -149,6 +155,7 @@ namespace KMHPatch.Features.Global
                 if (res.Headers.RetryAfter?.Delta is TimeSpan d) r.RetryAfter = d;
                 else if (res.Headers.RetryAfter?.Date is DateTimeOffset at)
                     r.RetryAfter = at - DateTimeOffset.UtcNow;
+                r.ServerDate = res.Headers.Date;
                 if (res.Headers.TryGetValues("X-KMH-Correlation-Id", out var ids))
                     foreach (string id in ids) { r.CorrelationId = id; break; }
 

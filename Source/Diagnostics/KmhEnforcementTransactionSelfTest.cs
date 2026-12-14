@@ -540,6 +540,11 @@ namespace KMHPatch.Diagnostics
                 List<string> drawn = KmhIlReader.CallsMadeBy("KMHPatch.Features.Enforcement.Dialog_KMHEnforcement", "DrawClientView");
                 Checked("TheEnforcementWindowsApplyButtonOpensTheConsentDialog", drawn.Contains("ShowConsent") && !drawn.Contains("ApplyNow"),
                     $"show consent={drawn.Contains("ShowConsent")}, applies directly={drawn.Contains("ApplyNow")}");
+
+                // Direct connect: Apply closed RimWorld with no warning; only the player's click may restart it.
+                List<string> restart = KmhIlReader.CallsMadeBy("KMHPatch.Features.Enforcement.EnforcementProfileApplier", "RestartNow");
+                Checked("AnAppliedProfileAsksBeforeRestartingRimWorld", restart.Contains("AskToRestart") && !restart.Contains("Restart"),
+                    $"asks={restart.Contains("AskToRestart")}, restarts directly={restart.Contains("Restart")}");
             }
             catch (Exception ex) { results.Add(("EnforcementTransactionHarness", false, ex.ToString())); }
             finally

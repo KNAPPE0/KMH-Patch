@@ -3,6 +3,15 @@
 All notable changes to the KMH: Colony Nexus client mod (called KMH Patch before v1.3.1). Versions follow the
 KMH build number shared with the Colony Nexus Server Addon.
 
+## v1.4.0.1, build rel-310
+
+This client update works with rel-309 and rel-310 servers on protocol v4. Saves are unchanged. A rel-310 server asks rel-309 players to update.
+
+- Large modpacks are supported up to 4,096 mods. Before, the client kept only the first 512 mods of a server's load order, so a larger pack's order could never match the server's. The client now accepts the server's whole order and mod list (up to 4,096 each). Comparing a large list against the mods you have installed no longer slows down as the list grows.
+- The server browser keeps at most 128 servers' mod lists in memory at once, so browsing many large-modpack servers no longer grows memory without limit.
+- Steam linking: a PC clock running fast no longer makes every new code expire as soon as it appears. The countdown now uses Colony Nexus Global's clock. "Get a new code" therefore always shows a fresh five-minute code. An answer from an attempt you already cancelled or replaced can no longer overwrite the code on screen.
+- Config Enforcement no longer closes RimWorld without asking. After you choose Apply, the server's settings are written and you are returned to the main menu. There you are asked to restart RimWorld now or later. The server still refuses the join until RimWorld has restarted with its settings loaded. The consent dialog, the settings review and the restart prompt now say plainly that a restart is needed, in English, German and Spanish.
+
 ## v1.4.0.1, build rel-309
 
 This client update works with the rel-308 server add-on and protocol v4. No server upgrade from rel-308 or save reset is required.

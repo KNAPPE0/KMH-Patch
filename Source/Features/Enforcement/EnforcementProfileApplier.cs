@@ -605,7 +605,7 @@ namespace KMHPatch.Features.Enforcement
         // Thrown only before the first live write, so it says nothing in Config needs recovering.
         internal static Action PreflightForTest;
 
-        // consentedNow: the player agreed to this profile in this session, which alone may restart RimWorld unasked.
+        // consentedNow: the player agreed to this profile in this session; even then the restart waits for their click.
         private static void ApplyProfile(string hash, long updatedTicks, bool consentedNow = false, string repairCause = "")
         {
             // Before the commit only staging and the baseline are written, so a failure there just refuses the profile.
@@ -1267,8 +1267,8 @@ namespace KMHPatch.Features.Enforcement
         internal static readonly TimeSpan RestartLoopWindow = TimeSpan.FromMinutes(15);
         internal static Action RestartPromptForTest;
 
-        // automatic: consented to in this session. A repair, or a second restart for one profile within the window, asks
-        // instead, so a server cannot restart the game in a loop or mid-colony.
+        // Every restart is the player's click. automatic: consented to in this session; a repair or a repeat within the
+        // window is also logged as asked, so a server cannot restart the game in a loop or mid-colony.
         private static void RestartNow(bool automatic = true)
         {
             try
@@ -1293,9 +1293,10 @@ namespace KMHPatch.Features.Enforcement
                 SaveState();
                 ProveDurableState();
                 if (RestartForTest != null) { RestartForTest(); return; }
-                Messages.Message(UI.KmhText.Get("KMH_Enf_RestartingNow", "Applying this server's enforced mod configs - restarting RimWorld..."),
-                    MessageTypeDefOf.NeutralEvent, historical: false);
-                GenCommandLine.Restart();
+                // Never closed unasked: from direct connect, "Apply" read as "continue" and the game just vanished.
+                KmhLog.Info("Enforcement: the server's settings are in place; asking the player to restart RimWorld.");
+                if (EnforcementAdmission.Pending) EnforcementAdmission.Fail("RimWorld must restart to load this server's settings.");
+                AskToRestart();
             }
             catch (Exception ex) { RecoveryRequired = true; EnforcementAdmission.Fail("Restart blocked: " + ex.Message); }
         }
@@ -1308,7 +1309,7 @@ namespace KMHPatch.Features.Enforcement
                 try
                 {
                     Find.WindowStack?.Add(new Dialog_MessageBox(
-                        UI.KmhText.Get("KMH_Enf_RestartAsk", "This server's mod settings are in place, but RimWorld has to restart before every mod reads them. Restart now?"),
+                        UI.KmhText.Get("KMH_Enf_RestartAsk", "This server's mod settings are in place, but RimWorld has to restart before every mod reads them. Until then you cannot play on this server. Restart now, then join it again?"),
                         UI.KmhText.Get("KMH_Enf_AwaitRestart_Button", "Restart RimWorld now"), () => { try { GenCommandLine.Restart(); } catch { } },
                         UI.KmhText.Get("KMH_Enf_RestartLater", "Later"), null));
                 }

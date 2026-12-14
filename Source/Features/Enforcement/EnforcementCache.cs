@@ -34,9 +34,10 @@ namespace KMHPatch.Features.Enforcement
             return ConfigProfileUtility.Sha256Hex(System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
         }
 
-        internal const int MaxOrderEntries = 512;
+        // Global's ceiling: an order cut short here fingerprints differently from the server's and can never match.
+        internal const int MaxOrderEntries = 4096;
 
-        internal const int MaxSafeMods   = 2048;
+        internal const int MaxSafeMods   = 4096;
         internal const int MaxModIdChars = 256;
         internal const int MaxHashChars  = 128;
 
@@ -71,12 +72,13 @@ namespace KMHPatch.Features.Enforcement
 
             // Duplicates collapse: one mod holds one position.
             List<string> order = new List<string>();
+            HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (modOrder != null)
                 foreach (string id in modOrder)
                 {
                     if (order.Count >= MaxOrderEntries) break;
                     string trimmed = Bounded((id ?? "").Trim(), MaxModIdChars);
-                    if (trimmed.Length > 0 && !ContainsId(order, trimmed))
+                    if (trimmed.Length > 0 && seen.Add(trimmed))
                         order.Add(trimmed);
                 }
             ModOrder = order;
@@ -95,13 +97,6 @@ namespace KMHPatch.Features.Enforcement
         {
             if (Enabled) return !(AdminBypass && IsAdmin);
             return EnforcementProfileApplier.IsApplied;
-        }
-
-        private static bool ContainsId(List<string> list, string id)
-        {
-            foreach (string existing in list)
-                if (string.Equals(existing, id, StringComparison.OrdinalIgnoreCase)) return true;
-            return false;
         }
 
         public static int SafeCount => _safe.Count;

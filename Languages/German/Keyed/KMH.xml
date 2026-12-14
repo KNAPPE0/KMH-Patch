@@ -2356,7 +2356,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Enf_Release_Button>Aktuelle Dateien behalten und Sperre aufheben</KMH_Enf_Release_Button>
   <KMH_Enf_Release_Confirm>Colony Nexus kann deine eigenen Einstellungen nicht zurücklegen, weil seine Kopie davon fehlt oder beschädigt ist. Sperre aufheben und die Dateien so lassen, wie sie jetzt sind? Die beschädigte Kopie wird beiseitegelegt, nicht gelöscht, und jede Datei, die noch genau die des Servers ist, wird im Hauptmenü aufgelistet, damit du sie behalten oder zurücksetzen kannst.</KMH_Enf_Release_Confirm>
   <KMH_Enf_Release_Failed>Die Sperre konnte nicht aufgehoben werden: {0}</KMH_Enf_Release_Failed>
-  <KMH_Enf_RestartAsk>Die Mod-Einstellungen dieses Servers sind gesetzt, aber RimWorld muss neu starten, bevor jede Mod sie liest. Jetzt neu starten?</KMH_Enf_RestartAsk>
+  <KMH_Enf_RestartAsk>Die Mod-Einstellungen dieses Servers sind gesetzt, aber RimWorld muss neu starten, bevor jede Mod sie liest. Bis dahin kannst du auf diesem Server nicht spielen. Jetzt neu starten und danach wieder beitreten?</KMH_Enf_RestartAsk>
   <KMH_Enf_RestartLater>Später</KMH_Enf_RestartLater>
   <KMH_Enf_UnsafeRestored>Die Mod-Einstellungen des letzten Servers nannten Code, den eine Einstellungsdatei nie braucht ({0}). Colony Nexus hat deshalb deine eigenen Einstellungen und deine Mod-Liste zurückgelegt. Starte RimWorld neu, um sie zu laden.</KMH_Enf_UnsafeRestored>
   <KMH_Prep_ChangedSinceApproval>Dieser Server hat seit deiner Zustimmung geändert, was er verlangt ({0}). Auf diesem Computer wurde nichts weiter geändert. Brich ab und öffne „Vorbereiten und beitreten“ erneut, um den neuen Plan zu sehen.</KMH_Prep_ChangedSinceApproval>
@@ -2388,7 +2388,8 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <KMH_Review_More>und {0} weitere Mod(s)</KMH_Review_More>
   <KMH_Review_Nothing>Jede Datei stimmt bereits mit deiner überein.</KMH_Review_Nothing>
   <KMH_Review_Replaces>Ersetzt deine Einstellungen für</KMH_Review_Replaces>
-  <KMH_Review_Restart>RimWorld startet danach einmal neu, damit jede Mod ihre neuen Einstellungen liest.</KMH_Review_Restart>
+  <KMH_Review_Restart>Danach muss RimWorld einmal neu starten, damit jede Mod ihre neuen Einstellungen liest. Du wirst vorher gefragt und trittst dem Server danach wieder bei.</KMH_Review_Restart>
+  <KMH_Consent_Restart>&lt;b&gt;RimWorld muss einmal neu starten&lt;/b&gt;, um alles oben Genannte zusammen anzuwenden. Du wirst vorher gefragt und trittst dem Server danach wieder bei. Nichts wird geändert, bevor du Anwenden wählst.</KMH_Consent_Restart>
   <KMH_Review_Title>Was die Einstellungen dieses Servers ändern</KMH_Review_Title>
   <KMH_Review_Unused>{0} Datei(en) gehören zu Mods, die bei dir nicht laufen; sie werden gespeichert, aber nichts liest sie.</KMH_Review_Unused>
   <KMH_Update_Title>Colony Nexus aktualisieren</KMH_Update_Title>
@@ -3780,7 +3781,6 @@ Der Absender hat sein Discord mit einem Spieler auf diesem Server verknüpft, de
   <KMH_EnfLock_SafeMods>Freigegebene Mods, die du noch ändern kannst ({0})</KMH_EnfLock_SafeMods>
   <KMH_EnfLock_NoSafe>Keine - der Server hat keine Mods zum Bearbeiten freigegeben.</KMH_EnfLock_NoSafe>
   <KMH_Enf_NoBaselineYet>es wurden noch keine persönlichen Konfigurationen gesichert</KMH_Enf_NoBaselineYet>
-  <KMH_Enf_RestartingNow>Die erzwungenen Mod-Konfigurationen dieses Servers werden übernommen - RimWorld startet neu...</KMH_Enf_RestartingNow>
   <KMH_EnfMenu_NeedsRecovery>Die Konfigurationsvorgabe muss wiederhergestellt werden.</KMH_EnfMenu_NeedsRecovery>
   <KMH_EnfMenu_StillApplied>Das Konfigurationsprofil eines Servers ist noch aktiv.</KMH_EnfMenu_StillApplied>
   <KMH_EnfMenu_FilesEnforced>{0} Datei(en) vorgegeben.</KMH_EnfMenu_FilesEnforced>

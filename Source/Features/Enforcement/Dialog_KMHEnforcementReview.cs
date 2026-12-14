@@ -84,7 +84,7 @@ namespace KMHPatch.Features.Enforcement
             if (items.Count == 0)
                 sb.Append(KmhText.Get("KMH_Review_Nothing", "Every file already matches what you have.")).Append("\n\n");
             if (items.Count > unused)
-                sb.Append(KmhText.Get("KMH_Review_Restart", "RimWorld restarts once afterwards so every mod reads its new settings."));
+                sb.Append(KmhText.Get("KMH_Review_Restart", "RimWorld then has to restart once so every mod reads its new settings. You are asked before it restarts, and you join the server again afterwards."));
             return sb.ToString();
         }
 

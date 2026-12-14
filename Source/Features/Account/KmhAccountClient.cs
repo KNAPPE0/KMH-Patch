@@ -179,6 +179,8 @@ namespace KMHPatch.Features.Account
             if (Busy) return;
             Busy = true;
             CancellationTokenSource cts = new CancellationTokenSource(CallTimeout);
+            // Before _cts, so a replaced call never sees the new source paired with its own token.
+            _currentToken = cts.Token;
             _cts = cts;
             Task.Run(async () =>
             {
@@ -212,6 +214,7 @@ namespace KMHPatch.Features.Account
             string body = "{\"steam_id\":\"" + steam.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"}";
 
             GlobalHttp.Result r = await GlobalHttp.PostAsync("/api/v1/player-links", body, null, ct).ConfigureAwait(false);
+            if (!Current(ct)) return;
             if (!r.Ok || r.Body == null) { Fail(r.ErrorCode); return; }
 
             // Opened by the shell without another click, so a substituted directory must not name anything else.
@@ -221,11 +224,32 @@ namespace KMHPatch.Features.Account
             _challengeId  = (string)r.Body["challenge_id"] ?? "";
             Code          = (string)r.Body["code"] ?? "";
             LinkUrl       = link;
-            ExpiresAtUnix = (long?)r.Body["expires_at"] ?? 0;
+            ExpiresAtUnix = LocalExpiry((long?)r.Body["expires_at"] ?? 0, r.ServerDate,
+                                        DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             if (_challengeId.Length == 0 || Code.Length == 0) { Fail("KMH-SEC-503"); return; }
 
             _sinceLastPoll = 0;
             State = AccountState.Waiting;
+        }
+
+        // An answer to a call cancelled or replaced since must not overwrite the code the player is shown now.
+        // Compared by token value: reading Token from a source another call already disposed would throw.
+        private static CancellationToken _currentToken;
+        private static bool Current(CancellationToken ct) => _cts != null && _currentToken == ct;
+
+        internal const long FallbackLifetimeSeconds = 300;
+
+        // Global's expiry on this PC's clock: a clock minutes fast otherwise expired every new code on arrival.
+        internal static long LocalExpiry(long expiresAtUnix, DateTimeOffset? serverDate, long localNowUnix)
+        {
+            if (expiresAtUnix <= 0) return 0;
+            if (serverDate.HasValue)
+            {
+                long lifetime = expiresAtUnix - serverDate.Value.ToUnixTimeSeconds();
+                if (lifetime > 0 && lifetime <= 3600) return localNowUnix + lifetime;
+            }
+            // Without Global's time, polling still ends a code Global expired.
+            return expiresAtUnix > localNowUnix ? expiresAtUnix : localNowUnix + FallbackLifetimeSeconds;
         }
 
         private static async Task PollAsync(CancellationToken ct)
@@ -235,6 +259,7 @@ namespace KMHPatch.Features.Account
 
             GlobalHttp.Result r = await GlobalHttp.PostAsync(
                 "/api/v1/player-links/" + Uri.EscapeDataString(id) + "/poll", null, null, ct).ConfigureAwait(false);
+            if (!Current(ct) || id != _challengeId) return;
 
             // A poll that cannot reach Global is not a failed link: the code is still good until it expires.
             if (!r.Ok || r.Body == null)

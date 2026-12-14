@@ -4869,6 +4869,21 @@ namespace KMHPatch.Diagnostics
                            == Features.Enforcement.EnforcementCache.MaxOrderEntries,
                        Features.Enforcement.EnforcementCache.ModOrder.Count.ToString()));
 
+                // A real 836-mod pack: cut at 512, its fingerprint never matched the server's and the order could not apply.
+                List<string> pack = new List<string>();
+                for (int i = 0; i < 836; i++) pack.Add("someauthor.largepackmod" + i);
+                Features.Enforcement.EnforcementCache.Apply(false, false, false, false, false, null, "", pack, "H");
+                bool whole = Features.Enforcement.EnforcementCache.ModOrder.Count == 836
+                          && Features.Enforcement.EnforcementCache.ModOrderFingerprint == Features.Enforcement.EnforcementCache.OrderFingerprint(pack)
+                          && Features.Enforcement.EnforcementCache.MaxOrderEntries >= 4096
+                          && Features.Global.ModProfileDto.MaxListed >= 4096;
+                var listed = new JObject { ["server_id"] = "s", ["required"] = new JArray(pack), ["order"] = new JArray(pack),
+                                           ["entries"] = new JArray(pack.ConvertAll(n => (JToken)new JObject { ["name"] = n, ["role"] = "required", ["kind"] = "local" })) };
+                Features.Global.ModProfileDto parsed = Features.Global.ModProfileDto.Parse(listed);
+                whole &= parsed != null && parsed.Order.Count == 836 && parsed.EntryFor("someauthor.largepackmod835")?.Name == "someauthor.largepackmod835";
+                r.Add(("modsync txn: a large modpack's order and mod list are taken whole, up to Global's 4,096",
+                       whole, $"order {Features.Enforcement.EnforcementCache.ModOrder.Count}, parsed {parsed?.Order.Count.ToString() ?? "refused"}"));
+
                 Features.Enforcement.EnforcementCache.Apply(false, false, false, false, false, null, "",
                     new List<string> { "a.b", "a.b", "c.d" }, "H");
                 r.Add(("modsync txn: a duplicated id in the published order collapses to one position",
@@ -7985,6 +8000,16 @@ namespace KMHPatch.Diagnostics
                 Features.Global.GlobalHttp.BaseUrl = "https://directory-a.example";
 
                 DeepLinkShape(r);
+
+                {
+                    // A PC clock ten minutes fast: the code still has Global's five minutes, not none.
+                    long server = 1_800_000_000L, local = server + 600;
+                    long fast = Features.Account.KmhAccountClient.LocalExpiry(server + 300, DateTimeOffset.FromUnixTimeSeconds(server), local);
+                    long noDate = Features.Account.KmhAccountClient.LocalExpiry(server + 300, null, local);
+                    bool skewSafe = fast - local == 300 && noDate - local == Features.Account.KmhAccountClient.FallbackLifetimeSeconds;
+                    r.Add(("account: a new link code counts down on Global's clock, so a fast PC clock does not expire it on arrival",
+                           skewSafe, $"with Date {fast - local}s left, without {noDate - local}s left"));
+                }
 
                 Features.Account.KmhAccountClient.SeedWaitingForTest("chal-1", Soon());
                 Features.Account.KmhAccountClient.Apply(JObject.Parse(

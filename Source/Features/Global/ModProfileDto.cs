@@ -35,16 +35,28 @@ namespace KMHPatch.Features.Global
         // Copied from the server's card, never parsed from this answer.
         public string RwtVersion = "";
 
+        private sealed class NameIndex { public int Count; public Dictionary<string, ModEntryDto> ByName; }
+        private NameIndex _index;
+
+        // Indexed: a 4,096-mod list looked up per missing mod was quadratic. The first entry of a name wins, as before.
         public ModEntryDto EntryFor(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
-            foreach (ModEntryDto e in Entries)
-                if (string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)) return e;
-            return null;
+            NameIndex index = _index;
+            if (index == null || index.Count != Entries.Count)
+            {
+                index = new NameIndex { Count = Entries.Count, ByName = new Dictionary<string, ModEntryDto>(StringComparer.OrdinalIgnoreCase) };
+                foreach (ModEntryDto e in Entries)
+                    if (e?.Name != null && !index.ByName.ContainsKey(e.Name)) index.ByName[e.Name] = e;
+                _index = index;
+            }
+            return index.ByName.TryGetValue(name, out ModEntryDto found) ? found : null;
         }
 
-        // Global publishes at most 512; this only bounds what a broken or hostile answer can make the client compare.
-        internal const int MaxListed = 2048;
+        // Global's own ceiling; this only bounds what a broken or hostile answer can make the client compare.
+        internal const int MaxListed = 4096;
+        // A 4,096-mod list with long or non-English names (escaped to six bytes a character) outgrows the 2 MB default.
+        internal const int MaxResponseBytes = 8 * 1024 * 1024;
 
         public static ModProfileDto Parse(JObject body)
         {
@@ -221,6 +233,7 @@ namespace KMHPatch.Features.Global
         {
             if (installed == null) return;
             HashSet<string> required = new HashSet<string>(profile.Required, StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, List<Mods.InstalledMod>> byPackage = ByBarePackage(installed, activeOnly: false);
             foreach (ModEntryDto e in profile.Entries)
             {
                 if (e == null || !e.Subscribable) continue;
@@ -228,8 +241,8 @@ namespace KMHPatch.Features.Global
                 string package = !string.IsNullOrEmpty(e.PackageId) ? e.PackageId
                     : Mods.KmhModPlan.ByWorkshopId(e.Id, byWorkshop)?.PackageId ?? KmhLocalMods.PackageIdOnDisk(e.Id);
                 if (string.IsNullOrEmpty(package)) continue;
-                List<Mods.InstalledMod> copies = new List<Mods.InstalledMod>();
-                foreach (Mods.InstalledMod m in installed) if (m != null && SamePackage(m, package)) copies.Add(m);
+                List<Mods.InstalledMod> copies = byPackage.TryGetValue(Mods.KmhModPlan.Bare(package), out List<Mods.InstalledMod> same)
+                    ? same : new List<Mods.InstalledMod>();
                 // A hand-installed copy is the one RimWorld loads, whatever Steam also holds.
                 if (copies.Exists(m => !Mods.KmhWorkshop.IsWorkshopId(m.WorkshopId))) continue;
                 foreach (Mods.InstalledMod m in copies)
@@ -275,22 +288,42 @@ namespace KMHPatch.Features.Global
         {
             List<ModEntryDto> found = new List<ModEntryDto>();
             if (profile == null || installed == null) return found;
+            Dictionary<string, List<Mods.InstalledMod>> byPackage = ByBarePackage(installed, activeOnly: true);
+            Dictionary<string, List<Mods.InstalledMod>> byName = new Dictionary<string, List<Mods.InstalledMod>>(StringComparer.OrdinalIgnoreCase);
+            foreach (Mods.InstalledMod m in installed)
+                if (m != null && m.Active && m.Name != null) Bucket(byName, m.Name).Add(m);
+            List<Mods.InstalledMod> none = new List<Mods.InstalledMod>();
             foreach (ModEntryDto e in profile.Entries)
             {
                 if (e == null || !e.Subscribable || string.IsNullOrEmpty(e.Name)) continue;
                 bool inFolder = false, elsewhere = false;
-                foreach (Mods.InstalledMod m in installed)
+                List<Mods.InstalledMod> copies = !string.IsNullOrEmpty(e.PackageId)
+                    ? (byPackage.TryGetValue(Mods.KmhModPlan.Bare(e.PackageId), out List<Mods.InstalledMod> p) ? p : none)
+                    : (byName.TryGetValue(e.Name, out List<Mods.InstalledMod> n) ? n : none);
+                foreach (Mods.InstalledMod m in copies)
                 {
-                    if (m == null || !m.Active) continue;
-                    bool copy = !string.IsNullOrEmpty(e.PackageId) ? SamePackage(m, e.PackageId)
-                              : string.Equals(m.Name, e.Name, StringComparison.OrdinalIgnoreCase);
-                    if (!copy) continue;
                     if (SameItem(m, e) || Mods.KmhModPlan.IsProtected(m.PackageId)) inFolder = true;
                     else elsewhere = true;
                 }
                 if (elsewhere && !inFolder) found.Add(e);
             }
             return found;
+        }
+
+        // Keyed as SamePackage compares, in install order, so a lookup finds exactly the copies a scan would.
+        private static Dictionary<string, List<Mods.InstalledMod>> ByBarePackage(IList<Mods.InstalledMod> installed, bool activeOnly)
+        {
+            var map = new Dictionary<string, List<Mods.InstalledMod>>(StringComparer.OrdinalIgnoreCase);
+            if (installed != null)
+                foreach (Mods.InstalledMod m in installed)
+                    if (m != null && (!activeOnly || m.Active)) Bucket(map, Mods.KmhModPlan.Bare(m.PackageId)).Add(m);
+            return map;
+        }
+
+        private static List<Mods.InstalledMod> Bucket(Dictionary<string, List<Mods.InstalledMod>> map, string key)
+        {
+            if (!map.TryGetValue(key, out List<Mods.InstalledMod> list)) map[key] = list = new List<Mods.InstalledMod>();
+            return list;
         }
 
         private static bool SamePackage(Mods.InstalledMod m, string packageId)
@@ -312,8 +345,9 @@ namespace KMHPatch.Features.Global
             // Absent mods are Missing/Optional findings, so only mods the player has are ordered against the server.
             List<string> wanted = new List<string>();
             HashSet<string> have = new HashSet<string>(mineInOrder, StringComparer.OrdinalIgnoreCase);
+            HashSet<string> taken = new HashSet<string>(StringComparer.Ordinal);
             foreach (string m in profile.Order)
-                if (have.Contains(m) && !wanted.Contains(m)) wanted.Add(m);
+                if (have.Contains(m) && taken.Add(m)) wanted.Add(m);
 
             if (wanted.Count != mineInOrder.Count) return true;
             for (int i = 0; i < wanted.Count; i++)

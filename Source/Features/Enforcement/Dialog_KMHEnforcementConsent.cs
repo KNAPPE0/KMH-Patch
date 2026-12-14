@@ -116,8 +116,8 @@ namespace KMHPatch.Features.Enforcement
             if (!settings && !order)
                 sb.Append(KmhText.Get("KMH_Consent_NoChange", "Nothing on this machine has to change.") + "\n\n");
 
-            sb.Append("<b>RimWorld may restart once</b>, and only once, to apply everything above together. "
-                    + "Nothing is changed until you choose Apply.\n");
+            if (settings || order)
+                sb.Append(KmhText.Get("KMH_Consent_Restart", "<b>RimWorld has to restart once</b> to apply everything above together. You are asked before it restarts, and you join the server again afterwards. Nothing is changed until you choose Apply.")).Append('\n');
 
             if (EnforcementProfileApplier.BootFailedFor(EnforcementCache.ServerProfileHash))
                 sb.Append("\n<color=#f0c04f>").Append(KmhText.Get("KMH_Consent_BootFailed", "Last time these settings were applied, RimWorld did not reach the main menu, and your own were put back. Applying them again may do the same.")).Append("</color>\n");

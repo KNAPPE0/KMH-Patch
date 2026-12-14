@@ -20,7 +20,11 @@ namespace KMHPatch.Features.Global
             public volatile bool Transient;
             public int Failures;
             public DateTime RetryAtUtc;
+            public DateTime CreatedUtc = DateTime.UtcNow;
         }
+
+        // A 4,096-mod list is megabytes parsed: the list view stops prefetching here, and a selected server evicts the oldest.
+        internal const int MaxCachedProfiles = 128;
 
         // A failed fetch is not an unpublished list: callers that compare lists wait for a real answer instead.
         internal static bool Unanswered(Entry e) => e != null && !e.Pending && e.Profile == null && e.Transient;
@@ -34,6 +38,16 @@ namespace KMHPatch.Features.Global
 
         private static readonly object _lock = new object();
         private static readonly Dictionary<string, Entry> _byServer = new Dictionary<string, Entry>(StringComparer.Ordinal);
+
+        // Under _lock. A pending fetch is never dropped: its finally still counts down the list's fetch slots.
+        private static bool EvictOldest()
+        {
+            string oldest = null;
+            DateTime at = DateTime.MaxValue;
+            foreach (KeyValuePair<string, Entry> kv in _byServer)
+                if (!kv.Value.Pending && kv.Value.CreatedUtc < at) { at = kv.Value.CreatedUtc; oldest = kv.Key; }
+            return oldest != null && _byServer.Remove(oldest);
+        }
 
         public static Entry Peek(string serverId)
         {
@@ -51,8 +65,11 @@ namespace KMHPatch.Features.Global
             if (ModPolicyNames.EnforcesNothing(card.ModPolicy)) return;
             lock (_lock)
             {
-                if (_byServer.TryGetValue(card.ServerId, out Entry known) && !Due(known, card)) return;
+                bool isKnown = _byServer.TryGetValue(card.ServerId, out Entry known);
+                if (isKnown && !Due(known, card)) return;
                 if (_listFetches >= MaxListFetches) return;
+                // Refused rather than evicting, so a long list never churns fetches against Global.
+                if (!isKnown && _byServer.Count >= MaxCachedProfiles) return;
             }
             EnsureFetched(card, fromList: true);
         }
@@ -82,6 +99,7 @@ namespace KMHPatch.Features.Global
                     if (!Due(entry, card)) return;
                     failures = CarriedFailures(entry);
                 }
+                else if (_byServer.Count >= MaxCachedProfiles && !EvictOldest()) return;
                 entry = new Entry { Pending = true, Revision = card.ManifestRevision, Failures = failures };
                 _byServer[card.ServerId] = entry;
                 if (fromList) _listFetches++;
@@ -108,8 +126,8 @@ namespace KMHPatch.Features.Global
 
         private static async Task FetchAsync(string serverId, string rwtVersion, Entry entry, CancellationToken ct)
         {
-            GlobalHttp.Result r = await GlobalHttp.GetAsync(
-                "/api/v1/directory/servers/" + Uri.EscapeDataString(serverId) + "/mod-profile", ct).ConfigureAwait(false);
+            GlobalHttp.Result r = await GlobalHttp.GetLargeAsync(
+                "/api/v1/directory/servers/" + Uri.EscapeDataString(serverId) + "/mod-profile", ModProfileDto.MaxResponseBytes, ct).ConfigureAwait(false);
 
             if (!r.Ok) { entry.ErrorCode = r.ErrorCode ?? ""; entry.Transient = IsTransient(r); return; }
 
