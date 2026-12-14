@@ -141,6 +141,10 @@ namespace KMHPatch.Features.Enforcement
         internal static string LeaveText(string reason)
         {
             string r = reason ?? "";
+            const string conflict = "Repeated config conflict: ";
+            if (r.StartsWith(conflict, StringComparison.Ordinal))
+                return UI.KmhText.Get("KMH_Leave_ConfigConflict", "A mod changed the same settings after a restart. Another restart will not resolve this conflict. Send this detail to the server owner and ask them to compare mod versions and the published profile. No further settings were written. {0}",
+                    UI.KmhDisplayText.InertLine(r.Substring(conflict.Length), 160));
             if (r.StartsWith("RimWorld must restart", StringComparison.Ordinal))
                 return UI.KmhText.Get("KMH_Leave_Restart", "This server's mod settings are in place, but RimWorld has to restart before they take effect. Restart RimWorld, then join again.");
             if (EnforcementProfileApplier.RecoveryRequired || r.IndexOf("ecovery", StringComparison.Ordinal) >= 0)

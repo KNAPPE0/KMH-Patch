@@ -13,6 +13,31 @@ namespace KMHPatch.Features.Enforcement
     {
         // The server's text comes back untouched unless a personal value differs, so merging is idempotent and a first copy equals a later merge.
         public static string MergePreservingPersonal(string serverText, string playerText)
+            => MergeSettings(serverText, playerText, true);
+
+        // These three scalar fields describe a local launch. Never exempt arbitrary hashes,
+        // cache options, nested settings, attributed values, lists or duplicate fields.
+        private static bool IsStartupField(XElement el)
+        {
+            if (el == null || el.HasElements || el.HasAttributes || el.Parent?.Name != "ModSettings" ||
+                el.Parent.Parent?.Name != "SettingsBlock" || el.Parent.Parent.Parent != null ||
+                el.Name.Namespace != XNamespace.None || el.Parent.Parent.Elements("ModSettings").Skip(1).Any()) return false;
+            string key = el.Name.LocalName;
+            if (!string.Equals(key, "LastVersion", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(key, "lastLoadingModHash", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(key, "loadingTimesMeasuredToMenu", StringComparison.OrdinalIgnoreCase)) return false;
+            return !el.Parent.Elements(el.Name).Skip(1).Any();
+        }
+
+        private static void StripStartupFields(XElement root)
+        {
+            if (root == null || root.Name != "SettingsBlock") return;
+            XElement settings = root.Element("ModSettings");
+            if (settings == null || root.Elements("ModSettings").Skip(1).Any()) return;
+            foreach (XElement field in settings.Elements().Where(IsStartupField).ToList()) field.Remove();
+        }
+
+        internal static string MergeSettings(string serverText, string playerText, bool preserve)
         {
             if (string.IsNullOrEmpty(playerText)) return serverText;
             try
@@ -26,16 +51,16 @@ namespace KMHPatch.Features.Enforcement
 
                 foreach (XElement sField in sSet.Elements().ToList())
                 {
-                    if (!ConfigHeuristics.IsPersonalField(sField.Name.LocalName)) continue;
+                    if (!(preserve && ConfigHeuristics.IsPersonalField(sField.Name.LocalName)) && !IsStartupField(sField)) continue;
                     XElement pField = pSet.Elements().FirstOrDefault(e => e.Name == sField.Name);
-                    if (pField == null || (Covers(sField, pField, null) && Covers(pField, sField, null))) continue;
+                    if (pField == null || (!preserve && !IsStartupField(pField)) || (Covers(sField, pField, null) && Covers(pField, sField, null))) continue;
                     sField.ReplaceWith(new XElement(pField));
                     changed = true;
                 }
 
                 foreach (XElement pField in pSet.Elements())
                 {
-                    if (!ConfigHeuristics.IsPersonalField(pField.Name.LocalName)) continue;
+                    if (!(preserve && ConfigHeuristics.IsPersonalField(pField.Name.LocalName)) && !IsStartupField(pField)) continue;
                     if (sSet.Elements().Any(e => e.Name == pField.Name)) continue;
                     sSet.Add(new XElement(pField));
                     changed = true;
@@ -47,24 +72,26 @@ namespace KMHPatch.Features.Enforcement
         }
 
         // The same values both ways; layout, attribute order and a byte order mark do not count.
-        public static bool SameValues(string a, string b)
+        public static bool SameValues(string a, string b, bool modSettings = false)
         {
             if (a == b) return true;
             try
             {
                 XElement x = ParseNoDtd(a).Root, y = ParseNoDtd(b).Root;
+                if (modSettings) { StripStartupFields(x); StripStartupFields(y); }
                 return Covers(x, y, null) && Covers(y, x, null);
             }
             catch { return false; }
         }
 
         // Every value the server sets is in the live file; a field a mod adds when it saves again is not drift.
-        public static bool Enforces(string serverText, string liveText, bool personalKept)
+        public static bool Enforces(string serverText, string liveText, bool personalKept, bool modSettings = false)
         {
             if (serverText == liveText) return true;
             try
             {
                 XElement want = ParseNoDtd(serverText).Root, have = ParseNoDtd(liveText).Root;
+                if (modSettings) { StripStartupFields(want); StripStartupFields(have); }
                 XElement set = personalKept ? want.Descendants("ModSettings").FirstOrDefault() : null;
                 return Covers(want, have, f => set != null && f.Parent == set && ConfigHeuristics.IsPersonalField(f.Name.LocalName));
             }

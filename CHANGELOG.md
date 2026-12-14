@@ -3,6 +3,14 @@
 All notable changes to the KMH: Colony Nexus client mod (called KMH Patch before v1.3.1). Versions follow the
 KMH build number shared with the Colony Nexus Server Addon.
 
+## v1.4.0.1, build rel-309
+
+This client update works with the rel-308 server add-on and protocol v4. No server upgrade from rel-308 or save reset is required.
+
+- A mod rewriting its startup version, load hash or menu timing could trigger another restart on every connection. Config Enforcement now preserves those three local startup fields in mod settings while enforcing gameplay values.
+- RimWorld can label a Workshop copy with the suffix _steam. The order check now recognizes that spelling without discarding duplicate entries or ignoring a changed order.
+- When the same real conflict persists after a repair and restart, the client stops repeating the repair. It identifies the conflicting settings file or load order for the server owner. Admission still requires matching settings.
+
 ## v1.4.0.1, build rel-308
 
 Colony Nexus v1.4.0.1. Its exact build identifier is rel-308 (the same build as the rel-308 server addon); it replaces

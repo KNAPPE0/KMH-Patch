@@ -55,6 +55,7 @@
   <KMH_Browser_CopyModList_Tip>Kopiert die Mods dieses Servers in Ladereihenfolge, jeweils mit Paket-ID und Steam-Workshop-Link, für einen Mod-Manager oder einen Freund. „Vorbereiten und beitreten“ richtet sie für dich ein.</KMH_Browser_CopyModList_Tip>
   <KMH_Prep_ReviewEnforced>Dieser Server legt außerdem eigene Mod-Einstellungen fest. Beim ersten Beitritt zeigt Colony Nexus sie dir und fragt vorher; danach startet RimWorld noch einmal neu, und du trittst danach erneut bei.</KMH_Prep_ReviewEnforced>
   <KMH_Leave_Title>Warum du wieder im Hauptmenü bist</KMH_Leave_Title>
+  <KMH_Leave_ConfigConflict>Eine Mod hat dieselben Einstellungen nach dem Neustart erneut geändert. Ein weiterer Neustart hilft hier nicht. Bitte den Serverbetreiber, die Mod-Versionen und das Profil zu vergleichen. Keine weiteren Einstellungen wurden geschrieben. {0}</KMH_Leave_ConfigConflict>
   <KMH_Leave_Restart>Die Mod-Einstellungen dieses Servers sind übernommen, aber RimWorld muss neu starten, bevor sie wirken. Starte RimWorld neu und tritt dann erneut bei.</KMH_Leave_Restart>
   <KMH_Leave_Recovery>Dein Spiel verwendet noch die Mod-Einstellungen eines anderen Servers, und Colony Nexus konnte deine eigenen nicht selbst zurückholen. Nutze „Restore my original configs“ im Hauptmenü und tritt dann erneut bei.</KMH_Leave_Recovery>
   <KMH_Leave_Admission>Colony Nexus hat den Server beim Prüfen seiner vorgeschriebenen Mod-Einstellungen verlassen ({0}). Tritt erneut bei; wenn es wieder passiert, nutze „Melden“ im Hauptmenü.</KMH_Leave_Admission>

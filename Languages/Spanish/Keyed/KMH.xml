@@ -55,6 +55,7 @@
   <KMH_Browser_CopyModList_Tip>Copia los mods de este servidor en orden de carga, cada uno con su id de paquete y su enlace de Steam Workshop, para un gestor de mods o un amigo. «Preparar y unirse» los configura por ti.</KMH_Browser_CopyModList_Tip>
   <KMH_Prep_ReviewEnforced>Este servidor también fija sus propios ajustes de mods. En tu primera entrada Colony Nexus te los muestra y pregunta antes; después RimWorld se reinicia una vez más y vuelves a unirte.</KMH_Prep_ReviewEnforced>
   <KMH_Leave_Title>Por qué has vuelto al menú principal</KMH_Leave_Title>
+  <KMH_Leave_ConfigConflict>Un mod volvió a cambiar los mismos ajustes después de reiniciar. Otro reinicio no resolverá el conflicto. Envía este detalle al administrador para comparar las versiones y el perfil. No se modificaron más ajustes. {0}</KMH_Leave_ConfigConflict>
   <KMH_Leave_Restart>Los ajustes de mods de este servidor ya están aplicados, pero RimWorld debe reiniciarse para que surtan efecto. Reinicia RimWorld y vuelve a unirte.</KMH_Leave_Restart>
   <KMH_Leave_Recovery>Tu partida aún usa los ajustes de mods de otro servidor y Colony Nexus no pudo recuperar los tuyos por sí solo. Usa «Restore my original configs» en el menú principal y vuelve a unirte.</KMH_Leave_Recovery>
   <KMH_Leave_Admission>Colony Nexus salió del servidor mientras comprobaba sus ajustes de mods obligatorios ({0}). Vuelve a unirte; si sigue pasando, usa Informar en el menú principal.</KMH_Leave_Admission>

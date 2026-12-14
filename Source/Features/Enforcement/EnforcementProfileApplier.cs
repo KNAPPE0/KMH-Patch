@@ -492,7 +492,15 @@ namespace KMHPatch.Features.Enforcement
                         {
                             ProveDurableState();
                             if (_state.RestartBootId != BootId)
-                            { StartWatcher(); EnforcementFlow.Clear(); EnforcementAdmission.Complete(); }
+                            {
+                                // A successful boot ends the repair. A later edit can be repaired normally.
+                                if (!string.IsNullOrEmpty(_state.RepairCause))
+                                {
+                                    _state.RepairCause = "";
+                                    SaveState();
+                                }
+                                StartWatcher(); EnforcementFlow.Clear(); EnforcementAdmission.Complete();
+                            }
                             // In place but not yet read by this process: say so again rather than leave the join waiting.
                             else { EnforcementAdmission.Fail("RimWorld must restart to load this server's settings."); AskToRestart(); }
                             return;
@@ -519,7 +527,19 @@ namespace KMHPatch.Features.Enforcement
                             }));
                             return;
                         }
-                        ApplyProfile(hash, ticks, consentedNow);
+                        string cause = same && !newList
+                            ? (string.IsNullOrEmpty(orderWhy) ? LastDrift : "ModsConfig.xml - " + orderWhy) : "";
+                        if (cause.Length > 0 && _state.RestartConsumed && _state.RestartBootId != BootId
+                            && !string.IsNullOrEmpty(_state.RestartBootId) && _state.RepairCause == cause)
+                        {
+                            // Repeating the same repair after a full reboot would only reproduce the conflict.
+                            // The matching path above still admits the player as soon as the conflict is gone.
+                            KmhLog.Warn("Enforcement: conflict persisted after repair. " + cause);
+                            EnforcementFlow.Clear();
+                            EnforcementAdmission.Fail("Repeated config conflict: " + cause);
+                            return;
+                        }
+                        ApplyProfile(hash, ticks, consentedNow, cause);
                     }
                     catch (Exception ex) { RecoveryRequired = true; EnforcementAdmission.Fail("Config verification failed: " + ex.Message); }
                 }
@@ -586,7 +606,7 @@ namespace KMHPatch.Features.Enforcement
         internal static Action PreflightForTest;
 
         // consentedNow: the player agreed to this profile in this session, which alone may restart RimWorld unasked.
-        private static void ApplyProfile(string hash, long updatedTicks, bool consentedNow = false)
+        private static void ApplyProfile(string hash, long updatedTicks, bool consentedNow = false, string repairCause = "")
         {
             // Before the commit only staging and the baseline are written, so a failure there just refuses the profile.
             bool live = false;
@@ -674,6 +694,7 @@ namespace KMHPatch.Features.Enforcement
                 _state.SafePolicy = SafePolicy();
                 _state.ApplyGeneration = generation;
                 _state.RestartBootId = changed ? BootId : "";
+                _state.RepairCause = changed ? repairCause : "";
                 _state.RestartConsumed = false;
                 _state.ManagedHashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
                 foreach (string rel in _state.ManagedFiles)
@@ -728,7 +749,7 @@ namespace KMHPatch.Features.Enforcement
                     {
                         if (ManagedFilesMatch()) return;
                         KmhLog.Warn($"Enforcement: managed config drift ({LastDrift}) requires a verified repair transaction.");
-                        ApplyProfile(_state.ActiveProfileHash, DateTime.UtcNow.Ticks);
+                        ApplyProfile(_state.ActiveProfileHash, DateTime.UtcNow.Ticks, repairCause: LastDrift);
                     }
                     catch (Exception ex) { RecoveryRequired = true; EnforcementAdmission.Fail("Config repair failed: " + ex.Message); }
                 }
@@ -758,8 +779,8 @@ namespace KMHPatch.Features.Enforcement
                 string dest = ResolveUnder(staging, rel);
                 if (dest == null) throw new InvalidDataException($"profile entry '{rel}' resolves outside Config");
 
-                if (preserve && MergedName(nameOnly))
-                    WriteMerged(file, ResolveUnder(ConfigPath, rel), dest);
+                if (MergedName(nameOnly))
+                    WriteMerged(file, ResolveUnder(ConfigPath, rel), dest, preserve);
                 else
                     File.Copy(file, dest, overwrite: true);
 
@@ -865,10 +886,13 @@ namespace KMHPatch.Features.Enforcement
         private static string HashFile(string path) => ConfigProfileUtility.Sha256Hex(File.ReadAllBytes(path));
 
         // Over a live file its byte order mark is kept, else the server's, so a first copy and a later merge are the same bytes.
-        private static void WriteMerged(string source, string live, string dest)
+        private static void WriteMerged(string source, string live, string dest, bool preserve)
         {
             bool own = File.Exists(live);
-            string text = ConfigMerge.MergePreservingPersonal(File.ReadAllText(source), own ? File.ReadAllText(live) : null);
+            if (!own) { File.Copy(source, dest, overwrite: true); return; }
+            string original = File.ReadAllText(source);
+            string text = ConfigMerge.MergeSettings(original, File.ReadAllText(live), preserve);
+            if (!preserve && text == original) { File.Copy(source, dest, overwrite: true); return; }
             File.WriteAllBytes(dest, ConfigMerge.Encode(text, ConfigMerge.HasBom(own ? live : source)));
         }
 
@@ -876,7 +900,8 @@ namespace KMHPatch.Features.Enforcement
         private static bool Unchanged(string source, string live, bool merge)
         {
             string server = File.ReadAllText(source), own = File.ReadAllText(live);
-            return ConfigMerge.SameValues(merge ? ConfigMerge.MergePreservingPersonal(server, own) : server, own);
+            return ConfigMerge.SameValues(merge ? ConfigMerge.MergePreservingPersonal(server, own) : server,
+                own, MergedName(Path.GetFileName(source)));
         }
 
         private static string SafePolicy()
@@ -894,7 +919,7 @@ namespace KMHPatch.Features.Enforcement
                 string live = ResolveUnder(ConfigPath, name);
                 if (live == null || !File.Exists(live)) return Drift(name + " is not in Config yet");
                 // Both ways: a gameplay value the player's file holds beyond the server's is still replaced.
-                if (!ConfigMerge.SameValues(File.ReadAllText(path), File.ReadAllText(live))) return Drift(name + " differs from the server's");
+                if (!ConfigMerge.SameValues(File.ReadAllText(path), File.ReadAllText(live), MergedName(name))) return Drift(name + " differs from the server's");
             }
             // A file this profile stops enforcing is still a change until it is back at the player's original.
             ConfigBaseline baseline = ConfigBaseline.Verify(BackupPath, out _);
@@ -934,7 +959,7 @@ namespace KMHPatch.Features.Enforcement
                 expected.Add(rel);
                 string live = ResolveUnder(ConfigPath, rel);
                 if (live == null || !File.Exists(live)) return Drift(rel + " is missing from Config");
-                if (!ConfigMerge.Enforces(File.ReadAllText(source), File.ReadAllText(live), Merges(source))) return Drift(rel + " differs from the server's settings");
+                if (!ConfigMerge.Enforces(File.ReadAllText(source), File.ReadAllText(live), Merges(source), MergedName(Path.GetFileName(source)))) return Drift(rel + " differs from the server's settings");
             }
             if (expected.Count != _state.ManagedFiles.Count || !expected.SetEquals(_state.ManagedFiles)) return Drift("the server's set of files changed");
             return true;
@@ -1175,6 +1200,12 @@ namespace KMHPatch.Features.Enforcement
             orderChanged = false;
             if (order == null) return null;
 
+            // RimWorld can write the same order back with its own layout or _steam suffixes.
+            // Skip only a complete positional match, including the number of active entries.
+            if (ModSyncApply.ActiveModsOf(ReadModsConfigForVerify(), out List<string> active, out _)
+                && active.Count == order.Count && ModSyncApply.SameSequence(FilterToNamed(active, order), order))
+                return new ModSyncApply.Result { Applied = true, Changed = false };
+
             ModsConfigJournal.Begin(RootPath, generation);
             ModSyncApply.Result r = ModSyncApply.Apply(order);
             orderChanged = r.Applied && r.Changed;
@@ -1221,9 +1252,15 @@ namespace KMHPatch.Features.Enforcement
         internal static System.Collections.Generic.List<string> FilterToNamed(
             System.Collections.Generic.IList<string> mine, System.Collections.Generic.IList<string> named)
         {
-            var wanted = new System.Collections.Generic.HashSet<string>(named, StringComparer.OrdinalIgnoreCase);
-            var result = new System.Collections.Generic.List<string>();
-            foreach (string id in mine) if (!string.IsNullOrEmpty(id) && wanted.Contains(id)) result.Add(id);
+            // ForOrder and ModsConfigJournal already treat the local and Workshop spellings as one ID.
+            // Map each occurrence back to the planned spelling. Never sort or deduplicate the live list.
+            var wanted = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (string id in named)
+                if (!string.IsNullOrEmpty(id)) wanted[Mods.KmhModPlan.Bare(id)] = id;
+            var result = new List<string>();
+            foreach (string id in mine)
+                if (!string.IsNullOrEmpty(id) && wanted.TryGetValue(Mods.KmhModPlan.Bare(id), out string planned))
+                    result.Add(planned);
             return result;
         }
 
@@ -1499,6 +1536,7 @@ namespace KMHPatch.Features.Enforcement
             public bool         PreservePersonal            { get; set; }
             public List<string> ManagedFiles                { get; set; } = new List<string>();
             // Boot-loop guard for forced restart.
+            public string RepairCause { get; set; } = "";
             public string       LastRestartHash             { get; set; } = "";
             public string       LastRestartUtc              { get; set; } = "";
         }
