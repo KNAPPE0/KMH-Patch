@@ -19,7 +19,7 @@ This client keeps protocol v4 and works on v1.4.0.1 rel-310 and v1.4.0.2 rel-317
 ### Developer mark
 
 - The Colony Nexus developer shows a gold shield, a gold name and a translated **[Developer]** label in Global Chat and on official servers, with a hover that says who confirmed it.
-- The mark comes only from Colony Nexus Global's `author_badge` field (Global rel-313+), or from a chat line an official server marked; never from a name, a Discord relay, a community server or another Global.
+- The mark comes only from Colony Nexus Global's `author_badge` field (Global rel-317+), or from a chat line an official server marked; never from a name, a Discord relay, a community server or another Global.
 
 ### Chat media and server versions
 
