@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using KMHPatch.SubProtocol;
 using UnityEngine;
 using Verse;
 
@@ -45,18 +44,17 @@ namespace KMHPatch.Features.Servers
                     Rect row = new Rect(0f, y, view.width, rowH - 4f);
                     Widgets.DrawBoxSolid(row, new Color(1f, 1f, 1f, 0.03f));
 
-                    string kmhColor = entry.KmhVersion == KmhProtocol.BuildVersion ? "#7CD37C" : "#E2C16B";
-
                     // The name once it is known, because an address is not how a player recognises a server.
                     string title = string.IsNullOrEmpty(entry.Name) ? Show(entry.Endpoint) : entry.Name;
                     UI.DialogLayout.LabelTrunc(
                         new Rect(row.x + 8f, row.y + 4f, row.width - 96f, 24f),
                         $"<b>{title}</b>");
 
+                    // A release tag alone says nothing about protocol or capabilities.
                     string where = string.IsNullOrEmpty(entry.Name) ? "" : $"{Show(entry.Endpoint)}  |  ";
                     UI.DialogLayout.LabelTrunc(
                         new Rect(row.x + 8f, row.y + 28f, row.width - 16f, 22f),
-                        $"<color=#A9AFB9>{where}</color><color={kmhColor}>Colony Nexus {Show(entry.KmhVersion)}</color>  |  RWT {Show(entry.RwtVersion)}  |  <color=#A9AFB9>{Ago(entry.LastSeenTicks)}</color>");
+                        $"<color=#A9AFB9>{where}</color>Colony Nexus {Show(entry.KmhVersion)}  |  RWT {Show(entry.RwtVersion)}  |  <color=#A9AFB9>{Ago(entry.LastSeenTicks)}</color>");
 
                     if (Widgets.ButtonText(new Rect(row.xMax - 84f, row.y + 4f, 76f, 24f),
                                            UI.KmhText.Get("KMH_Servers_Forget", "Forget")))

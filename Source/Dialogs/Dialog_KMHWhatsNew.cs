@@ -19,27 +19,17 @@ namespace KMHPatch.Dialogs
         // This release only; each line is something a player can see or do.
         internal static string[] Highlights() => new[]
         {
-            KmhText.Get("KMH_WhatsNew_1401b_Video", "Videos in any common format play in chat: server chat, Global chat, direct messages and Discord attachments. A server updated to build rel-308 converts a video your game could not play as posted."),
-            KmhText.Get("KMH_WhatsNew_1401b_Sites", "Sites: assign several colonists to one site (three by default), Recall all brings every one of them home, and a colonist moves in only once the server has accepted them."),
-            KmhText.Get("KMH_WhatsNew_1401b_QuestSites", "On a server updated to build rel-308, every player's quest sites show on the world map, each naming its owner: only the owner can enter one. Your game blocks settling on its tile, and the server refuses Colony Nexus sites, outposts, guild halls and RimWorld Together settlements there. Finishing a quest site no longer disconnects you on an older server."),
-            KmhText.Get("KMH_WhatsNew_1401b_GlobalChat", "Global Chat: the main menu button shows how many players are in it, your messages stay when you switch servers, a message that could not be sent says so and goes back into the box, unread lines are remembered until you read them, a busy chat no longer notifies you of every line, and it can be joined to the official Colony Nexus Discord channel once the server team switches that relay on."),
+            KmhText.Get("KMH_WhatsNew_Stacks", "Treasury, guild vault and market rows now combine stacks RimWorld would stack: five stacks of 75 wood show as one row of 375. Items that differ in material, quality, ingredients or mod content stay apart."),
+            KmhText.Get("KMH_WhatsNew_Amount", "Choose exactly how many to withdraw or buy: drag, use the arrows (with RimWorld's Shift and Ctrl multipliers) or type a number. Click i to see an item's real stock, stack limit, condition, seller and unit price."),
+            KmhText.Get("KMH_WhatsNew_ExactBuy", "A market purchase on a v1.4.0.2 server buys exactly the amount and price you chose. If the listing changed, nothing is charged and the market refreshes. Older servers may fill a smaller amount, and the buy window says so."),
+            KmhText.Get("KMH_WhatsNew_Preview", "Global Chat can show images, animated GIFs and supported Discord attachments. Click an image to zoom or see it at 1:1. Choose your preview size in Mod settings. Global Chat media needs Colony Nexus Global rel-314 or later."),
+            KmhText.Get("KMH_WhatsNew_DevMark", "The Colony Nexus developer now carries a gold shield and a gold name in Global Chat and on official servers. Only Colony Nexus Global can grant it, checked against the account's Steam sign-in, so nobody can copy it with a name."),
+            KmhText.Get("KMH_WhatsNew_Quality", "Videos use the best available quality by default. Set a lower limit to save data. In-game playback needs a connected server with video support."),
+            KmhText.Get("KMH_WhatsNew_Download", "Track or cancel video downloads in chat. Playback starts when the download finishes. Hover over a playing video to see its resolution."),
+            KmhText.Get("KMH_WhatsNew_ServerVersion", "The dashboard now shows the full version reported by the server. Hover over the version to see both build tags."),
+            KmhText.Get("KMH_WhatsNew_ClientProtocol", "Client v{0} uses protocol v{1}. It works on v1.4.0.1 rel-310 and v1.4.0.2 rel-317 servers; a v1.4.0.2 server needs this version.", KmhProtocol.DisplayVersion, KmhProtocol.CurrentVersion),
             KmhText.Get("KMH_WhatsNew_Auth_SignIn", "Colony Nexus servers now admit only players signed in with Steam. Sign in once under Account & links and Colony Nexus keeps you signed in on this PC. Single-player RimWorld is not affected."),
             KmhText.Get("KMH_WhatsNew_Auth_Session", "While you play on a Colony Nexus server, your game confirms your session to Colony Nexus Global, so player counts and rankings show real players. Hiding your online status from friends does not turn this off; PRIVACY.md lists what is sent."),
-            KmhText.Get("KMH_WhatsNew_1401_Sites", "Quest sites stay: RimWorld Together no longer removes your Gravcore sites, ancient structures and other quest locations when you log in, and quests that already lost their site are closed so new ones can come."),
-            KmhText.Get("KMH_WhatsNew_1401_Gravship", "Gravship moves are safe: a takeoff can no longer leave your colony with no map and no gravship, your game is saved right after each takeoff and landing, and a colony in orbit is no longer mistaken for a surface tile."),
-            KmhText.Get("KMH_WhatsNew_1401_PocketMaps", "Ancient stockpiles, labyrinths and other pocket maps of your colony now stay when you quit, as they do in single player."),
-            KmhText.Get("KMH_WhatsNew_1401_Sync", "World changes from other players that arrive while your world loads now wait for it instead of being lost, and another player's removal only takes RimWorld Together's own copy, never your quest site, caravan or open map."),
-            KmhText.Get("KMH_WhatsNew_1401_Saves", "On a v1.4.0.1 server, saves over 16 MB go through, a long upload no longer drops you, a server restart asks your game to save first, and market silver or a bought item is kept until your game has saved it."),
-            KmhText.Get("KMH_WhatsNew_Speed", "A fourth game speed: a fourth button beside the time controls, or key 4, on servers that allow it."),
-            KmhText.Get("KMH_WhatsNew_Keys", "Key 6 opens Colony Nexus chat where you left it. Change it, or give the Colony Nexus tab a key of its own, in RimWorld's keyboard settings."),
-            KmhText.Get("KMH_WhatsNew_DiscordLink", "Link Discord once, under Account & links, and confirm it in your browser and here in game. Each server asks before it uses it, and you can revoke any server there."),
-            KmhText.Get("KMH_WhatsNew_BrowserCopy", "In the server browser, click an address to copy it, copy a server's mod list, or double-click a server to join. My reports now opens from the Report window too."),
-            KmhText.Get("KMH_WhatsNew_Performance", "v1.4.0 is lighter on your game: joining a server sends each board once instead of three or four times, an open window asks again without downloading a board that has not changed, and chat and notices are handled off the game's thread."),
-            KmhText.Get("KMH_WhatsNew_Deposits", "Your goods are safer in transit: a deposit the server approved is completed for you even if it arrives late, exactly once, and it only counts as done once your game's save really holds it."),
-            KmhText.Get("KMH_WhatsNew_Rwt", "Works with RimWorld Together 26.11.21.1 and 26.11.2.1, and includes v1.3.1.2: a long save no longer drops you, and other players' ancient complexes and work sites no longer limit your own."),
-            KmhText.Get("KMH_WhatsNew_ReportPrivacy", "A report meant only for the developers goes through Colony Nexus Global or the server you wrote it on, never another server."),
-            KmhText.Get("KMH_WhatsNew_Fixes", "Many fixes from a full review of Colony Nexus: trading, guilds, sites, chat, Discord, the server browser and Config Enforcement."),
-            KmhText.Get("KMH_WhatsNew_Update_Auth", "Colony Nexus v1.4.0.1 speaks protocol v4: servers and players must both be on v1.4.0.1, and its servers admit only players signed in with Steam. An older copy of the mod is asked to update."),
         };
 
         // Chained on close rather than opened together, or all three popups stack on the main menu.
@@ -81,7 +71,7 @@ namespace KMHPatch.Dialogs
             Widgets.DrawLineHorizontal(0f, y, rect.width);
             y += 10f;
 
-            string subtitle = KmhText.Get("KMH_WhatsNew_Subtitle_1401b", "Build rel-308: videos in chat, a livelier Global Chat, several colonists per site and quest sites on everyone's world map. Also included: Steam sign-in on Colony Nexus servers, the v1.4.0.1 sync fixes and everything new in v1.4.0.");
+            string subtitle = KmhText.Get("KMH_WhatsNew_ChatTitle", "{0} · Trading, chat media and server versions", KmhProtocol.UiBuildTag);
             Text.Font = GameFont.Small;
             Text.Anchor = TextAnchor.UpperCenter;
             float subH = Text.CalcHeight(subtitle, rect.width);

@@ -193,6 +193,7 @@ namespace KMHPatch.Features.Treasury
                 _payloadSource = s.ItemPayloads;
             }
             List<VaultRow> items = _itemsView;
+            string withdraw = KmhText.Get("KMH_GH_Withdraw", "Withdraw");
             int count = items.Count;
 
             float viewH = Mathf.Max(inner.height, count * rowH + 4f);
@@ -218,13 +219,16 @@ namespace KMHPatch.Features.Treasury
                 KMHPatch.Items.KmhItemFacts facts = vr.Payload != null ? vr.Payload.Facts : UI.KmhItemFactsText.ForPlainKey(vr.Key);
                 if (vr.Payload != null)
                 {
-                    UI.KmhItemInfo.ButtonForDef(4f + iconSize + 4f, ly + 2f, vr.Payload.DefName, vr.Payload.StuffDefName);
-                    DialogLayout.LabelTrunc(textRect,
-                        $"{UI.KmhItemRow.PayloadLabel(vr.Payload)}{UI.KmhItemRow.PayloadSuffix(vr.Payload)}{UI.KmhItemFactsText.Brief(defName, facts)}   <color=#A9AFB9>x{vr.Payload.StackCount}</color>");
+                    UI.KmhItemInfo.ButtonForPayload(4f + iconSize + 4f, ly + 2f, vr.Payload, withdraw,
+                        s.CanWithdraw && KmhItemDisplayService.MissingForPayload(vr.Payload) == null
+                            ? () => OpenStackWithdrawal(s, vr, withdraw) : null);
+                    DialogLayout.LabelTrunc(textRect, UI.KmhItemRow.PayloadLine(vr.Payload, UI.KmhItemFactsText.Brief(defName, facts)));
                 }
                 else
                 {
-                    UI.KmhItemInfo.ButtonForKey(4f + iconSize + 4f, ly + 2f, vr.Key);
+                    UI.KmhItemInfo.ButtonForKey(4f + iconSize + 4f, ly + 2f, vr.Key, vr.Count, withdraw,
+                        s.CanWithdraw && KmhItemDisplayService.DecisionFor(vr.Key).Allowed
+                            ? () => OpenStackWithdrawal(s, vr, withdraw) : null);
                     DialogLayout.LabelTrunc(textRect,
                         $"{ItemLabels.ResolveLabel(vr.Key)}{UI.KmhItemFactsText.Brief(defName, facts)}   <color=#A9AFB9>x{vr.Count}</color>");
                 }
@@ -369,6 +373,50 @@ namespace KMHPatch.Features.Treasury
             Find.WindowStack.Add(new FloatMenu(opts));
         }
 
+        // 0 when the server states none (an older server); it still refuses over its limit, with a message.
+        private static int WithdrawLimit(TreasurySnapshot expected)
+        {
+            int own = WithdrawableVault(expected)?.MaxItemWithdrawQty ?? 0;
+            return own > 0 || !expected.IsGuildOwned ? own : Guilds.GuildCache.Guild?.MaxItemWithdrawQty ?? 0;
+        }
+
+        private static TreasurySnapshot WithdrawableVault(TreasurySnapshot expected)
+        {
+            var live = TreasuryCache.Snapshot;
+            if (live == null || !live.CanWithdraw || live.IsGuildOwned != expected.IsGuildOwned
+                || string.IsNullOrEmpty(live.OwnerKey) || live.OwnerKey != expected.OwnerKey) return null;
+            if (live.IsGuildOwned && Guilds.GuildCache.Guild?.Name != live.OwnerKey) return null;
+            return live;
+        }
+
+        private static bool WithdrawStack(TreasurySnapshot expected, string key, Items.KmhThingPayload payload, int qty)
+        {
+            if (WithdrawableVault(expected) == null) return false;
+            if (payload != null)
+                return expected.IsGuildOwned
+                    ? Guilds.GuildHandler.TryWithdrawGuildPayload(payload.Fingerprint, qty, payload.DefName)
+                    : TreasuryHandler.TryWithdrawPayload(payload.Fingerprint, qty, payload.DefName);
+            return expected.IsGuildOwned ? Guilds.GuildHandler.TryWithdrawGuildItem(key, qty)
+                                         : TreasuryHandler.TryWithdrawItem(key, qty);
+        }
+
+        private static void OpenStackWithdrawal(TreasurySnapshot expected, VaultRow row, string action)
+        {
+            var p = row.Payload;
+            string title = p == null ? ItemLabels.ResolveLabel(row.Key)
+                : KmhItemRow.PayloadLabel(p) + KmhItemFactsText.Brief(p.DefName, p.Facts);
+            int Available()
+            {
+                var live = WithdrawableVault(expected);
+                if (live == null) return 0;
+                if (p != null) return KmhStackQuantity.CurrentStack(live.ItemPayloads, p)?.StackCount ?? 0;
+                return live.Items != null && live.Items.TryGetValue(row.Key, out int count) ? count : 0;
+            }
+
+            Find.WindowStack.Add(Dialog_KMHAmountInput.ForStack(KmhText.Get("KMH_Amount_ActionTitle", "{0} {1}", action, title), action, Available,
+                n => WithdrawStack(expected, row.Key, p, n), p?.Facts?.QtyStep ?? 1, limit: WithdrawLimit(expected)));
+        }
+
         private void OpenWithdrawMenu(TreasurySnapshot s)
         {
             string withdrawSilver = KmhText.Get("KMH_GH_WithdrawSilver", "Withdraw silver");
@@ -402,18 +450,20 @@ namespace KMHPatch.Features.Treasury
             if ((s.Items != null && s.Items.Count > 0) || hasPayloads)
                 opts.Add(new FloatMenuOption(KmhText.Get("KMH_Treasury_WithdrawItems", "Withdraw items"), () =>
                 {
-                    TreasurySnapshot live = TreasuryCache.Snapshot ?? s;
+                    TreasurySnapshot live = WithdrawableVault(s);
+                    if (live == null) return;
                     UI.KmhItemPickerService.Open(
                         title:           s.IsGuildOwned ? KmhText.Get("KMH_Treasury_WithdrawFromGuild", "Withdraw from Guild Treasury")
                                                         : KmhText.Get("KMH_Treasury_WithdrawFromPersonal", "Withdraw from Personal Vault"),
                         pickActionLabel: KmhText.Get("KMH_GH_Withdraw", "Withdraw"),
                         source:          live.Items ?? new Dictionary<string, int>(),
-                        onPick:          (defName, qty) => TreasuryHandler.TryWithdrawItem(defName, qty),
-                        refreshSource:   () => TreasuryCache.Snapshot?.Items,
+                        onPick:          (defName, qty) => WithdrawStack(s, defName, null, qty),
+                        refreshSource:   () => WithdrawableVault(s)?.Items,
                         payloads:        live.ItemPayloads,
-                        onPickPayload:   (pl, qty) => TreasuryHandler.TryWithdrawPayload(pl.Fingerprint, qty),
-                        refreshPayloads: () => TreasuryCache.Snapshot?.ItemPayloads,
-                        intoThisGame:    true);
+                        onPickPayload:   (pl, qty) => WithdrawStack(s, null, pl, qty),
+                        refreshPayloads: () => WithdrawableVault(s)?.ItemPayloads,
+                        intoThisGame:    true,
+                        requestLimit:    () => WithdrawLimit(s));
                 }));
 
             Find.WindowStack.Add(new FloatMenu(opts));

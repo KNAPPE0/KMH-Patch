@@ -22,6 +22,7 @@ namespace KMHPatch.Features.Chat
         private static int    _limitSeconds;
         private static State  _state = State.None;
         private static string _error = "";
+        private static string _resolution = "";
         private static float  _startedAt;
         private static bool   _paused;
         private static bool   _hasAudioTrack;
@@ -53,6 +54,7 @@ namespace KMHPatch.Features.Chat
         internal static MediaPrefs PrefsForTest;
 
         public static bool IsPlaying(string url) => _state == State.Playing && _url == url;
+        public static string ResolutionFor(string url) => IsPlaying(url) ? _resolution : "";
         public static bool IsPreparing(string url) => _state == State.Preparing && _url == url;
         public static bool IsActive(string url) => _url == url && (_state == State.Preparing || _state == State.Playing);
         public static string FailureFor(string url)
@@ -124,6 +126,17 @@ namespace KMHPatch.Features.Chat
 
         public static int Width  => _player != null && _player.width  > 0 ? (int)_player.width  : 16;
         public static int Height => _player != null && _player.height > 0 ? (int)_player.height : 9;
+
+        // Share the 1080p pixel budget across both axes so vertical and square videos keep their detail.
+        internal static void RenderSize(int width, int height, out int w, out int h)
+        {
+            width = Math.Max(16, width);
+            height = Math.Max(16, height);
+            double scale = Math.Min(1d, 1920d / Math.Max(width, height));
+            scale = Math.Min(scale, Math.Sqrt((1920d * 1080d) / ((double)width * height)));
+            w = Math.Max(16, (int)(width * scale));
+            h = Math.Max(16, (int)(height * scale));
+        }
 
         public static double Position
         {
@@ -209,7 +222,7 @@ namespace KMHPatch.Features.Chat
                 else _player.Pause();
                 _paused = !_paused;
             }
-            catch (Exception ex) { KmhLog.Warn($"Chat video: pause toggle threw - {ex.Message}"); }
+            catch (Exception ex) { KmhLog.Warn($"Chat video: pause toggle threw - {Shorten(ex.Message)}"); }
         }
 
         public static void ToggleMute()
@@ -251,7 +264,7 @@ namespace KMHPatch.Features.Chat
                 // A seek off the end of a non-looping clip leaves it stopped with no way back, so a scrub resumes.
                 if (_paused) { _player.Play(); TryPlayAudio(); _paused = false; }
             }
-            catch (Exception ex) { KmhLog.Warn($"Chat video: seek threw - {ex.Message}"); }
+            catch (Exception ex) { KmhLog.Warn($"Chat video: seek threw - {Shorten(ex.Message)}"); }
         }
 
         public static void Nudge(double delta) => Seek(SeekTarget(Position, delta, Length));
@@ -284,15 +297,15 @@ namespace KMHPatch.Features.Chat
 
             try
             {
-                int w = Mathf.Clamp((int)_player.width, 16, 1920);
-                int h = Mathf.Clamp((int)_player.height, 16, 1080);
+                RenderSize((int)_player.width, (int)_player.height, out int w, out int h);
                 if (_target == null || _target.width != w || _target.height != h)
                 {
                     ReleaseTarget();
-                    _target = new RenderTexture(w, h, 0);
+                    _target = new RenderTexture(w, h, 0) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
                     _target.Create();
                 }
                 _player.targetTexture = _target;
+                _resolution = $"{w}×{h}";
 
                 // The track count is only known once prepared, so routing is re-applied here.
                 _hasAudioTrack = _player.audioTrackCount > 0;
@@ -303,7 +316,7 @@ namespace KMHPatch.Features.Chat
                 }
                 ApplyAudio();
 
-                KmhLog.Info($"Chat video: prepared {_player.width}x{_player.height} @{_player.frameRate:0}fps, {_player.audioTrackCount} audio track(s)");
+                KmhLog.Info($"Chat video: prepared {_player.width}x{_player.height} @{_player.frameRate:0}fps, rendering {_resolution}, {_player.audioTrackCount} audio track(s)");
                 _player.Play();
                 TryPlayAudio();
                 _paused = false;
@@ -324,6 +337,7 @@ namespace KMHPatch.Features.Chat
 
         private static void ReleaseTarget()
         {
+            _resolution = "";
             if (_target == null) return;
             try { if (_player != null) _player.targetTexture = null; } catch { }
             try { _target.Release(); UnityEngine.Object.Destroy(_target); } catch { }
@@ -345,6 +359,7 @@ namespace KMHPatch.Features.Chat
         public static void Clear()
         {
             Stop();
+            _maxSeconds = 0;
             SavePrefs();
             try { if (_host != null) UnityEngine.Object.Destroy(_host); } catch { }
             _host = null; _player = null; _audio = null;
@@ -524,7 +539,7 @@ namespace KMHPatch.Features.Chat
             _state = State.Failed;
             _paused = false;
             _error = Shorten(why);
-            KmhLog.Warn($"Chat video: {ChatImageCache.HostOf(_url)} - {why}");   // the full text, once, in the log
+            KmhLog.Warn($"Chat video: {ChatImageCache.HostOf(_url)} - {_error}");
             ReleaseTarget();
         }
 
@@ -534,9 +549,11 @@ namespace KMHPatch.Features.Chat
             if (string.IsNullOrEmpty(why)) return "could not play";
 
             int link = why.IndexOf("http", StringComparison.OrdinalIgnoreCase);
+            int file = why.IndexOf("file://", StringComparison.OrdinalIgnoreCase);
+            if (file >= 0 && (link < 0 || file < link)) link = file;
             string text = (link >= 0 ? why.Substring(0, link) : why).Trim().TrimEnd(':', '-', ' ');
             if (text.Length == 0) text = "could not play";
-            return text.Length <= 120 ? text : text.Substring(0, 117) + "…";
+            return UI.KmhDisplayText.InertLine(text, 119);
         }
     }
 }

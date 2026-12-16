@@ -96,19 +96,7 @@ namespace KMHPatch.Features.Marketplace
                 Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_PostListing_BadQty", "Quantity: enter a positive whole number"));
                 return;
             }
-            // Re-read: the vault can change between the draw and Post.
-            int have = _item.Recount();
-            if (have <= 0)
-            {
-                Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_PostListing_NoLongerHeld", "{0} is no longer in your treasury",
-                    ItemKeys.LabelForKey(_item.Key)));
-                return;
-            }
-            if (qty > have)
-            {
-                Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_PostListing_OnlyHave", "You only have {0} of that to list", have));
-                return;
-            }
+            if (!_item.CanPost(qty, have => KmhText.Get("KMH_PostListing_OnlyHave", "You only have {0} of that to list", have))) return;
             if (!TryParseMilli(_unitPriceSilver, out int priceMilli, out bool ambiguous))
             {
                 Notifications.KmhNotifications.Rejected(ambiguous ? KmhNumberInput.AmbiguousText()

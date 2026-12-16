@@ -18,9 +18,16 @@ namespace KMHPatch.Features.Global
         public string UserId = "";
         public string Username = "";
         public string Body = "";
+        public string MediaKind = "";
+        public string MediaUrl = "";
+        // Local handle only. It is never parsed as a URL or sent over the wire.
+        public string ImageKey = "";
+        public int Generation;
         public string OriginServerName = "";
         // Set ("discord"/"ingame") for a server-relayed name, which proves nothing and must never render like an account.
         public string RelaySource = "";
+        // "developer" from Global's own list, never from the name.
+        public string AuthorBadge = "";
         public long SentAtUnix;
         // Zero from a Global that does not send ticks; Order falls back to seconds.
         public long SentAtTicks;
@@ -41,6 +48,7 @@ namespace KMHPatch.Features.Global
 
         private static readonly object _lock = new object();
         private static readonly List<GlobalChatEntry> _messages = new List<GlobalChatEntry>();
+        private static readonly Dictionary<string, GlobalChatEntry> _images = new Dictionary<string, GlobalChatEntry>(StringComparer.Ordinal);
         private static readonly HashSet<string> _seen = new HashSet<string>(StringComparer.Ordinal);
 
         private static CancellationTokenSource _cts;
@@ -149,27 +157,46 @@ namespace KMHPatch.Features.Global
         internal static bool PrimingHistory { get; private set; }
         private static bool _primed;
 
-        internal static bool Accept(GlobalChatEntry entry)
+        internal static bool Accept(GlobalChatEntry entry) => Accept(entry, SessionGeneration);
+
+        private static bool Accept(GlobalChatEntry entry, int generation)
         {
             if (entry == null || string.IsNullOrEmpty(entry.MessageId)) return false;
-            bool added;
+            GlobalChatEntry dropped = null;
             lock (_lock)
             {
-                if (!_seen.Add(entry.MessageId)) return false;
+                if (generation != SessionGeneration || !_seen.Add(entry.MessageId)) return false;
+                entry.Generation = generation;
+                if (!string.IsNullOrEmpty(entry.ImageKey)) _images[entry.ImageKey] = entry;
                 _messages.Add(entry);
                 _messages.Sort((a, b) => Order(a).CompareTo(Order(b)));
                 if (_messages.Count > MaxHeld)
                 {
-                    int drop = _messages.Count - MaxHeld;
-                    for (int i = 0; i < drop; i++) _seen.Remove(_messages[i].MessageId);
-                    _messages.RemoveRange(0, drop);
+                    dropped = _messages[0];
+                    _seen.Remove(dropped.MessageId);
+                    if (!string.IsNullOrEmpty(dropped.ImageKey)) _images.Remove(dropped.ImageKey);
+                    _messages.RemoveAt(0);
                 }
-                added = true;
             }
 
             // Outside the lock: the chat layer takes its own, and holding both invites a deadlock.
-            if (added) { try { Arrived?.Invoke(entry); } catch (Exception) { } }
-            return added;
+            if (ReferenceEquals(dropped, entry)) return true;
+            if (dropped != null) { try { Withdrawn?.Invoke(dropped); } catch (Exception) { } }
+            try { Arrived?.Invoke(entry); } catch (Exception) { }
+            return true;
+        }
+
+        internal static bool Retained(GlobalChatEntry entry)
+        {
+            lock (_lock) return entry != null && entry.Generation == SessionGeneration && _messages.Contains(entry);
+        }
+
+        // Resolve an opaque handle only while this player's live log still contains its original message.
+        internal static string ImageMessageId(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return "";
+            lock (_lock)
+                return _images.TryGetValue(key, out var entry) && entry.Generation == SessionGeneration ? entry.MessageId : "";
         }
 
         internal static Action<GlobalChatEntry> Withdrawn;
@@ -189,6 +216,7 @@ namespace KMHPatch.Features.Global
                         : Features.Chat.GlobalChatBridge.AsAccount(m) && string.Equals(m.UserId, fromUserId, StringComparison.Ordinal);
                     if (!hit) continue;
                     gone.Add(m);
+                    if (!string.IsNullOrEmpty(m.ImageKey)) _images.Remove(m.ImageKey);
                     _messages.RemoveAt(i);
                 }
             }
@@ -223,7 +251,9 @@ namespace KMHPatch.Features.Global
         {
             Stop();
             Interlocked.Increment(ref _generation);
-            lock (_lock) { _messages.Clear(); _seen.Clear(); _primed = false; }
+            lock (_lock) { _messages.Clear(); _images.Clear(); _seen.Clear(); _primed = false; }
+            if (KmhMainThread.OffMainThread) KmhMainThread.Post(Features.Chat.ChatImageCache.ForgetGlobalImages);
+            else Features.Chat.ChatImageCache.ForgetGlobalImages();
             State = GlobalChatState.Off;
             LastErrorCode = "";
         }
@@ -316,7 +346,7 @@ namespace KMHPatch.Features.Global
 
             // Set only around a load that returned, or a failed first attempt primes on nothing and the backlog toasts.
             PrimingHistory = !_primed;
-            try { foreach (GlobalChatEntry e in batch) Accept(e); }
+            try { foreach (GlobalChatEntry e in batch) Accept(e, generation); }
             finally { PrimingHistory = false; _primed = true; }
         }
 
@@ -358,7 +388,7 @@ namespace KMHPatch.Features.Global
                         // A frame received before a sign-out must not land in the next account's log.
                         if (gen != SessionGeneration) return carried;
                         string type = (string)env["type"];
-                        if (type == "message") Accept(Parse(env["message"] as JObject));
+                        if (type == "message") Accept(Parse(env["message"] as JObject), gen);
                         else if (type == "deleted") Withdraw((string)env["message_id"]);
                     }
                     catch (Exception) { }   // a malformed frame is one lost message, never a dropped connection
@@ -375,14 +405,21 @@ namespace KMHPatch.Features.Global
         internal static GlobalChatEntry Parse(JObject o)
         {
             if (o == null) return null;
+            string messageId = (string)o["message_id"] ?? "";
+            string kind = o["media_kind"]?.Type == JTokenType.String ? (string)o["media_kind"] : "";
             return new GlobalChatEntry
             {
-                MessageId        = (string)o["message_id"] ?? "",
+                MessageId        = messageId,
+                MediaKind        = kind,
+                MediaUrl         = kind == "video" && o["media_url"]?.Type == JTokenType.String ? (string)o["media_url"] : "",
+                ImageKey         = kind == "image" && GlobalHttp.ValidChatMediaId(messageId)
+                                   ? Features.Chat.ChatImageCache.GlobalPrefix + Guid.NewGuid().ToString("N") : "",
                 UserId           = (string)o["player_global_id"] ?? "",
                 Username         = (string)o["username"] ?? "",
                 Body             = (string)o["body"] ?? "",
                 OriginServerName = (string)o["origin_server_name"] ?? "",
                 RelaySource      = (string)o["relay_source"] ?? "",
+                AuthorBadge      = o["author_badge"]?.Type == JTokenType.String ? (string)o["author_badge"] : "",
                 SentAtUnix       = (long?)o["sent_at"] ?? 0,
                 SentAtTicks      = (long?)o["sent_at_ticks"] ?? 0,
             };
@@ -476,7 +513,7 @@ namespace KMHPatch.Features.Global
         internal static void ResetForTest()
         {
             Stop();
-            lock (_lock) { _messages.Clear(); _seen.Clear(); }
+            lock (_lock) { _messages.Clear(); _images.Clear(); _seen.Clear(); }
             PrimingHistory = false;
             _primed = false;
             State = GlobalChatState.Off;

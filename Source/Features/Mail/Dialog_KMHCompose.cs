@@ -147,14 +147,23 @@ namespace KMHPatch.Features.Mail
                 if (i < items.Count)
                 {
                     string def = items[i];
-                    if (Widgets.ButtonText(new Rect(inner.x, inner.y, 18f, 18f), "x")) _attachItems.Remove(def);
+                    if (Widgets.ButtonText(new Rect(inner.x, inner.y, 18f, 18f), "x"))
+                    {
+                        _attachItems.Remove(def);
+                        return;
+                    }
                     DialogLayout.LabelTrunc(new Rect(row.x + 24f, row.y, Mathf.Max(0f, row.width - 28f), DialogLayout.TextRowH),
                         $"{ItemLabels.ResolveLabel(def)}  <color=#A9AFB9>x{_attachItems[def]}</color>");
                 }
                 else
                 {
                     string fp = gear[i - items.Count];
-                    if (Widgets.ButtonText(new Rect(inner.x, inner.y, 18f, 18f), "x")) { _attachGear.Remove(fp); _gearLabel.Remove(fp); }
+                    if (Widgets.ButtonText(new Rect(inner.x, inner.y, 18f, 18f), "x"))
+                    {
+                        _attachGear.Remove(fp);
+                        _gearLabel.Remove(fp);
+                        return;
+                    }
                     string label = _gearLabel.TryGetValue(fp, out string l) ? l : "gear";
                     DialogLayout.LabelTrunc(new Rect(row.x + 24f, row.y, Mathf.Max(0f, row.width - 28f), DialogLayout.TextRowH),
                         $"<color=#B9D0FF>{label}</color>  <color=#A9AFB9>x{_attachGear[fp]}</color>");
@@ -171,7 +180,7 @@ namespace KMHPatch.Features.Mail
                 title:           "Attach from your treasury",
                 pickActionLabel: "Choose",
                 source:          haveItems,
-                onPick:          (key, _) => PromptQty(key),
+                onPick:          AddItem,
                 refreshSource:   () => PersonalItems(),
                 payloads:        haveGear,
                 onPickPayload:   (pl, qty) => AddGear(pl, qty),
@@ -182,36 +191,49 @@ namespace KMHPatch.Features.Mail
         private void AddGear(KMHPatch.Items.KmhThingPayload pl, int qty)
         {
             if (pl == null || string.IsNullOrEmpty(pl.Fingerprint)) return;
-            int avail = Math.Max(1, pl.StackCount);
             _attachGear.TryGetValue(pl.Fingerprint, out int already);
-            int room = avail - already;
-            if (room <= 0) { Reject("You've already attached all of those"); return; }
-            int add = Math.Min(qty <= 0 ? 1 : qty, room);
-            _attachGear[pl.Fingerprint] = already + add;
-            _gearLabel[pl.Fingerprint]  = string.IsNullOrEmpty(pl.DisplayLabel) ? ItemLabels.ResolveLabel(pl.DefName) : pl.DisplayLabel;
+            if (qty <= 0 || qty > pl.StackCount) return;
+            _attachGear[pl.Fingerprint] = already + qty;
+            _gearLabel[pl.Fingerprint] = KmhItemRow.PayloadLabel(pl) + KmhItemRow.PayloadSuffix(pl);
         }
 
-        private void PromptQty(string defName)
+        private void AddItem(string key, int qty)
         {
-            PersonalItems().TryGetValue(defName, out int have);
-            _attachItems.TryGetValue(defName, out int already);
-            int max = Math.Max(0, have - already);
-            if (max <= 0) { Reject("You've already attached all of those"); return; }
-            Find.WindowStack.Add(new Dialog_KMHAmountInput(
-                title:        $"Attach {ItemLabels.ResolveLabel(defName)}",
-                confirmLabel: "Attach",
-                unitLabel:    $"units (you have {have})",
-                maxHint:      max,
-                onConfirm:    q => { if (q > 0) _attachItems[defName] = already + Math.Min(q, max); }));
+            _attachItems.TryGetValue(key, out int already);
+            if (qty > 0 && PersonalItems().TryGetValue(key, out int remaining) && qty <= remaining)
+                _attachItems[key] = already + qty;
         }
 
         // A guild treasury never backs a mail attachment; the last vault fetched may be the guild's, so the personal one is read.
         private static long PersonalSilver() => Math.Max(0, TreasuryCache.Personal?.SilverBalance ?? 0);
 
-        private static Dictionary<string, int> PersonalItems() => TreasuryCache.Personal?.Items ?? new Dictionary<string, int>();
+        // Only offer unassigned units. Shared treasury rows must never be edited by a mail draft.
+        private Dictionary<string, int> PersonalItems()
+        {
+            var remaining = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            var items = TreasuryCache.Personal?.Items;
+            if (items != null)
+                foreach (var item in items)
+                {
+                    _attachItems.TryGetValue(item.Key, out int used);
+                    if (item.Value > used) remaining[item.Key] = item.Value - used;
+                }
+            return remaining;
+        }
 
-        private static List<KMHPatch.Items.KmhThingPayload> PersonalPayloads()
-            => TreasuryCache.Personal?.ItemPayloads ?? new List<KMHPatch.Items.KmhThingPayload>();
+        private List<KMHPatch.Items.KmhThingPayload> PersonalPayloads()
+        {
+            var remaining = new List<KMHPatch.Items.KmhThingPayload>();
+            var rows = TreasuryCache.Personal?.ItemPayloads;
+            if (rows != null)
+                foreach (var p in rows)
+                {
+                    if (string.IsNullOrEmpty(p?.Fingerprint)) continue;
+                    _attachGear.TryGetValue(p.Fingerprint, out int used);
+                    if (p.StackCount > used) remaining.Add(used == 0 ? p : p.WithDisplayCount(p.StackCount - used));
+                }
+            return remaining;
+        }
 
         private static void Reject(string msg) => Notifications.KmhNotifications.Rejected(msg);
     }

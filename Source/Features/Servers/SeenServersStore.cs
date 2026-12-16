@@ -127,12 +127,21 @@ namespace KMHPatch.Features.Servers
                     if (!string.IsNullOrEmpty(fresh.Name) && mine.Name != fresh.Name) { mine.Name = fresh.Name; changed++; }
                     if (!string.IsNullOrEmpty(fresh.Endpoint) && mine.Endpoint != fresh.Endpoint) { mine.Endpoint = fresh.Endpoint; changed++; }
                     if (!string.IsNullOrEmpty(fresh.RwtVersion) && mine.RwtVersion != fresh.RwtVersion) { mine.RwtVersion = fresh.RwtVersion; changed++; }
-                    if (!string.IsNullOrEmpty(fresh.KmhVersion) && mine.KmhVersion != fresh.KmhVersion) { mine.KmhVersion = fresh.KmhVersion; changed++; }
+                    if (UseListedBuild(mine.KmhVersion, fresh.KmhVersion)) { mine.KmhVersion = fresh.KmhVersion; changed++; }
                     mine.MakeInert();
                 }
             }
             if (changed > 0) Persist();
             return changed;
+        }
+
+        // A listing can be older than the last join (a refresh started before it, or a heartbeat from before an
+        // update), so it only ever moves a build forward. A join still records exactly what it heard.
+        internal static bool UseListedBuild(string known, string listed)
+        {
+            if (known == listed || !Global.KmhCompatibility.TryBuild(listed, out System.Version release, out int tag)) return false;
+            if (!Global.KmhCompatibility.TryBuild(known, out System.Version knownRelease, out int knownTag)) return true;
+            return Global.KmhCompatibility.CompareBuild(release, tag, knownRelease, knownTag) > 0;
         }
 
         // Favourites are never dropped, however old: the player said to keep them.

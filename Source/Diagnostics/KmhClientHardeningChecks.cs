@@ -874,7 +874,7 @@ namespace KMHPatch.Diagnostics
                 drawn = m != null && !all.Exists(x => x.Tile.tileId == free[1]);
                 notOnTop = !all.Exists(x => x.Tile.tileId == standing.Tile.tileId) && KMHPatch.Features.Sites.KmhQuestSites.Reserved(standing.Tile);
                 onlyOwner = m != null && m.Owner == other && m.GetInspectString().Contains("Only");
-                nothingToEnter = m != null && !(m is RimWorld.Planet.MapParent) && !System.Linq.Enumerable.Any(m.GetGizmos());
+                nothingToEnter = m != null && !typeof(RimWorld.Planet.MapParent).IsInstanceOfType(m) && !System.Linq.Enumerable.Any(m.GetGizmos());
                 var reason = new System.Text.StringBuilder();
                 blocked = !RimWorld.Planet.TileFinder.IsValidTileForNewSettlement(new RimWorld.Planet.PlanetTile(free[0], surface), reason) && reason.Length > 0;
                 ownFree = RimWorld.Planet.TileFinder.IsValidTileForNewSettlement(new RimWorld.Planet.PlanetTile(free[1], surface));
@@ -1089,6 +1089,46 @@ namespace KMHPatch.Diagnostics
             r.Add(("official: a server is named by its directory card, and a name posing as Colony Nexus falls back to its address", labels,
                    $"listed '{listed}'; posing '{posing}'; own '{own}'"));
 
+            bool? trustWas = Features.Chat.KmhDeveloperMark.TrustForTest, officialWas = Features.Chat.KmhDeveloperMark.OfficialServerForTest;
+            try
+            {
+                string gold = UI.KmhTheme.Hex(Features.Chat.KmhDeveloperMark.Gold);
+                Features.Chat.Dto.ChatMessage From(Newtonsoft.Json.Linq.JObject o)
+                    => Features.Chat.GlobalChatBridge.ToMessage(Features.Global.GlobalChatClient.Parse(o));
+                Newtonsoft.Json.Linq.JObject Wire(string relay, string badge) => new Newtonsoft.Json.Linq.JObject
+                {
+                    ["message_id"] = "m1", ["player_global_id"] = "dev-id", ["username"] = "[Developer] KNAPPE0", ["body"] = "hi",
+                    ["relay_source"] = relay, ["author_badge"] = badge, ["sent_at"] = 1,
+                };
+                var devOwn = From(Wire("", "developer"));
+                var named = From(Wire("", ""));
+                var relayedDev = From(Wire("discord", "developer"));
+                var srv = new Features.Chat.Dto.ChatMessage { Channel = Features.Chat.ChatChannels.Server, FromUsername = "KNAPPE0", Body = "hi",
+                                                              Origin = "ingame", SenderDeveloper = true, SentUtcTicks = DateTime.UtcNow.Ticks };
+                var srvDiscord = new Features.Chat.Dto.ChatMessage { Channel = Features.Chat.ChatChannels.Server, FromUsername = "KNAPPE0", Body = "hi",
+                                                                     Origin = "discord", SenderDeveloper = true, SentUtcTicks = DateTime.UtcNow.Ticks };
+                Features.Chat.KmhDeveloperMark.TrustForTest = true;
+                Features.Chat.KmhDeveloperMark.OfficialServerForTest = false;
+                string devOwnLine = Features.Chat.ChatPanel.Line(devOwn), namedLine = Features.Chat.ChatPanel.Line(named);
+                bool globalMark = Features.Chat.KmhDeveloperMark.Shows(devOwn) && devOwnLine.Contains(gold) && !devOwnLine.Contains("[Developer] KNAPPE0")
+                                  && !Features.Chat.KmhDeveloperMark.Shows(named) && !namedLine.Contains(gold)
+                                  && !relayedDev.SenderDeveloper && !Features.Chat.KmhDeveloperMark.Shows(relayedDev);
+                bool community = !Features.Chat.KmhDeveloperMark.Shows(srv) && !Features.Chat.ChatPanel.Line(srv).Contains(gold);
+                Features.Chat.KmhDeveloperMark.OfficialServerForTest = true;
+                bool official = Features.Chat.KmhDeveloperMark.Shows(srv) && Features.Chat.ChatPanel.Line(srv).Contains(gold)
+                                && !Features.Chat.KmhDeveloperMark.Shows(srvDiscord);
+                Features.Chat.KmhDeveloperMark.TrustForTest = false;
+                bool otherGlobal = !Features.Chat.KmhDeveloperMark.Shows(devOwn) && !Features.Chat.KmhDeveloperMark.Shows(srv);
+                r.Add(("official: the developer mark comes only from Global's field, or an official server on Colony Nexus's own Global; never from a name",
+                       globalMark && community && official && otherGlobal && Features.Chat.KmhDeveloperMark.Icon != null,
+                       $"global {globalMark}; community server {community}; official server {official}; another Global {otherGlobal}; icon {Features.Chat.KmhDeveloperMark.Icon != null}; line '{devOwnLine}'"));
+            }
+            finally
+            {
+                Features.Chat.KmhDeveloperMark.TrustForTest = trustWas;
+                Features.Chat.KmhDeveloperMark.OfficialServerForTest = officialWas;
+            }
+
             bool markers = UI.KmhTheme.ClampMarker("​") == UI.KmhTheme.DefaultDiscordMarker && UI.KmhTheme.ClampMarker("★") == UI.KmhTheme.DefaultDiscordMarker
                         && UI.KmhTheme.ClampMarker("́") == UI.KmhTheme.DefaultDiscordMarker && UI.KmhTheme.ClampMarker("◆") == "◆";
             string n1 = UI.KmhTheme.ServerNameNormal, t1 = UI.KmhTheme.ServerTextNormal, n2 = UI.KmhTheme.ServerNameDiscord, t2 = UI.KmhTheme.ServerTextDiscord;
@@ -1182,8 +1222,12 @@ namespace KMHPatch.Diagnostics
             var offMain = System.Threading.Tasks.Task.Run(() => Features.Chat.KmhGif.DecodeForUpload(Gif(4, 4)));
             bool decoded = offMain.Wait(5000) && offMain.Result != null && offMain.Result.Frames.Count == 1
                         && Features.Chat.KmhGif.DecodeForUpload(Gif(8, 8)) == null && Features.Chat.KmhGif.DecodeForUpload(null) == null;
+            // Downloaded bytes reach the gif queue through StoreImage, which is also what the Global and adopt paths call.
             List<string> tick = KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.ChatImageCache", "Tick");
-            bool paced = tick.Contains("PumpGifs") && tick.Contains("QueueGif") && !tick.Contains("Decode");
+            List<string> store = KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.ChatImageCache", "StoreImage");
+            bool paced = tick.Contains("PumpGifs") && tick.Contains("StoreImage") && store.Contains("QueueGif")
+                      && !tick.Exists(n => n.StartsWith("Decode", StringComparison.Ordinal))
+                      && !store.Exists(n => n.StartsWith("Decode", StringComparison.Ordinal));
             r.Add(("entry points: a gif is decoded on a worker and uploaded a few frames per tick, never decoded inline", decoded && paced,
                    $"workerDecode={decoded} tickPumps={paced}"));
 
@@ -2286,9 +2330,29 @@ namespace KMHPatch.Diagnostics
                         && Array.TrueForAll(parts, x => x == need) && local.Contains(need);
             r.Add(("builds: a server's refusal of an older build is recognised, so it reaches the player in their language", refusal, $"'{local}'"));
 
+            const string reported = "1.4.0.1+rel-310";
             bool noted = KmhIlReader.CallsMadeBy("KMHPatch.SubProtocol.KmhHandshakeHandler", "OnHello").Contains("NoteServerBuild")
-                      && KmhHandshakeHandler.CleanBuild("1.4.0.1+rel-308<b>x\n") == "1.4.0.1+rel-308bx" && KmhHandshakeHandler.CleanBuild(new string('9', 99)).Length == 40;
-            r.Add(("builds: every hello's server build is recorded, version characters only", noted, ""));
+                      && KmhIlReader.CallsMadeBy("KMHPatch.SubProtocol.KmhDispatcher", "ResetSession").Contains("ResetServerBuild")
+                      && KmhHandshakeHandler.CleanBuild(reported) == reported
+                      && KmhHandshakeHandler.CleanBuild(null) == ""
+                      && KmhHandshakeHandler.CleanBuild(reported + "<b>x\n") == ""
+                      && KmhHandshakeHandler.CleanBuild(reported + "\n") == ""
+                      && KmhHandshakeHandler.CleanBuild("1.4.0+rel-\u0661") == ""
+                      && KmhHandshakeHandler.CleanBuild(new string('9', 99)) == "";
+            r.Add(("builds: an exact server release is session-scoped and malformed tags are discarded whole", noted, ""));
+
+            bool precise = KmhCompatibility.ReleaseLabel(reported) == "1.4.0.1"
+                        && KmhCompatibility.ReleaseLabel("1.4.0") == "1.4.0"
+                        && !Features.Servers.SeenServersStore.UseListedBuild(reported, "1.4.0")
+                        && !Features.Servers.SeenServersStore.UseListedBuild(reported, "1.4.0.1")
+                        && Features.Servers.SeenServersStore.UseListedBuild(reported, "1.4.0.1+rel-311")
+                        && Features.Servers.SeenServersStore.UseListedBuild(reported, "1.4.1")
+                        && !Features.Servers.SeenServersStore.UseListedBuild(reported, "1.4.0.1+rel-308")
+                        && !Features.Servers.SeenServersStore.UseListedBuild(reported, "1.3.9")
+                        && Features.Servers.SeenServersStore.UseListedBuild("", "1.4.0.1+rel-308")
+                        && KmhIlReader.MethodsCalledBy("KMHPatch.UI.KMHDashboard", "BuildLines")
+                            .Exists(m => m.DeclaringType == typeof(KmhHandshakeHandler) && m.Name == "get_ServerBuild");
+            r.Add(("builds: the dashboard keeps patch digits and history survives a less precise directory refresh", precise, ""));
         }
 
         private static void DmPaneVideo(List<(string, bool, string)> r)
@@ -2730,7 +2794,8 @@ namespace KMHPatch.Diagnostics
                              && !Features.Chat.ChatChannels.IsServerConversation(Features.Chat.ChatChannels.Global)
                              && !Features.Chat.ChatChannels.IsServerConversation("");
             bool selfIn = Features.Chat.ChatMentions.SelfIn(Features.Chat.ChatChannels.Server) == UI.KmhSession.Me
-                       && KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.ChatPanel", "Line").Contains("SelfIn")
+                       && KmhIlReader.CallsMadeBy(typeof(Features.Chat.ChatPanel).GetMethod("Line", BindingFlags.NonPublic | BindingFlags.Static, null,
+                              new[] { typeof(Features.Chat.Dto.ChatMessage), typeof(bool).MakeByRefType() }, null)).Contains("SelfIn")
                        && KmhIlReader.CallsMadeBy("KMHPatch.Features.Chat.KmhCommsNotifications", "OnMessage").Contains("SelfIn");
             r.Add(("chat: an open guild chat or DM refreshes by name; Global Chat mentions name the Global account", conversation && selfIn,
                    $"conversation={conversation} selfIn={selfIn}"));

@@ -13,10 +13,9 @@ namespace KMHPatch.Features.Chat
         private sealed class Entry
         {
             public string WatchUrl = "";
-            public string Playable = "";
+            public string File = "";
             public string Title = "";
             public string Error;              // non-null once it cannot play; cleared only by a fresh resolve
-            public bool Loading, PlayWhenReady;
             public float AskedAt;
             public int   Height;
             public string Queued;             // resolved, waiting for the one download slot
@@ -26,7 +25,7 @@ namespace KMHPatch.Features.Chat
             public ChatVideoCache.Download Stopping;
         }
 
-        internal static bool StillStopping(ChatVideoCache.Download stopping) => stopping != null && !stopping.WorkerDone;
+        internal static bool StillStopping(ChatVideoCache.Download stopping) => stopping != null && !stopping.Done && !stopping.WorkerDone;
 
         private static readonly Dictionary<string, Entry> _byId = new Dictionary<string, Entry>(StringComparer.Ordinal);
 
@@ -71,47 +70,51 @@ namespace KMHPatch.Features.Chat
             }
             // A second click while one is already in flight would start a second download onto the same part-file.
             // Nor while a stopped one still holds that part-file: its worker deletes it once it lets go.
+            if (ChatVideoPlayer.IsActive(watchUrl)) return;
             if (_byId.TryGetValue(id, out Entry busy)
-                && (busy.Loading || busy.Download != null || busy.Queued != null || StillStopping(busy.Stopping))) return;
+                && (busy.FromServer != null || busy.Download != null || busy.Queued != null || StillStopping(busy.Stopping))) return;
 
-            KmhLog.Info($"YouTube: recognized {id}");
-
-            string have = ChatVideoCache.PathFor(id, WantedHeight());
-            if (ChatVideoCache.Ready(have))
+            ChatVideoPlayer.ClearFailure(watchUrl);
+            // Pin the server and quality once, including while waiting for a download slot.
+            int height = WantedHeight();
+            var entry = new Entry
             {
-                ChatVideoCache.Touch(have);
-                var cached = new Entry { WatchUrl = watchUrl, Playable = ChatVideoCache.PlayableUrl(have) };
-                _byId[id] = cached;
-                ChatVideoPlayer.Play(watchUrl, cached.Playable, _maxSeconds);
+                WatchUrl = watchUrl, Height = height, File = ChatVideoCache.PathFor(id, height),
+                Title = busy?.Title ?? "",
+            };
+            _byId[id] = entry;
+            if (ChatVideoCache.Ready(entry.File))
+            {
+                ChatVideoCache.Touch(entry.File);
+                ChatVideoPlayer.Play(watchUrl, ChatVideoCache.PlayableUrl(entry.File), _maxSeconds);
                 return;
             }
 
             if (!ChatVideoServer.Available)
             {
-                _byId[id] = new Entry { WatchUrl = watchUrl, Error = CantPlay(UI.KmhText.Get("KMH_YouTube_NoVideo", "this server does not serve video")) };
+                entry.Error = CantPlay(UI.KmhText.Get("KMH_YouTube_NoVideo", "this server does not serve video"));
                 return;
             }
 
-            // Pinned now: changing quality mid-fetch would file the video that arrives under the new height's name.
-            var entry = new Entry
-            {
-                WatchUrl = watchUrl, Loading = true, PlayWhenReady = true,
-                AskedAt = Time.realtimeSinceStartup, Height = WantedHeight(),
-            };
-            _byId[id] = entry;
+            entry.AskedAt = Time.realtimeSinceStartup;
             entry.FromServer = ChatVideoServer.Resolve(watchUrl, entry.Height);
         }
 
-        public static string StatusFor(string watchUrl)
+        public static string StatusFor(string watchUrl) => StatusFor(watchUrl, out _);
+
+        public static string StatusFor(string watchUrl, out float progress)
         {
+            progress = -1f;
             string id = VideoIdOf(watchUrl);
             if (id.Length == 0 || !_byId.TryGetValue(id, out Entry e)) return null;
             if (e.Download != null)
-                return UI.KmhText.Get("KMH_VideoPrep_DownloadingPct", "Downloading… {0}% ({1} MB){2} - click to stop",
-                                      Mathf.RoundToInt(e.Download.Progress * 100f), e.Download.Megabytes, "");
-            if (e.Queued != null) return UI.KmhText.Get("KMH_VideoPrep_Queued", "Waiting for another download to finish…{0} - click to cancel", "");
+            {
+                progress = e.Download.Progress;
+                return ChatVideoCache.DownloadStatus(e.Download);
+            }
+            if (e.Queued != null) return UI.KmhText.Get("KMH_VideoPrep_Queued", "Waiting for another download to finish…{0}", "");
             if (StillStopping(e.Stopping)) return UI.KmhText.Get("KMH_YouTube_Stopping", "Stopping…");
-            if (e.Loading) return UI.KmhText.Get("KMH_VideoPrep_Fetching", "The server is fetching it…");
+            if (e.FromServer != null) return UI.KmhText.Get("KMH_VideoPrep_Fetching", "The server is fetching it…");
             return e.Error;
         }
 
@@ -136,8 +139,6 @@ namespace KMHPatch.Features.Chat
             }
             e.Download = null;
             e.Queued = null;
-            e.Loading = false;
-            e.PlayWhenReady = false;
             e.Error = UI.KmhText.Get("KMH_YouTube_Stopped", "Stopped.");
             KmhLog.Info($"YouTube: {id} - stopped by the player");
         }
@@ -150,48 +151,45 @@ namespace KMHPatch.Features.Chat
 
         public static void Clear()
         {
-            foreach (KeyValuePair<string, Entry> kv in _byId) ChatVideoCache.Cancel(kv.Value.Download);
+            foreach (Entry e in _byId.Values) ChatVideoCache.Cancel(e.Download);
             _byId.Clear();
+            Configure(false, 0, 0);
         }
 
         internal static bool Downloading()
         {
-            foreach (KeyValuePair<string, Entry> kv in _byId) if (kv.Value.Download != null) return true;
+            foreach (Entry e in _byId.Values) if (e.Download != null || StillStopping(e.Stopping)) return true;
             return false;
-        }
-
-        private static void StartQueued()
-        {
-            if (Downloading()) return;
-            foreach (KeyValuePair<string, Entry> kv in _byId)
-            {
-                Entry e = kv.Value;
-                if (e.Queued == null) continue;
-                string url = e.Queued;
-                e.Queued = null;
-                KmhLog.Info($"YouTube: {kv.Key} is ready on the KMH server, pulling it down");
-                e.Download = ChatVideoCache.Begin(url, kv.Key, e.Height, _maxSeconds);
-                return;
-            }
         }
 
         // No coroutine: RimWorld gives a mod no MonoBehaviour to run one on.
         public static void Tick()
         {
-            CollectDownloads();
-            StartQueued();
-
+            if (_byId.Count == 0) return;
+            Entry queued = null;
             foreach (KeyValuePair<string, Entry> kv in _byId)
             {
                 Entry e = kv.Value;
-                if (e.FromServer != null && !e.FromServer.Done
-                    && Time.realtimeSinceStartup - e.AskedAt > ServerWaitSeconds)
+                if (e.Download != null && ChatVideoCache.Poll(e.Download))
+                {
+                    ChatVideoCache.Download download = e.Download;
+                    e.Download = null;
+                    if (download.Error.Length > 0)
+                    {
+                        e.Error = CantPlay(ChatVideoPlayer.Shorten(download.Error));
+                        KmhLog.Warn($"YouTube: could not pull down {kv.Key} - {e.Error}");
+                    }
+                    else ChatVideoPlayer.Play(e.WatchUrl, ChatVideoCache.PlayableUrl(download.File), _maxSeconds);
+                }
+                if (e.Queued != null && queued == null) queued = e;
+                if (e.FromServer == null) continue;
+                if (!e.FromServer.Done && Time.realtimeSinceStartup - e.AskedAt > ServerWaitSeconds)
                 {
                     ChatVideoServer.Forget(e.WatchUrl);
                     e.FromServer.Error = UI.KmhText.Get("KMH_YouTube_NoAnswer", "the server did not answer");
                     e.FromServer.Done  = true;
                 }
-                if (e.FromServer == null || !e.FromServer.Done) continue;
+                if (!e.FromServer.Done) continue;
 
                 ChatVideoServer.Answer got = e.FromServer;
                 e.FromServer = null;
@@ -199,49 +197,16 @@ namespace KMHPatch.Features.Chat
 
                 if (got.Error.Length > 0 || got.Video.Length == 0)
                 {
-                    e.Loading = false;
-                    KmhLog.Warn($"YouTube: the server could not serve {kv.Key} - {got.Error}");
-                    e.Error = CantPlay(UI.KmhServerText.Localize(got.Error));
-                    return;
+                    e.Error = CantPlay(ChatVideoPlayer.Shorten(UI.KmhServerText.Localize(got.Error)));
+                    KmhLog.Warn($"YouTube: the server could not serve {kv.Key} - {e.Error}");
+                    continue;
                 }
 
-                // One download at a time, like the image cache: two of these at once is a gigabyte of contention.
-                if (Downloading()) { e.Queued = got.Video; return; }
-
-                KmhLog.Info($"YouTube: {kv.Key} is ready on the KMH server, pulling it down");
-                e.Download = ChatVideoCache.Begin(got.Video, kv.Key, e.Height, _maxSeconds);
-                return;
+                e.Queued = got.Video;
+                if (queued == null) queued = e;
             }
-        }
-
-        private static void CollectDownloads()
-        {
-            foreach (KeyValuePair<string, Entry> kv in _byId)
-            {
-                Entry e = kv.Value;
-                if (e.Download == null || !ChatVideoCache.Poll(e.Download)) continue;
-
-                ChatVideoCache.Download got = e.Download;
-                e.Download = null;
-                e.Loading = false;
-
-                if (got.Error.Length > 0)
-                {
-                    KmhLog.Warn($"YouTube: could not pull down {kv.Key} - {got.Error}");
-                    e.Error = CantPlay(got.Error);
-                    return;
-                }
-
-                e.Playable = ChatVideoCache.PlayableUrl(got.File);
-                e.Error = null;
-                KmhLog.Info($"YouTube: {kv.Key} is on disk, playing from there");
-                if (e.PlayWhenReady)
-                {
-                    e.PlayWhenReady = false;
-                    ChatVideoPlayer.Play(e.WatchUrl, e.Playable, _maxSeconds);
-                }
-                return;
-            }
+            if (queued != null)
+                queued.Download = ChatVideoCache.StartQueued(ref queued.Queued, queued.File, queued.Height, _maxSeconds);
         }
 
         private static readonly string[] IdPathPrefixes = { "/shorts/", "/embed/", "/live/", "/v/" };

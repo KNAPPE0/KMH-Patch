@@ -24,6 +24,41 @@ namespace KMHPatch.Features.Marketplace
             return false;
         }
 
+        // A refreshed board can change the remaining quantity without changing the offer.
+        internal static bool SameOffer(MarketplaceListing a, MarketplaceListing b)
+            => a != null && b != null && a.Id == b.Id && a.ListedUtcTicks == b.ListedUtcTicks
+                && a.EffectiveMilli == b.EffectiveMilli && a.SellerUsername == b.SellerUsername
+                && a.ItemDefName == b.ItemDefName && a.StuffDefName == b.StuffDefName
+                && a.QualityIndex == b.QualityIndex && a.QtyStep == b.QtyStep
+                && a.StateFingerprint == b.StateFingerprint && a.ExpiresUtcTicks == b.ExpiresUtcTicks;
+
+        internal static MarketplaceListing CurrentOffer(MarketplaceListing expected)
+        {
+            var rows = MarketplaceCache.Snapshot?.Listings;
+            if (rows != null && expected != null)
+                foreach (var row in rows)
+                    if (row?.Id == expected.Id) return SameOffer(expected, row) ? row : null;
+            return null;
+        }
+
+        internal static bool BuySelected(MarketplaceListing expected, int qty, bool exact)
+        {
+            var live = CurrentOffer(expected);
+            if (live == null || KmhSession.Same(live.SellerUsername, KmhSession.Me)
+                || !KmhStackQuantity.Allowed(qty, live.MaxOrderUnits, System.Math.Max(1, live.QtyStep))
+                || (exact && MarketplaceCache.Snapshot?.ExactQtySupported != true))
+                return Refuse(KmhText.Get("KMH_Item_NotCurrent", "This listing changed. Reopen it to see the current offer."));
+            string why = KmhItemDisplayService.MissingForListingCached(false, live.Id, live.ItemDefName, live.StuffDefName, live.EscrowPayloads);
+            if (why != null) return Refuse(why);
+            if (!exact) return TryBuy(live.Id, qty);
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.MarketplaceBuy, new
+            {
+                listing_id = live.Id, qty, exact_qty = true, expected_price_milli = live.EffectiveMilli,
+                expected_def = live.ItemDefName, expected_fingerprint = live.StateFingerprint ?? "",
+                expected_listed_ticks = live.ListedUtcTicks,
+            }, KmhOpId.For($"mkt.buy|{live.Id}|{qty}")), KmhText.Get("KMH_Market_Buying", "Buying ×{0} (request sent)", qty));
+        }
+
         public static bool TryBuy(long listingId, int qty)
         {
             if (qty <= 0) return Refuse(QtyAboveZero);

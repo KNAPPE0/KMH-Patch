@@ -18,7 +18,7 @@
 </p>
 
 <p align="center"><sub>
-  v1.4.0.1 &nbsp;&middot;&nbsp; RimWorld 1.7 and 1.6 &nbsp;&middot;&nbsp; RimWorld Together 26.11.21.1 &nbsp;&middot;&nbsp; Sign in with Steam to play
+  v1.4.0.2 &nbsp;&middot;&nbsp; RimWorld 1.7 and 1.6 &nbsp;&middot;&nbsp; RimWorld Together 26.11.21.1 &nbsp;&middot;&nbsp; Sign in with Steam to play
 </sub></p>
 
 ## Community
@@ -56,7 +56,7 @@ server page lists exactly which mods and DLCs it needs.
 ## Get started
 
 1. **Install.** [Subscribe on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3743150682), or
-   download `KMH-ColonyNexus-v1.4.0.1.zip` from [Releases](https://github.com/KNAPPE0/KMH-Patch/releases/latest) and
+   download the Colony Nexus client ZIP from [Releases](https://github.com/KNAPPE0/KMH-Patch/releases/latest) and
    unpack its `ColonyNexus` folder into RimWorld's `Mods` folder.
 2. **Enable it** below [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=2009463077) and
    [RimWorld Together](https://steamcommunity.com/sharedfiles/filedetails/?id=3005289691), which are both required, and
@@ -79,9 +79,12 @@ To update, let Steam update the Workshop copy, or replace the folder and restart
 
 - Your RimWorld Together must be the same release as the server's; the browser shows each server's versions before you
   join. Below 26.5.24.1 Colony Nexus does not start and says why, leaving RimWorld Together running normally.
-- Colony Nexus v1.4.0.1 (exact build rel-308) speaks protocol v4, so servers and players must both be on it. A server
-  asks an older copy of the mod to update through the Steam Workshop; on an older server, the mod asks you to have its
-  owner update. This is separate from saves, which stay compatible both ways.
+- The v1.4.0.2 rel-317 client uses protocol v4 and works on v1.4.0.1 rel-310 and v1.4.0.2 rel-317 game servers. A
+  v1.4.0.2 server asks an older copy of the mod to update through the Steam Workshop; on an older server, the mod asks
+  you to have its owner update. This is separate from saves, which stay compatible both ways.
+  The dashboard shows the release reported by the server. Hover over the version to see both build tags.
+- **Trading.** Vault and market rows combine stacks RimWorld would stack. Choose an exact amount, and use **i** to see
+  real stock, condition and price. On a v1.4.0.2 server a market purchase is exact: a changed listing charges nothing.
 - On RimWorld Together 26.6.23.1 and newer, Colony Nexus talks to the server over its own port (the API transport, on
   by default), because RimWorld Together's chat is not a reliable carrier there.
 
@@ -114,6 +117,9 @@ Server owners choose which systems are on.
 - **Reputation:** your contract record earns a Trusted, Neutral or Unreliable badge next to your name.
 
 **Staying in touch**
+- **Global Chat media.** Click an image or GIF to zoom or view it at 1:1. Change preview size and video quality
+  in Mod settings. The source and connected game server limit video quality. In-game playback requires a server
+  with video support and starts after the download finishes.
 - **Chat and mail:** server, guild and private channels. Mail reaches players offline and can carry silver, items or
   gear, returned if never opened.
 - **Letters while away:** auction, market and quest outcomes arrive the next time you log in.
@@ -147,8 +153,8 @@ chat images and log sharing can each be turned off in Mod settings.
 
 ## Development and licensing
 
-Colony Nexus is made by **KNAPPE0 & Esa — World Splice Studios**. v1.4.0.1 is the final planned release built on
-RimWorld Together; future development is moving toward the Worldweave Engine.
+Colony Nexus is made by **KNAPPE0 & Esa - World Splice Studios**. The 1.4 series uses RimWorld Together.
+Future development is moving toward the Worldweave Engine.
 
 Colony Nexus is source-available, not open source. You may run the official release and read the source for personal,
 non-commercial study; modifying, forking or redistributing it needs written permission. Extensions that use the public

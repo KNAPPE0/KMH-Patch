@@ -35,6 +35,7 @@ namespace KMHPatch.SubProtocol
             SafeClear("federation", () => Features.Federation.FederationCache.Clear());
             SafeClear("join ticket", () => Features.Global.KmhJoinTicketClient.ForgetSession());   // verified there is not verified here
             SafeClear("chat", () => Features.Chat.ChatCache.ClearServerChannels());   // Global Chat is the account's, not this server's
+            SafeClear("chat image limit", () => Features.Chat.ChatImageCache.ResetServerMaxBytes());
             SafeClear("chat images", () => Features.Chat.ChatImageCache.Clear());
             SafeClear("chat media", () => Features.Chat.ChatMediaClient.Clear());
             SafeClear("media refresh", () => Features.Chat.ChatMediaRefreshClient.Clear());

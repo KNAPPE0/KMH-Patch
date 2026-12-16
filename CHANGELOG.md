@@ -3,6 +3,35 @@
 All notable changes to the KMH: Colony Nexus client mod (called KMH Patch before v1.3.1). Versions follow the
 KMH build number shared with the Colony Nexus Server Addon.
 
+## v1.4.0.2, build rel-317
+
+This client keeps protocol v4 and works on v1.4.0.1 rel-310 and v1.4.0.2 rel-317 game servers. A v1.4.0.2 server refuses older clients with a message to update through the Steam Workshop. Global image previews require Global rel-314 or later. Global rel-315 adds support for more GIF share links.
+
+### Trading
+
+- Treasury, guild vault and market rows combine stacks that RimWorld would stack, so five 75-unit wood stacks show as one row of 375. Different material, quality, ingredients, mod content and indivisible lots stay apart, and a withdrawal takes from several stacks that each keep their own condition. A row of mixed condition says so.
+- Choose an exact amount by dragging, with the arrows (RimWorld's Shift and Ctrl multipliers apply) or by typing. Lots that only come whole move in whole lots.
+- The **i** button shows the row's real stock, map stack limit, description, known condition, and the seller and unit price on the market. Dragging or inspecting never sends an order.
+- On a v1.4.0.2 server a market purchase names its exact amount and price. If the listing changed in the meantime, nothing is charged and the market refreshes. On an older server the buy window warns that the server may fill part of the order.
+- Pickers stop at the server's per-withdrawal item limit, and a request over it is refused whole with a message instead of delivering less. "Available" still shows the whole row.
+- Server messages about withdrawals, purchases and returned mail are translated into German and Spanish.
+
+### Developer mark
+
+- The Colony Nexus developer shows a gold shield, a gold name and a translated **[Developer]** label in Global Chat and on official servers, with a hover that says who confirmed it.
+- The mark comes only from Colony Nexus Global's `author_badge` field (Global rel-313+), or from a chat line an official server marked; never from a name, a Discord relay, a community server or another Global.
+
+### Chat media and server versions
+
+- The dashboard, recent servers and diagnostics use the server's reported release when available. Hover over the dashboard version for the full release tag.
+- Click an image or GIF to view the downloaded file at 1:1, zoom and pan. Choose Compact, Standard or Large previews in Mod settings. Hover over a preview to see its dimensions.
+- Video quality defaults to Best available. Pick a limit from 360p through 1080p to reduce download size. Replaying a clip uses the requested quality instead of reusing a lower-quality copy. Portrait videos keep their proportions.
+- Fixed dark edges on some animated images, GIF labels in Global Chat and a frame upload failure that could stall later animations. Disconnecting clears the previous server's media limits.
+- Global Chat can show one preview per message, including still images, GIFs, animated WebP, and Discord emoji and image stickers. Existing image preferences apply.
+- Discord share pages such as Klipy, Tenor and Giphy can show a preview when Discord supplies an allowed file. Older posts with only a share page may still show text.
+- Global checks access before serving an image. Image previews work from the main menu. Direct video and YouTube playback still use the connected server's capabilities.
+- Video downloads have a separate status line, progress indicator and Cancel button. Play becomes available independently of thumbnail loading. Video files still download in full before playing.
+
 ## v1.4.0.1, build rel-310
 
 This client update works with rel-309 and rel-310 servers on protocol v4. Saves are unchanged. A rel-310 server asks rel-309 players to update.

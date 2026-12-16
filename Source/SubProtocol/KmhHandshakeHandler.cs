@@ -37,10 +37,12 @@ namespace KMHPatch.SubProtocol
                 return;
             }
             KmhLog.Warn($"KMH protocol mismatch reported by the server: server v{serverVersion}, client v{KmhProtocol.CurrentVersion}");
-            NotifyMismatch(serverVersion);
+            string build = CleanBuild(env?.GetString("server_build"));
+            if (build.Length == 0) build = ServerBuild;
+            NotifyMismatch(serverVersion, build);
             // Held, it is a refusal: the toast dies with the connection, so the main menu repeats it.
             if (Features.Enforcement.EnforcementAdmission.Pending || Features.Enforcement.EnforcementAdmission.IdentityHeld)
-                KmhNotifications.AfterLeaving(MismatchText(serverVersion, env?.GetString("server_build")));
+                KmhNotifications.AfterLeaving(MismatchText(serverVersion, build));
         }
 
         internal const string GameVersionReason = "game_version";
@@ -252,30 +254,33 @@ namespace KMHPatch.SubProtocol
             if (!apiComing) TryHydrateSession();
         }
 
-        // Shared by the chat hello and the API ack, so it is idempotent and never downgrades a live API link to chat.
-        // Release and build tag, sent by rel-308 servers and newer; logged once per server so a log names the pair that played.
-        internal static string ServerBuild { get; private set; } = "";
+        // The API ack normally repeats only the compatibility build. Keep the hello's exact release for display.
+        private static string _reportedBuild = "";
+        internal static string ServerBuild => _reportedBuild.Length > 0 ? _reportedBuild : KmhDispatcher.ServerBuild;
         private static string _buildNotedFor;
+
+        internal static void ResetServerBuild()
+        {
+            _reportedBuild = "";
+            _buildNotedFor = null;
+        }
 
         internal static void NoteServerBuild(string serverId, string reported)
         {
-            ServerBuild = CleanBuild(reported);
-            string key = serverId + "|" + ServerBuild;
+            _reportedBuild = CleanBuild(reported);
+            string label = _reportedBuild.Length > 0 ? _reportedBuild
+                : string.IsNullOrEmpty(reported) ? "not reported (older than rel-308)" : "invalid release";
+            string key = serverId + "|" + label;
             if (key == _buildNotedFor) return;
             _buildNotedFor = key;
-            KmhLog.Info($"Session: server build {(ServerBuild.Length > 0 ? ServerBuild : "not reported (older than rel-308)")}, client build {KmhProtocol.ClientBuild}");
+            KmhLog.Info($"Session: server build {label}, client build {KmhProtocol.ClientBuild}");
         }
 
-        // Server-supplied and logged: version characters only, at most 40.
+        // Reject malformed reports whole. Removing markup or truncating could invent a valid but incorrect release.
         internal static string CleanBuild(string reported)
-        {
-            var sb = new System.Text.StringBuilder();
-            foreach (char ch in reported ?? "")
-                if (sb.Length < 40 && ((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '.' || ch == '+' || ch == '-'))
-                    sb.Append(ch);
-            return sb.ToString();
-        }
+            => Features.Global.KmhCompatibility.TryBuild(reported, out _, out _) ? reported : "";
 
+        // Shared by the chat hello and the API ack, so it is idempotent and never downgrades a live API link to chat.
         internal static bool ActivateSession(int serverVersion, string serverBuild, KmhTransportStatus status)
         {
             if (serverVersion != KmhProtocol.CurrentVersion)
@@ -288,7 +293,7 @@ namespace KMHPatch.SubProtocol
                 KmhDispatcher.IsKmhServer = false;
                 UI.KmhDashboardState.ClearConfirmed();   // real mismatch: don't let the sticky flag mask it
                 KmhTransport.Status = KmhTransportStatus.VersionMismatch;
-                if (!wasMismatch) NotifyMismatch(serverVersion, serverBuild);
+                if (!wasMismatch) NotifyMismatch(serverVersion, _reportedBuild.Length > 0 ? _reportedBuild : serverBuild);
                 return false;
             }
 
@@ -316,17 +321,17 @@ namespace KMHPatch.SubProtocol
 
             if (!first) return true;
 
-            string buildLabel = string.IsNullOrEmpty(KmhDispatcher.ServerBuild) ? "<pre-1.1.0>" : KmhDispatcher.ServerBuild;
+            string buildLabel = string.IsNullOrEmpty(ServerBuild) ? "<pre-1.1.0>" : ServerBuild;
             KmhLog.Info($"KMH server detected (protocol v{serverVersion}, build '{buildLabel}', via {(status == KmhTransportStatus.ApiConnected ? "API" : "chat")}) - features enabled");
             KmhMainThread.Post(() => KmhNotifications.Positive(ConnectedToast(serverVersion)));
 
             // A server that sent a manifest is trusted to self-describe, so only one too old to send any is nagged.
             if (!KmhCapabilities.ManifestSeen)
             {
-                if (string.IsNullOrEmpty(KmhDispatcher.ServerBuild))
+                if (string.IsNullOrEmpty(ServerBuild))
                     KmhNotifications.Neutral("This server runs an older Colony Nexus build (pre-1.1.0). New features (auctions, want board, world events) stay hidden until the server owner updates.");
                 else
-                    KmhNotifications.Neutral($"This server runs an older Colony Nexus build ({KmhDispatcher.ServerBuild}). Newer Colony Nexus features stay hidden until the owner updates the addon; everything it does support works normally.");
+                    KmhNotifications.Neutral($"This server runs an older Colony Nexus build ({ServerBuild}). Newer Colony Nexus features stay hidden until the owner updates the addon; everything it does support works normally.");
             }
 
             // The listed address, not 127.0.0.1, when a server on this PC was dialled locally.
@@ -344,7 +349,7 @@ namespace KMHPatch.SubProtocol
                 string id = Features.Servers.SeenServersStore.TrustedId(KmhDispatcher.ServerId, endpoint,
                     Features.Global.GlobalHttp.IsFirstParty ? Features.Global.KmhDirectoryClient.Cards : null);
                 Features.Servers.SeenServersStore.Record(id, KmhDispatcher.ServerName, endpoint,
-                                                         KmhDispatcher.ServerBuild, RwtCompat.ExecutableVersion);
+                                                         ServerBuild, RwtCompat.ExecutableVersion);
             }
             catch (Exception ex) { KmhLog.Warn($"Seen-servers record threw: {ex.Message}"); }
 

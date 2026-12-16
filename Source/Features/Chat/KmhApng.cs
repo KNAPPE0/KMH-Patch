@@ -235,6 +235,7 @@ namespace KMHPatch.Features.Chat
         // Frames composite onto a persistent canvas, exactly as a gif's do: an APNG frame is usually a patch.
         public static KmhGif.Animation Decode(byte[] d)
         {
+            KmhGif.Animation anim = null;
             try
             {
                 Sheet sheet = Split(d);
@@ -243,35 +244,31 @@ namespace KMHPatch.Features.Chat
                 int w = sheet.Width, h = sheet.Height;
                 var canvas = new Color32[w * h];
                 var scratch = new Color32[w * h];
-                var anim = new KmhGif.Animation { Width = w, Height = h };
+                anim = new KmhGif.Animation { Width = w, Height = h };
 
                 foreach (Part part in sheet.Parts)
                 {
                     Color32[] before = part.Dispose == 2 ? (Color32[])canvas.Clone() : null;
 
                     var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-                    bool ok = tex.LoadImage(part.Png);
-                    if (ok) Paint(canvas, w, h, tex, part);
-                    try { UnityEngine.Object.Destroy(tex); } catch { }
-                    if (!ok) continue;
-
-                    anim.Frames.Add(new KmhGif.Frame
+                    try
                     {
-                        Texture = ToTexture(canvas, w, h, scratch),
-                        DelaySeconds = part.DelaySeconds,
-                    });
+                        if (!tex.LoadImage(part.Png)) continue;
+                        Paint(canvas, w, h, tex, part);
+                    }
+                    finally { try { UnityEngine.Object.Destroy(tex); } catch { } }
+
+                    anim.AddFrame(KmhGif.Flip(canvas, w, h, scratch), part.DelaySeconds);
 
                     if (part.Dispose == 1) ClearRect(canvas, w, h, part);
                     else if (part.Dispose == 2 && before != null) canvas = before;
                 }
 
-                if (anim.Frames.Count == 0) return null;
-                anim.TotalSeconds = 0f;
-                foreach (KmhGif.Frame f in anim.Frames) anim.TotalSeconds += f.DelaySeconds;
-                return anim;
+                return anim.Frames.Count == 0 ? null : anim;
             }
             catch (Exception ex)
             {
+                anim?.Dispose();
                 Diagnostics.KmhLog.Debug($"APNG decode failed: {ex.Message}");
                 return null;
             }
@@ -302,20 +299,18 @@ namespace KMHPatch.Features.Chat
         {
             if (src.a == 255 || dst.a == 0) return src;
             if (src.a == 0) return dst;
-            int a = src.a + dst.a * (255 - src.a) / 255;
-            if (a <= 0) return new Color32(0, 0, 0, 0);
+            // Rounding alpha before dividing RGB can wrap a bright edge from 256 to black.
+            int foreground = src.a * 255;
+            int background = dst.a * (255 - src.a);
+            int alpha = foreground + background;
             return new Color32(
-                (byte)((src.r * src.a + dst.r * dst.a * (255 - src.a) / 255) / a),
-                (byte)((src.g * src.a + dst.g * dst.a * (255 - src.a) / 255) / a),
-                (byte)((src.b * src.a + dst.b * dst.a * (255 - src.a) / 255) / a),
-                (byte)a);
+                (byte)((src.r * foreground + dst.r * background + alpha / 2) / alpha),
+                (byte)((src.g * foreground + dst.g * background + alpha / 2) / alpha),
+                (byte)((src.b * foreground + dst.b * background + alpha / 2) / alpha),
+                (byte)((alpha + 127) / 255));
         }
 
         internal static void ClearRect(Color32[] canvas, int cw, int ch, Part part)
             => KmhGif.ClearRect(canvas, cw, ch, part.X, part.Y, part.Width, part.Height);
-
-        // One scratch buffer for the whole animation, or a 25-frame sticker allocates and drops 400KB a frame.
-        private static Texture2D ToTexture(Color32[] canvas, int w, int h, Color32[] scratch)
-            => KmhGif.Upload(KmhGif.Flip(canvas, w, h, scratch), w, h);
     }
 }

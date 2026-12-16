@@ -417,6 +417,8 @@ namespace KMHPatch.Diagnostics
                    bidHint.Contains("silver (min 500)") && Dialog_KMHAmountInput.HintFor(0, "") == ""
                    && Dialog_KMHAmountInput.HintFor(7, "units").Contains("7 units"), bidHint));
 
+            StackTrading(r);
+
             int enterAmount = 0;
             string enterText = null;
             new Dialog_KMHAmountInput("t", "ok", "", 0, a => enterAmount = a, "250").OnAcceptKeyPressed();
@@ -603,6 +605,10 @@ namespace KMHPatch.Diagnostics
             var clear0 = new UnityEngine.Color32(0, 0, 0, 0);
             var half   = new UnityEngine.Color32(0, 0, 255, 128);
             UnityEngine.Color32 blended = KMHPatch.Features.Chat.KmhApng.Over(half, opaque);
+            var translucentWhite = new UnityEngine.Color32(255, 255, 255, 128);
+            var bright = KMHPatch.Features.Chat.KmhApng.Over(translucentWhite, translucentWhite);
+            r.Add(("apng: bright translucent edges retain all three channels",
+                   bright.r == 255 && bright.g == 255 && bright.b == 255 && bright.a == 192, ""));
             r.Add(("apng: OVER blends, and leaves an opaque or empty pixel alone",
                    KMHPatch.Features.Chat.KmhApng.Over(opaque, clear0).r == 200
                    && KMHPatch.Features.Chat.KmhApng.Over(clear0, opaque).r == 200
@@ -880,6 +886,9 @@ namespace KMHPatch.Diagnostics
                    UnityEngine.Mathf.Abs(ph - 220f) < 0.5f
                    && UnityEngine.Mathf.Abs(pw / ph - 1280f / 720f) < 0.01f, pw + "x" + ph));
             Pic(64, 64, 800f, out float sw, out float sh);
+            KMHPatch.Features.Chat.ChatPanel.PictureSize(1280, 720, 800f, out float largeW, out float largeH, 360f);
+            r.Add(("chat picture: large previews preserve aspect ratio",
+                   largeW == 640f && largeH == 360f, largeW + "x" + largeH));
             r.Add(("chat picture: a small image is never blown up to fill the row",
                    UnityEngine.Mathf.Abs(sw - 64f) < 0.01f && UnityEngine.Mathf.Abs(sh - 64f) < 0.01f, sw + "x" + sh));
             Pic(4000, 100, 300f, out float ww, out float wh);
@@ -1459,6 +1468,13 @@ namespace KMHPatch.Diagnostics
                    && KMHPatch.Features.Chat.ChatYouTube.HeightWithin(0, 480) == 480
                    && KMHPatch.Features.Chat.ChatYouTube.HeightWithin(0, 1080) == 1080
                    && KMHPatch.Features.Chat.ChatYouTube.HeightWithin(0, 0) == 1080, ""));
+
+            KMHPatch.Features.Chat.ChatVideoPlayer.RenderSize(1080, 1920, out int portraitW, out int portraitH);
+            KMHPatch.Features.Chat.ChatVideoPlayer.RenderSize(3840, 2160, out int videoWideW, out int videoWideH);
+            KMHPatch.Features.Chat.ChatVideoPlayer.RenderSize(2048, 2048, out int squareW, out int squareH);
+            r.Add(("video: portrait, landscape and square frames use the same pixel budget",
+                   portraitW == 1080 && portraitH == 1920 && videoWideW == 1920 && videoWideH == 1080
+                   && squareW == 1440 && squareH == 1440, ""));
 
             r.Add(("video cache: a pulled-down file is named after the video and its height, and never anything else",
                    KMHPatch.Features.Chat.ChatVideoCache.PathFor("abc123defgh", 480).EndsWith("abc123defgh_480.mp4")
@@ -2784,6 +2800,17 @@ namespace KMHPatch.Diagnostics
 
             var caps = new List<KmhThingPayload>();
             var first = Stack(75, 1000, 100, Saved(1));
+            string detached = "<savegame>\n  <t><def>RawFungus</def><id>RawFungus9</id><stackCount>50</stackCount></t>\n</savegame>";
+            r.Add(("Capture: partial stacks ignore map fields and whitespace but preserve nested mod data",
+                KmhThingCapture.SameMergeState(first.ScribeXml, detached)
+                && !KmhThingCapture.SameMergeState(Saved(1, ingredients: "<mod><id>A</id></mod>"), Saved(2, ingredients: "<mod><id>B</id></mod>"))
+                && !KmhThingCapture.SameMergeState(Saved(1, ingredients: "<mod><health>7</health></mod>"), Saved(2, ingredients: "<mod><health>9</health></mod>")), ""));
+            foreach (string defName in new[] { "Skull", "HumanOvum", "Wastepack" })
+            {
+                var def = Verse.DefDatabase<Verse.ThingDef>.GetNamedSilentFail(defName);
+                if (def != null) r.Add(($"Capture: {defName} cannot be reduced to a plain count",
+                    !KmhThingCapture.IsSimple(def) && !KmhThingCapture.IsFungible(def), ""));
+            }
             r.Add(("Capture: the first stack of an identity opens a group",
                    !KmhThingCapture.TryFoldFungible(caps, first), ""));
             caps.Add(first);
@@ -8241,6 +8268,46 @@ namespace KMHPatch.Diagnostics
             r.Add((name, got == UI.ColonyGoods.PayloadDelivery.Blocked && Steel() == before,
                    $"result {got}, things on the map {before} -> {Steel()}"));
             r.Add(("delivery: a blocked item's reason names it", (blocked ?? "").Contains("Nope_SelftestMissing"), blocked ?? "(none)"));
+        }
+
+        private static void StackTrading(List<(string, bool, string)> r)
+        {
+            r.Add(("trade: drag to 76 out of 375, or adjust by the current key multiplier",
+                KmhStackQuantity.FromThumb(75f / 374f, 375, 1) == 76
+                && KmhStackQuantity.Adjust(76, 375, 1, -1, 10) == 66
+                && KmhStackQuantity.Adjust(76, 375, 1, 1, 100) == 176
+                && KmhStackQuantity.Adjust(76, 375, 1, 1, 1000) == 375, ""));
+            r.Add(("trade: selectors preserve atomic lots, typed limits and large counts",
+                KmhStackQuantity.FromThumb(0f, 375, 75) == 75 && KmhStackQuantity.FromThumb(1f, 375, 75) == 375
+                && KmhStackQuantity.FromThumb(1f, int.MaxValue, 1) == int.MaxValue
+                && KmhStackQuantity.Allowed(150, 375, 75) && !KmhStackQuantity.Allowed(76, 375, 75)
+                && !KmhStackQuantity.Allowed(76, 75, 1) && !KmhStackQuantity.Allowed(0, 375, 1), ""));
+            var offer = new Features.Marketplace.Dto.MarketplaceListing { Id = 17, ItemDefName = "WoodLog", RemainingQty = 375, UnitPriceMilli = 10125 };
+            var rest = new Features.Marketplace.Dto.MarketplaceListing { Id = 17, ItemDefName = "WoodLog", RemainingQty = 299, UnitPriceMilli = 10125 };
+            bool sameOffer = Features.Marketplace.MarketplaceHandler.SameOffer(offer, rest);
+            rest.UnitPriceMilli++;
+            r.Add(("trade: round once on chosen units and reject a changed unit price",
+                offer.TotalAskingSilver(76) == 770 && offer.MaxOrderUnits == 375 && sameOffer
+                && !Features.Marketplace.MarketplaceHandler.SameOffer(offer, rest), ""));
+            var stack = new Items.KmhThingPayload { DefName = "WoodLog", Fingerprint = "wood1", StackCount = 375 };
+            var reduced = stack.WithDisplayCount(299);
+            var other = stack.WithDisplayCount(375);
+            other.Fingerprint = "wood2";
+            r.Add(("trade: a draft cannot edit the vault or silently substitute another stack",
+                stack.StackCount == 375 && reduced.StackCount == 299
+                && KmhStackQuantity.CurrentStack(new[] { other, reduced }, stack) == reduced
+                && KmhStackQuantity.CurrentStack(new[] { other }, stack) == null, ""));
+            var stated = Newtonsoft.Json.JsonConvert.DeserializeObject<Features.Treasury.Dto.TreasurySnapshot>("{\"max_item_withdraw_qty\":300}");
+            var older = Newtonsoft.Json.JsonConvert.DeserializeObject<Features.Treasury.Dto.TreasurySnapshot>("{}");
+            var guild = Newtonsoft.Json.JsonConvert.DeserializeObject<Features.Guilds.Dto.GuildSnapshot>("{\"max_item_withdraw_qty\":5000}");
+            r.Add(("trade: a server's per-withdrawal limit bounds the pick, and its absence (older server) leaves the row",
+                KmhStackQuantity.Pickable(375, stated?.MaxItemWithdrawQty ?? -1) == 300
+                && KmhStackQuantity.Pickable(375, older?.MaxItemWithdrawQty ?? -1) == 375
+                && guild?.MaxItemWithdrawQty == 5000
+                && KmhStackQuantity.Pickable(375, 50) / 75 * 75 == 0
+                && KmhStackQuantity.Allowed(300, KmhStackQuantity.Pickable(375, 300), 75)
+                && !KmhStackQuantity.Allowed(375, KmhStackQuantity.Pickable(375, 300), 75)
+                && KmhStackQuantity.Pickable(-5, 0) == 0, ""));
         }
 
         // Row text is reused only within one snapshot, language and second: a purchase arrives as a new snapshot list.

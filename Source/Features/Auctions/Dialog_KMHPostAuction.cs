@@ -71,12 +71,7 @@ namespace KMHPatch.Features.Auctions
             if (!int.TryParse(T(_item.Qty), out int qty) || qty <= 0)
             { Reject(KmhText.Get("KMH_PostAuction_BadQty", "Quantity: positive whole number")); return; }
 
-            // Re-read: the vault can change between the draw and Submit.
-            int have = _item.Recount();
-            if (have <= 0)
-            { Reject(KmhText.Get("KMH_PostListing_NoLongerHeld", "{0} is no longer in your treasury", ItemKeys.LabelForKey(_item.Key))); return; }
-            if (qty > have)
-            { Reject(KmhText.Get("KMH_PostAuction_OnlyHave", "You only have {0} of that to auction", have)); return; }
+            if (!_item.CanPost(qty, have => KmhText.Get("KMH_PostAuction_OnlyHave", "You only have {0} of that to auction", have))) return;
 
             if (!int.TryParse(T(_startingBid), out int start) || start <= 0)
             { Reject(KmhText.Get("KMH_PostAuction_BadStart", "Starting bid: positive whole number")); return; }

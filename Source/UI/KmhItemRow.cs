@@ -33,10 +33,14 @@ namespace KMHPatch.UI
         {
             ItemLabels.DrawIcon(new Rect(row.x + 6f, row.y + 4f, IconSize, IconSize), p.DefName);
             Rect labelRect = new Rect(row.x + 6f + IconSize + 8f, row.y + 6f, row.width - rightReserve - IconSize - 24f, row.height - 12f);
-            DialogLayout.LabelTrunc(labelRect, $"{PayloadLabel(p)}{PayloadSuffix(p)}{KmhItemFactsText.Brief(p.DefName, p.Facts)}   <color=#A9AFB9>x{p.StackCount}</color>");
+            DialogLayout.LabelTrunc(labelRect, PayloadLine(p, KmhItemFactsText.Brief(p.DefName, p.Facts)));
             string tip = KmhItemFactsText.Tip(p.DefName, p.Facts);
             if (tip.Length > 0 && Mouse.IsOver(labelRect)) TooltipHandler.TipRegion(labelRect, tip);
         }
+
+        // Keep the available amount in front of the details on narrow Treasury and picker rows.
+        internal static string PayloadLine(KmhThingPayload p, string facts)
+            => $"{PayloadLabel(p)}  <color=#A9AFB9>x{p.StackCount:N0}</color>{PayloadSuffix(p)}{facts}";
 
         // Written by the depositor's client and drawn as rich text, so made inert for every view.
         public static string PayloadLabel(KmhThingPayload p)
@@ -49,7 +53,9 @@ namespace KMHPatch.UI
             void Add(string bit) => s = s.Length == 0 ? bit : s + ", " + bit;
             if (!string.IsNullOrEmpty(p.StuffDefName)) Add(ItemLabels.ResolveLabel(p.StuffDefName));
             if (p.Quality > 0) Add("q" + p.Quality);
-            if (p.HitPoints >= 0 && p.MaxHitPoints > 0 && p.HitPoints < p.MaxHitPoints) Add($"{p.HitPoints}/{p.MaxHitPoints}hp");
+            if (p.Facts?.HpMin >= 0 && p.Facts.HpMax > p.Facts.HpMin && p.MaxHitPoints > 0)
+                Add($"{p.Facts.HpMin}-{p.Facts.HpMax}/{p.MaxHitPoints}hp");
+            else if (p.HitPoints >= 0 && p.MaxHitPoints > 0 && p.HitPoints < p.MaxHitPoints) Add($"{p.HitPoints}/{p.MaxHitPoints}hp");
             if (p.Tainted) Add("tainted");
             if (p.Legacy) Add("legacy");
             else if (string.Equals(p.Fidelity, KmhThingPayload.FidelityMetadata, System.StringComparison.OrdinalIgnoreCase)) Add("partial");

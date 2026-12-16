@@ -17,7 +17,7 @@ namespace KMHPatch.Features.Chat
         {
             public string File = "", Error = "";
             public bool Done;
-            public float Progress;
+            public float Progress = -1f;
             public float MovedAt;
             public long  Megabytes;
 
@@ -31,6 +31,24 @@ namespace KMHPatch.Features.Chat
             internal long SeenRead = -1;
             // Fixed when the download starts, so a settings change mid-download cannot lift it.
             internal long MaxBytes;
+        }
+
+        // Legacy watch links and prepared media share a single large download slot.
+        internal static Download StartQueued(ref string url, string file, int height, int maxSeconds)
+        {
+            if (ChatYouTube.Downloading() || ChatVideoPrepare.Downloading()) return null;
+            Download download = BeginFile(url, file, CeilingFor(height, maxSeconds));
+            url = null;
+            return download;
+        }
+
+        internal static string DownloadStatus(Download d, string length = "")
+        {
+            if (d == null || d.Progress < 0f)
+                return UI.KmhText.Get("KMH_VideoPrep_Downloading", "Downloading…")
+                     + (d != null && d.Megabytes > 0 ? $" {d.Megabytes} MB" : "") + length;
+            return UI.KmhText.Get("KMH_VideoPrep_DownloadingPct", "{0}% · {1} MB downloaded{2}",
+                                  UnityEngine.Mathf.RoundToInt(d.Progress * 100f), d.Megabytes, length);
         }
 
         // Only a test sets this: a sweep run against the real folder would evict what a player is actually keeping.
@@ -85,7 +103,11 @@ namespace KMHPatch.Features.Chat
 
         // A part-file beside it means the last attempt died: that copy plays as a truncated video.
         internal static bool Ready(string file)
-            => !string.IsNullOrEmpty(file) && File.Exists(file) && !File.Exists(file + ".part");
+        {
+            if (string.IsNullOrEmpty(file) || File.Exists(file + ".part")) return false;
+            try { var cached = new FileInfo(file); return cached.Exists && cached.Length > 0; }
+            catch { return false; }
+        }
 
         internal static string PlayableUrl(string file) => "file://" + (file ?? "").Replace('\\', '/');
 
@@ -230,16 +252,18 @@ namespace KMHPatch.Features.Chat
         {
             if (d == null || d.Done) return true;
 
+            // Observe completion before sampling counters so the last write cannot look like a short response.
+            bool finished = d.WorkerDone;
             long  read  = System.Threading.Interlocked.Read(ref d.Read);
             long  total = System.Threading.Interlocked.Read(ref d.Total);
 
-            float progress = total > 0 ? Math.Min(1f, (float)((double)read / total)) : 0f;
+            float progress = total > 0 ? Math.Min(1f, (float)((double)read / total)) : -1f;
             if (read != d.SeenRead || d.MovedAt <= 0f) { d.MovedAt = now; d.SeenRead = read; }
             d.Progress  = progress;
             d.Megabytes = read / (1024L * 1024L);
 
             // The worker still owns the file until it says otherwise, so a stall asks it to stop rather than deleting.
-            if (!d.WorkerDone)
+            if (!finished)
             {
                 if (!d.Cancelled && now - d.MovedAt >= StallSeconds) d.Cancelled = true;
                 return false;
@@ -248,9 +272,12 @@ namespace KMHPatch.Features.Chat
             string part = d.File + ".part";
             try
             {
-                string err = d.TooLarge
-                    ? UI.KmhText.Get("KMH_Video_TooLarge", "the download grew past the size limit for this video and was stopped")
-                    : d.Cancelled ? "the download stopped part way" : d.WorkerError;
+                bool incomplete = read == 0 || (total > 0 && read != total);
+                string err = d.WorkerError;
+                if (d.TooLarge)
+                    err = UI.KmhText.Get("KMH_Video_TooLarge", "the download grew past the size limit for this video and was stopped");
+                else if (d.Cancelled || (incomplete && string.IsNullOrEmpty(err)))
+                    err = "the download stopped part way";
                 if (!string.IsNullOrEmpty(err))
                 {
                     d.Error = err;

@@ -244,12 +244,14 @@ namespace KMHPatch.Features.Mail
 
         private static string AttachSummary(MailMessage sel)
         {
-            int units = 0; if (sel.AttachedItems != null) foreach (int q in sel.AttachedItems.Values) units += q;
-            int gear  = sel.AttachedPayloads?.Count ?? 0;
+            long units = 0;
+            if (sel.AttachedItems != null) foreach (int q in sel.AttachedItems.Values) units += q;
+            if (sel.AttachedPayloads != null)
+                foreach (KMHPatch.Items.KmhThingPayload p in sel.AttachedPayloads)
+                    if (p != null) units += p.StackCount;
             List<string> parts = new List<string>();
             if (sel.AttachedSilver > 0) parts.Add($"{SilverFmt.Format(sel.AttachedSilver)} silver");
-            if (units > 0)              parts.Add($"{units} item(s)");
-            if (gear > 0)               parts.Add($"{gear} gear");
+            if (units > 0) parts.Add(units == 1 ? KmhText.Get("KMH_Mail_OneItem", "1 item") : KmhText.Get("KMH_Mail_Items", "{0} items", units));
             return parts.Count > 0 ? string.Join(" + ", parts) : "attachment";
         }
 
@@ -267,8 +269,8 @@ namespace KMHPatch.Features.Mail
             List<string> parts = new List<string>();
             if (sel.AttachedPayloads != null)
                 foreach (KMHPatch.Items.KmhThingPayload p in sel.AttachedPayloads)
-                    if (p != null) parts.Add((string.IsNullOrEmpty(p.DisplayLabel) ? ItemLabels.ResolveLabel(p.DefName) : p.DisplayLabel)
-                                             + UI.KmhItemFactsText.Brief(p.DefName, p.Facts));
+                    if (p != null) parts.Add($"{KmhItemRow.PayloadLabel(p)} x{p.StackCount}"
+                                             + KmhItemRow.PayloadSuffix(p) + KmhItemFactsText.Brief(p.DefName, p.Facts));
             return string.Join(sep, parts);
         }
 

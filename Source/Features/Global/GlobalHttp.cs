@@ -7,7 +7,7 @@ using Newtonsoft.Json.Linq;
 
 namespace KMHPatch.Features.Global
 {
-    internal static class GlobalHttp
+    internal static partial class GlobalHttp
     {
         public sealed class Result
         {

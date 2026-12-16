@@ -21,6 +21,8 @@ namespace KMHPatch.UI
         private readonly Action<KmhThingPayload, int>  _onPickPayload;
         // Withdrawing lands the item in this game, so what this game cannot load is shown greyed with the reason.
         private readonly bool _intoThisGame;
+        // A server's per-request limit for this pick (0 = none stated); read when the amount dialog opens and on confirm.
+        private readonly Func<int> _requestLimit;
         private readonly Func<IList<KmhThingPayload>>  _refreshPayloads;
         private readonly bool                          _closeOnPick;
 
@@ -65,7 +67,9 @@ namespace KMHPatch.UI
             {
                 KmhThingPayload x = a[i], y = b[i];
                 if (ReferenceEquals(x, y)) continue;
-                if (x == null || y == null || x.StackCount != y.StackCount
+                if (x == null || y == null || x.StackCount != y.StackCount || x.HitPoints != y.HitPoints
+                    || x.MaxHitPoints != y.MaxHitPoints || x.Facts?.HpMin != y.Facts?.HpMin || x.Facts?.HpMax != y.Facts?.HpMax
+                    || x.Facts?.QtyStep != y.Facts?.QtyStep || x.Facts?.RotMin != y.Facts?.RotMin || x.Facts?.RotMax != y.Facts?.RotMax
                     || !string.Equals(x.Fingerprint, y.Fingerprint, StringComparison.Ordinal)) return false;
             }
             return true;
@@ -88,9 +92,11 @@ namespace KMHPatch.UI
             Action<KmhThingPayload, int>  onPickPayload = null,
             Func<IList<KmhThingPayload>>  refreshPayloads = null,
             bool                          closeOnPick = false,
-            bool                          intoThisGame = false)
+            bool                          intoThisGame = false,
+            Func<int>                     requestLimit = null)
         {
             _intoThisGame    = intoThisGame;
+            _requestLimit    = requestLimit;
             _title           = title;
             _pickActionLabel = pickActionLabel;
             _source          = source ?? new Dictionary<string, int>();
@@ -166,8 +172,8 @@ namespace KMHPatch.UI
                 if (_refreshPayloads != null)
                 {
                     var p = _refreshPayloads();
-                    if (p != null && !SamePayloads(p, _payloads)) { _payloads = p; _visible = null; }
-                    else if (p != null) _payloads = p;
+                    if (!SamePayloads(p, _payloads)) _visible = null;
+                    _payloads = p;
                 }
             }
 
@@ -202,8 +208,9 @@ namespace KMHPatch.UI
                 {
                     KmhThingPayload pl = r.Payload;
                     KmhItemRow.DrawPayload(row, pl, btnW + KmhItemInfo.Size + 14f);
-                    KmhItemInfo.ButtonForDef(viewRect.width - btnW - KmhItemInfo.Size - 10f, ly + 3f, pl.DefName, pl.StuffDefName);
                     string cannot = _intoThisGame ? KmhItemDisplayService.MissingForPayload(pl) : null;
+                    KmhItemInfo.ButtonForPayload(viewRect.width - btnW - KmhItemInfo.Size - 10f, ly + 3f, pl,
+                        _pickActionLabel, cannot == null ? () => OpenAmount(r, KmhItemFactsText.Brief(pl.DefName, pl.Facts)) : null);
                     if (cannot != null)
                     {
                         Widgets.ButtonText(btn, $"{_pickActionLabel}", true, false, false);
@@ -211,23 +218,17 @@ namespace KMHPatch.UI
                     }
                     else if (Widgets.ButtonText(btn, $"{_pickActionLabel}"))
                     {
-                        Find.WindowStack.Add(new Dialog_KMHAmountInput(
-                            title:        $"{_pickActionLabel} {KmhItemRow.PayloadLabel(pl)}{KmhItemFactsText.Brief(pl.DefName, pl.Facts)}",
-                            confirmLabel: _pickActionLabel,
-                            unitLabel:    "items",
-                            maxHint:      pl.StackCount,
-                            onConfirm:    qty => { _onPickPayload?.Invoke(pl, qty); PickedRefresh(); }));
+                        OpenAmount(r, KmhItemFactsText.Brief(pl.DefName, pl.Facts));
                     }
                     continue;
                 }
 
                 Items.KmhItemDecision decision = KmhItemRow.Draw(row, r.Key, r.Count, btnW + KmhItemInfo.Size + 14f);
-                string label = ItemLabels.ResolveLabel(r.Key);
+                float infoX = viewRect.width - btnW - KmhItemInfo.Size - 10f;
+                if (r.Count < 0) KmhItemInfo.ButtonForKey(infoX, ly + 3f, r.Key);
+                else KmhItemInfo.ButtonForKey(infoX, ly + 3f, r.Key, r.Count, _pickActionLabel,
+                    decision.Allowed ? () => OpenAmount(r) : null);
 
-                KmhItemInfo.ButtonForKey(viewRect.width - btnW - KmhItemInfo.Size - 10f, ly + 3f, r.Key);
-
-                string capturedDefName = r.Key;
-                int    capturedMax     = r.Count > 0 ? r.Count : 0;
                 if (!decision.Allowed)
                 {
                     if (_intoThisGame)
@@ -238,12 +239,7 @@ namespace KMHPatch.UI
                 }
                 else if (Widgets.ButtonText(btn, $"{_pickActionLabel}"))
                 {
-                    Find.WindowStack.Add(new Dialog_KMHAmountInput(
-                        title:        $"{_pickActionLabel} {label}",
-                        confirmLabel: _pickActionLabel,
-                        unitLabel:    "units",
-                        maxHint:      capturedMax,
-                        onConfirm:    qty => { _onPick?.Invoke(capturedDefName, qty); PickedRefresh(); }));
+                    OpenAmount(r);
                 }
             }
 
@@ -256,6 +252,55 @@ namespace KMHPatch.UI
             }
 
             Widgets.EndScrollView();
+        }
+
+        private int Limit() => Math.Max(0, _requestLimit?.Invoke() ?? 0);
+
+        private void OpenAmount(Row row, string facts = "")
+        {
+            string title = KmhText.Get("KMH_Amount_ActionTitle", "{0} {1}", _pickActionLabel, LabelOf(row)) + facts;
+            if (row.Payload == null && row.Count < 0)
+            {
+                // Catalogs (e.g. wanted items) have no stock limit to drag against.
+                Find.WindowStack.Add(new Dialog_KMHAmountInput(title, _pickActionLabel, "units", 0,
+                    qty => { _onPick?.Invoke(row.Key, qty); PickedRefresh(); }));
+                return;
+            }
+
+            int step = Math.Max(1, row.Payload?.Facts?.QtyStep ?? 1);
+            int Available() => row.Payload != null ? KmhStackQuantity.CurrentStack(_payloads, row.Payload)?.StackCount ?? 0
+                : _source.TryGetValue(row.Key, out int count) ? count : 0;
+
+            bool Submit(int qty)
+            {
+                // Use the throttled cache while dragging. Read the source again only on confirmation.
+                KmhThingPayload live = null;
+                bool valid;
+                if (row.Payload != null)
+                {
+                    live = KmhStackQuantity.CurrentStack(_refreshPayloads == null ? _payloads : _refreshPayloads(), row.Payload);
+                    valid = _onPickPayload != null && KmhStackQuantity.Allowed(qty, KmhStackQuantity.Pickable(live?.StackCount ?? 0, Limit()), step)
+                        && (!_intoThisGame || KmhItemDisplayService.MissingForPayload(live) == null);
+                }
+                else
+                {
+                    var stock = _refreshSource == null ? _source : _refreshSource();
+                    valid = _onPick != null && stock != null && stock.TryGetValue(row.Key, out int count)
+                        && KmhStackQuantity.Allowed(qty, KmhStackQuantity.Pickable(count, Limit()), step) && KmhItemDisplayService.DecisionFor(row.Key).Allowed;
+                }
+                if (!valid)
+                {
+                    _nextSourcePoll = 0f;
+                    Notifications.KmhNotifications.Rejected(KmhText.Get("KMH_Trade_Invalid", "Choose an available whole quantity."));
+                    return false;
+                }
+                if (live != null) _onPickPayload(live, qty);
+                else _onPick(row.Key, qty);
+                PickedRefresh();
+                return true;
+            }
+
+            Find.WindowStack.Add(Dialog_KMHAmountInput.ForStack(title, _pickActionLabel, Available, Submit, step, limit: Limit()));
         }
 
         private List<Row> Build(string filterLower)

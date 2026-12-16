@@ -191,10 +191,15 @@ namespace KMHPatch.UI
             {
                 if (remaining <= 0) break;
                 int take = Math.Min(t.stackCount, remaining);
+                string why = Items.KmhThingCapture.StorageRefusal(t, take);
+                if (why != null) { refusal = why; continue; }
                 remaining -= take;
                 if (take >= t.stackCount) taken.Add((t, false));
                 else                      taken.Add((t.SplitOff(take), true));
             }
+            // Only the last accepted stack can be split, so nothing has moved if we are short.
+            if (remaining > 0) return false;
+            refusal = null;
 
             List<Items.KmhThingPayload> caps = new List<Items.KmhThingPayload>();
             long totalBytes = 0; bool ok = true; string failReason = null; int capturedCount = 0;
@@ -269,6 +274,13 @@ namespace KMHPatch.UI
                     catch (Exception ex) { Diagnostics.KmhLog.Warn($"KMH restore threw for {p.DefName}: {ex.Message}"); }
                     if (t == null)
                     {
+                        // An old metadata-only deposit can still be delivered. A saved source list
+                        // or dissolution timer must never be replaced with a fresh keyed item.
+                        if (!string.IsNullOrEmpty(p.ScribeXml) && Items.KmhThingCapture.RequiresExactState(Def(p.DefName)))
+                        {
+                            blocked = KmhText.Get("KMH_Item_CannotLoad", "Its saved copy cannot be loaded in this game.");
+                            return PayloadDelivery.Blocked;
+                        }
                         string key = ItemKeys.Compose(p.DefName, p.StuffDefName, p.Quality);
                         blocked = WhyCannotDeliverKey(key);
                         if (blocked != null) return PayloadDelivery.Blocked;

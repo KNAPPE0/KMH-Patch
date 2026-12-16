@@ -12,6 +12,8 @@ namespace KMHPatch.Features.Chat.Dto
         [JsonProperty("sent_utc_ticks")] public long   SentUtcTicks { get; set; } = 0;
         [JsonProperty("origin")]         public string Origin       { get; set; } = "ingame";
         [JsonProperty("verified")]       public bool   SenderVerified { get; set; }
+        // A claim until KmhDeveloperMark believes it: from Global's field, or from an official server.
+        [JsonProperty("dev")]            public bool   SenderDeveloper { get; set; }
         // Server-vetted host, not "fetch this": the client waits for a player click because fetching reveals their IP.
         [JsonProperty("image")]          public string ImageUrl      { get; set; } = "";
         [JsonProperty("is_video")]       public bool   IsVideo       { get; set; }
@@ -25,6 +27,10 @@ namespace KMHPatch.Features.Chat.Dto
 
         // Global Chat only, set by this client: the server whose Discord bridge relayed the line, as Global names it.
         [JsonIgnore]                     public string RelayedBy { get; set; } = "";
+
+        // These are set by GlobalChatBridge only. No game server can opt in to player-authenticated Global fetches.
+        [JsonIgnore] internal string GlobalImageKey { get; set; } = "";
+        [JsonIgnore] internal bool SuppressBodyPreviews { get; set; }
 
         public bool FromDiscord => Origin == "discord";
 

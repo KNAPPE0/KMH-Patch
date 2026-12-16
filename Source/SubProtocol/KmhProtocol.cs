@@ -10,10 +10,10 @@ namespace KMHPatch.SubProtocol
         public const string BuildVersion = "1.4.0";
 
         // What the player sees (What's New, load log); diverges from BuildVersion on a client-only patch.
-        public const string DisplayVersion = "1.4.0.1";
+        public const string DisplayVersion = "1.4.0.2";
 
         // Lets a player confirm which client DLL is loaded, since a stale install is the usual "fix not showing" cause.
-        public const string UiBuildTag = "rel-310";
+        public const string UiBuildTag = "rel-317";
 
         // Sent in the hello ack and in reports, so a server names the exact build behind a version.
         public const string ClientBuild = DisplayVersion + "+" + UiBuildTag;

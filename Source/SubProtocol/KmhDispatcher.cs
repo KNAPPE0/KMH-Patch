@@ -16,7 +16,7 @@ namespace KMHPatch.SubProtocol
         // The far end's own words, shown in notifications and history, so they are made inert once, here.
         internal const int MaxServerName = 80, MaxServerBuild = 64;
 
-        // Empty on an older server, which does not advertise a build.
+        // The compatibility baseline ("build"). Use KmhHandshakeHandler.ServerBuild for player-facing release details.
         public static string ServerBuild
         {
             get => _serverBuild;
@@ -268,6 +268,7 @@ namespace KMHPatch.SubProtocol
             KmhCapabilities.Reset();
             ServerProtocolVersion = 0;
             ServerBuild = "";
+            KmhHandshakeHandler.ResetServerBuild();
             ServerName = "";
             ServerId = "";
             KmhApiClient.Disconnect();

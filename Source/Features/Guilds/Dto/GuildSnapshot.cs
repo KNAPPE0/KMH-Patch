@@ -66,6 +66,8 @@ namespace KMHPatch.Features.Guilds.Dto
         // The vault's goods: compact stacks by item key, and full-state stacks shown without their saved state.
         [JsonProperty("guild_items")]    public Dictionary<string, int> GuildItems { get; set; } = new Dictionary<string, int>();
         [JsonProperty("guild_payloads")] public List<KMHPatch.Items.KmhThingPayload> GuildPayloads { get; set; } = new List<KMHPatch.Items.KmhThingPayload>();
+        // The server's per-withdrawal item limit; 0 when an older server does not state one.
+        [JsonProperty("max_item_withdraw_qty")] public int MaxItemWithdrawQty { get; set; } = 0;
         // Donations awaiting a donor's save-confirm - shown in the Hall but never spendable (excluded from guild_silver).
         [JsonProperty("pending_donations_silver")] public long PendingDonationsSilver { get; set; } = 0;
 

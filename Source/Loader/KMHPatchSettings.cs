@@ -112,6 +112,13 @@ namespace KMHPatch
         // 0 means take whatever the server allows.
         public int VideoQuality = 0;
         public int VideoCacheGigabytes = 2;
+        public int ChatPreviewHeight = 220;
+
+        public static int PreviewHeight(KMHPatchSettings settings)
+        {
+            int height = settings?.ChatPreviewHeight ?? 220;
+            return height == 140 || height == 360 ? height : 220;
+        }
 
         public float VideoWindowX = -1f, VideoWindowY = -1f;
         public float VideoWindowW = VideoWindowDefW, VideoWindowH = VideoWindowDefH;
@@ -213,6 +220,7 @@ namespace KMHPatch
             Scribe_Values.Look(ref ChatPopoutChannel,          "ChatPopoutChannel",          defaultValue: "");
             Scribe_Values.Look(ref VideoQuality,              "VideoQuality",               defaultValue: 0);
             Scribe_Values.Look(ref VideoCacheGigabytes,       "VideoCacheGigabytes",        defaultValue: 2);
+            Scribe_Values.Look(ref ChatPreviewHeight,         "ChatPreviewHeight",          defaultValue: 220);
             // A hand-edited or half-written config must not park the window off-screen forever.
             if (float.IsNaN(ChatPopoutW) || ChatPopoutW < ChatPopoutMinW) ChatPopoutW = ChatPopoutDefW;
             if (float.IsNaN(ChatPopoutH) || ChatPopoutH < ChatPopoutMinH) ChatPopoutH = ChatPopoutDefH;

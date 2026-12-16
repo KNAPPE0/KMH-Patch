@@ -7,7 +7,7 @@ using UnityEngine.Networking;
 namespace KMHPatch.Features.Chat
 {
     // Fetched only on a click, because fetching tells that host the player's IP.
-    internal static class ChatImageCache
+    internal static partial class ChatImageCache
     {
         // A chat log scrolls past hundreds of images; holding them all is a memory leak.
         private const int   MaxCached      = 6;
@@ -24,6 +24,8 @@ namespace KMHPatch.Features.Chat
         private static int _maxBytes = DefaultMaxBytes;
 
         public static int MaxBytes => _maxBytes;
+
+        internal static void ResetServerMaxBytes() => _maxBytes = DefaultMaxBytes;
 
         public static void SetServerMaxBytes(int bytes)
         {
@@ -46,6 +48,7 @@ namespace KMHPatch.Features.Chat
             public State     State;
             public Texture2D Texture;
             public KmhGif.Animation Gif;
+            public bool      IsGif;          // APNG frames share the same animation container
             public string    Error = "";
             public bool      Permanent;      // the host's answer will not change, so not even a click should ask again
             public float     LastUsed;
@@ -86,9 +89,9 @@ namespace KMHPatch.Features.Chat
             catch { return false; }
         }
 
-        // A key is either a URL this client fetches or a RESOLVER ID the server converted - the privacy distinction.
+        // A Global image must never send its private handle to a joined game server.
         internal static bool IsResolvedId(string key)
-            => !string.IsNullOrEmpty(key) && key.IndexOf("://", StringComparison.Ordinal) < 0;
+            => !string.IsNullOrEmpty(key) && !IsGlobalKey(key) && key.IndexOf("://", StringComparison.Ordinal) < 0;
 
         // For an animation this returns a DIFFERENT texture as time passes, so ask every frame.
         public static bool IsReady(string url, out Texture2D tex)
@@ -97,6 +100,7 @@ namespace KMHPatch.Features.Chat
             if (string.IsNullOrEmpty(url)) return false;
             if (IsResolvedId(url)) AdoptResolved(url);
             if (!_byUrl.TryGetValue(url, out Entry e) || e.State != State.Ready || !e.HasImage) return false;
+            if (IsGlobalKey(url) && Global.GlobalChatClient.ImageMessageId(url).Length == 0) return false;
             e.LastUsed = Time.realtimeSinceStartup;
             tex = e.Current;
             return tex != null;
@@ -113,6 +117,9 @@ namespace KMHPatch.Features.Chat
 
         public static bool IsAnimated(string url)
             => !string.IsNullOrEmpty(url) && _byUrl.TryGetValue(url, out Entry e) && e.Gif != null && e.Gif.IsAnimated;
+
+        public static bool IsGif(string key)
+            => !string.IsNullOrEmpty(key) && _byUrl.TryGetValue(key, out Entry e) && e.State == State.Ready && e.IsGif;
 
         // A resolved id is loading while the server sends it and again while its bytes decode here.
         public static bool IsLoading(string url)
@@ -133,27 +140,31 @@ namespace KMHPatch.Features.Chat
             if (_byUrl.TryGetValue(id, out Entry have) && have.State != State.None) return;
             if (!ChatMediaClient.TryTake(id, out byte[] bytes, out string mime) || bytes == null) return;
 
-            if (!_byUrl.ContainsKey(id)) _byUrl[id] = new Entry { State = State.None, LastUsed = Time.realtimeSinceStartup };
+            _byUrl[id] = new Entry { State = State.Loading, LastUsed = Time.realtimeSinceStartup };
             KmhLog.Debug($"Chat media {id}: adopting {bytes.Length} bytes ({mime})");
-            if (KmhGif.LooksLikeGif(bytes)) { _byUrl[id].State = State.Loading; QueueGif(id, bytes); }
-            else if (KmhApng.LooksLikeApng(bytes)) StoreApng(id, bytes);
-            else StoreStill(id, bytes);
+            StoreImage(id, bytes);
         }
 
         // A host that answered 404 answers 404 again, and auto-load would hammer a dead link every frame.
         public static bool CanRetry(string url)
         {
             if (string.IsNullOrEmpty(url)) return false;
-            // Resolved media is asked for over KMH's own connection, where a retry costs no third party anything.
-            if (IsResolvedId(url)) return ChatMediaClient.FailureFor(url) != null;
-            return _byUrl.TryGetValue(url, out Entry e) && e.State == State.Failed && !e.Permanent;
+            if (_byUrl.TryGetValue(url, out Entry e)) return e.State == State.Failed && !e.Permanent;
+            return IsResolvedId(url) && ChatMediaClient.FailureFor(url) != null;
         }
 
         public static void Retry(string url)
         {
             if (!CanRetry(url)) return;
-            // Left in place: the adopt path overwrites this entry when the bytes land, so no texture is orphaned.
-            if (IsResolvedId(url)) { ChatMediaClient.Retry(url); return; }
+            if (IsGlobalKey(url)) { _byUrl.Remove(url); QueueGlobalImage(url); return; }
+            if (IsResolvedId(url))
+            {
+                // A failed texture upload can reuse the verified bytes without another transfer.
+                _byUrl.Remove(url);
+                AdoptResolved(url);
+                if (!_byUrl.ContainsKey(url)) ChatMediaClient.Retry(url);
+                return;
+            }
             _byUrl[url].State = State.None;
             _byUrl[url].Error = "";
             if (_active == null) Begin(url);
@@ -163,6 +174,7 @@ namespace KMHPatch.Features.Chat
         public static void Request(string url)
         {
             if (string.IsNullOrEmpty(url)) return;
+            if (IsGlobalKey(url)) { QueueGlobalImage(url); return; }
             // A resolver id is asked for over KMH's own connection; nothing here contacts the media's host.
             if (IsResolvedId(url)) { ChatMediaClient.Request(url); return; }
             if (_byUrl.TryGetValue(url, out Entry existing))
@@ -196,6 +208,7 @@ namespace KMHPatch.Features.Chat
             }
             catch (Exception ex)
             {
+                ReleaseActive();
                 Fail(url, ex.Message);
             }
         }
@@ -203,8 +216,10 @@ namespace KMHPatch.Features.Chat
         // Polled once per frame from the KMH pump. No coroutine: RimWorld gives a mod no MonoBehaviour for one.
         public static void Tick()
         {
+            if (_trimAfter < float.PositiveInfinity && Time.realtimeSinceStartup > _trimAfter) Evict();
             ChatMediaClient.Tick();
             PumpGifs();
+            PumpGlobalImages();
 
             if (_active == null)
             {
@@ -259,19 +274,11 @@ namespace KMHPatch.Features.Chat
                 {
                     Fail(_activeUrl, UI.KmhText.Get("KMH_ChatImg_WebPage", "that link is a web page, not an image file"), true);
                 }
-                else if (KmhGif.LooksLikeGif(bytes))
-                {
-                    QueueGif(_activeUrl, bytes);
-                }
-                else if (KmhApng.LooksLikeApng(bytes))
-                {
-                    StoreApng(_activeUrl, bytes);
-                }
                 else
                 {
                     string unsupported = UnsupportedFormat(bytes);
                     if (unsupported != null) Fail(_activeUrl, unsupported, true);
-                    else StoreStill(_activeUrl, bytes);
+                    else StoreImage(_activeUrl, bytes);
                 }
             }
             catch (Exception ex) { Fail(_activeUrl, ex.Message); }
@@ -365,11 +372,20 @@ namespace KMHPatch.Features.Chat
         {
             try { return req?.GetResponseHeader("Content-Type") ?? ""; } catch { return ""; }
         }
+
+        // The actual bytes identify the format even when the URL is an opaque handle.
+        private static void StoreImage(string key, byte[] bytes)
+        {
+            if (KmhGif.LooksLikeGif(bytes)) QueueGif(key, bytes);
+            else if (KmhApng.LooksLikeApng(bytes)) StoreApng(key, bytes);
+            else StoreStill(key, bytes);
+        }
+
         // Decoding a large gif inline freezes the game for a second.
         internal const int GifFramesPerTick = 2;
         private static readonly Queue<(string Url, byte[] Bytes)> _gifsToDecode = new Queue<(string, byte[])>();
-        private static readonly System.Collections.Concurrent.ConcurrentQueue<(string Url, KmhGif.RawAnimation Raw)> _gifsDecoded
-            = new System.Collections.Concurrent.ConcurrentQueue<(string, KmhGif.RawAnimation)>();
+        private static readonly System.Collections.Concurrent.ConcurrentQueue<(string Url, Entry Owner, KmhGif.RawAnimation Raw)> _gifsDecoded
+            = new System.Collections.Concurrent.ConcurrentQueue<(string, Entry, KmhGif.RawAnimation)>();
         private static bool _gifDecoding;
         private static (string Url, KmhGif.RawAnimation Raw, KmhGif.Animation Built, int Next)? _gifUploading;
 
@@ -383,9 +399,14 @@ namespace KMHPatch.Features.Chat
         private static void StartGifDecode()
         {
             if (_gifDecoding || _gifsToDecode.Count == 0) return;
-            (string url, byte[] bytes) = _gifsToDecode.Dequeue();
-            _gifDecoding = true;
-            System.Threading.Tasks.Task.Run(() => _gifsDecoded.Enqueue((url, KmhGif.DecodeForUpload(bytes))));
+            while (_gifsToDecode.Count != 0)
+            {
+                (string url, byte[] bytes) = _gifsToDecode.Dequeue();
+                if (!_byUrl.TryGetValue(url, out Entry owner)) continue;
+                _gifDecoding = true;
+                System.Threading.Tasks.Task.Run(() => _gifsDecoded.Enqueue((url, owner, KmhGif.DecodeForUpload(bytes))));
+                return;
+            }
         }
 
         private static void PumpGifs()
@@ -394,19 +415,29 @@ namespace KMHPatch.Features.Chat
             {
                 _gifDecoding = false;
                 StartGifDecode();
-                if (!_byUrl.ContainsKey(done.Url)) { }
-                else if (done.Raw == null || done.Raw.Frames.Count == 0) Fail(done.Url, UI.KmhText.Get("KMH_ChatImg_BadGif", "could not decode this gif"), true);
+                if (!_byUrl.TryGetValue(done.Url, out Entry owner) || !ReferenceEquals(owner, done.Owner)) return;
+                if (done.Raw == null || done.Raw.Frames.Count == 0) Fail(done.Url, UI.KmhText.Get("KMH_ChatImg_BadGif", "could not decode this gif"), true);
                 else _gifUploading = (done.Url, done.Raw, new KmhGif.Animation { Width = done.Raw.Width, Height = done.Raw.Height }, 0);
             }
             if (_gifUploading == null) return;
 
             var (url, raw, built, next) = _gifUploading.Value;
-            for (int i = 0; i < GifFramesPerTick && next < raw.Frames.Count; i++, next++)
+            try
             {
-                KmhGif.RawFrame f = raw.Frames[next];
-                built.Frames.Add(new KmhGif.Frame { Texture = KmhGif.Upload(f.Pixels, raw.Width, raw.Height), DelaySeconds = f.DelaySeconds });
-                built.TotalSeconds += f.DelaySeconds;
-                f.Pixels = null;
+                for (int i = 0; i < GifFramesPerTick && next < raw.Frames.Count; i++, next++)
+                {
+                    KmhGif.RawFrame f = raw.Frames[next];
+                    built.AddFrame(f.Pixels, f.DelaySeconds);
+                    f.Pixels = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                // A device error on one frame must not block every later image.
+                _gifUploading = null;
+                built.Dispose();
+                UploadFailed(url, ex);
+                return;
             }
             if (next < raw.Frames.Count) { _gifUploading = (url, raw, built, next); return; }
 
@@ -414,7 +445,13 @@ namespace KMHPatch.Features.Chat
             if (!_byUrl.ContainsKey(url)) { built.Dispose(); return; }
             KmhLog.Debug($"Chat image: decoded gif {built.Width}x{built.Height}, {built.Frames.Count} frame(s), "
                        + $"{(built.IsAnimated ? "animated" : "single frame")}");
-            StoreAnimation(url, built);
+            StoreAnimation(url, built, isGif: true);
+        }
+
+        private static void UploadFailed(string url, Exception ex)
+        {
+            KmhLog.Debug($"Chat image: texture upload failed ({ex.GetType().Name})");
+            Fail(url, UI.KmhText.Get("KMH_ChatImg_CouldNotLoad", "could not load"));
         }
 
         private static void StoreApng(string url, byte[] bytes)
@@ -422,14 +459,14 @@ namespace KMHPatch.Features.Chat
             KmhGif.Animation anim = KmhApng.Decode(bytes);
             if (anim == null || anim.Frames.Count == 0) { StoreStill(url, bytes); return; }
             KmhLog.Debug($"Chat image: decoded animated png {anim.Width}x{anim.Height}, {anim.Frames.Count} frame(s)");
-            StoreAnimation(url, anim);
+            StoreAnimation(url, anim, isGif: false);
         }
 
-        private static void StoreAnimation(string url, KmhGif.Animation anim)
+        private static void StoreAnimation(string url, KmhGif.Animation anim, bool isGif)
         {
             Entry e = _byUrl[url];
             if (e.Gif != null && !ReferenceEquals(e.Gif, anim)) e.Gif.Dispose();
-            e.State = State.Ready; e.Gif = anim;
+            e.State = State.Ready; e.Gif = anim; e.IsGif = isGif;
             e.StartedAt = Time.realtimeSinceStartup;
             e.LastUsed  = e.StartedAt;
             Evict();
@@ -452,12 +489,21 @@ namespace KMHPatch.Features.Chat
         {
             string refused = StillRefusal(bytes);
             if (refused != null) { Fail(url, refused, true); return; }
-            // No mipmaps: drawn near its own size, so mips would only cost memory.
-            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
-            if (!tex.LoadImage(bytes))
+            Texture2D tex = null;
+            try
             {
-                try { UnityEngine.Object.Destroy(tex); } catch { }
-                Fail(url, UI.KmhText.Get("KMH_ChatImg_NotReadable", "not a readable image"), true);
+                tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+                if (!tex.LoadImage(bytes))
+                {
+                    try { UnityEngine.Object.Destroy(tex); } catch { }
+                    Fail(url, UI.KmhText.Get("KMH_ChatImg_NotReadable", "not a readable image"), true);
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                if (tex != null) try { UnityEngine.Object.Destroy(tex); } catch { }
+                UploadFailed(url, ex);
                 return;
             }
             // Never read back, so the CPU copy is let go; 1.7 ignores LoadImage's own non-readable flag.
@@ -480,7 +526,7 @@ namespace KMHPatch.Features.Chat
             e.State = State.Failed;
             e.Permanent = permanent;
             e.Error = string.IsNullOrEmpty(why) ? UI.KmhText.Get("KMH_ChatImg_CouldNotLoad", "could not load") : why;
-            KmhLog.Debug($"Chat image: {url} - {e.Error}");
+            KmhLog.Debug($"Chat image: {HostOf(url)} - {e.Error}");
         }
 
         // A timeout, a 429 or a 5xx can come good; the rest are the host's settled answer about this url.
@@ -499,27 +545,37 @@ namespace KMHPatch.Features.Chat
 
         // Drawn within this many seconds counts as on screen; every visible row refreshes LastUsed.
         internal const float InUseSeconds = 2f;
+        private static float _trimAfter = float.PositiveInfinity;
 
-        // Evicted textures are DESTROYED: Unity textures are not garbage collected.
+        // Check again once the oldest row could have scrolled away, even if no more images arrive.
         private static void Evict()
         {
-            while (CountReady() > MaxCached || ReadyPixels() > MaxCachedPixels)
+            float now = Time.realtimeSinceStartup;
+            while (true)
             {
-                string oldest = PickEvictable(_byUrl, Time.realtimeSinceStartup);
-                if (oldest == null) return;
+                string oldest = PickEvictable(_byUrl, now, out bool overBudget, out float retryAfter);
+                _trimAfter = overBudget ? retryAfter : float.PositiveInfinity;
+                if (!overBudget || oldest == null) return;
                 Destroy(_byUrl[oldest]);
                 _byUrl.Remove(oldest);
             }
         }
 
-        // Never a row on screen: it would reload at once, every frame. Over the cap, the cache waits.
-        private static string PickEvictable(Dictionary<string, Entry> entries, float now)
+        private static string PickEvictable(Dictionary<string, Entry> entries, float now, out bool overBudget, out float retryAfter)
         {
+            int count = 0;
+            long pixels = 0;
             string oldest = null; float best = float.MaxValue;
             foreach (var kv in entries)
-                if (kv.Value.State == State.Ready && kv.Value.LastUsed < best && now - kv.Value.LastUsed > InUseSeconds)
-                { best = kv.Value.LastUsed; oldest = kv.Key; }
-            return oldest;
+            {
+                if (kv.Value.State != State.Ready) continue;
+                count++;
+                pixels += kv.Value.Pixels;
+                if (kv.Value.LastUsed < best) { best = kv.Value.LastUsed; oldest = kv.Key; }
+            }
+            overBudget = count > MaxCached || pixels > MaxCachedPixels;
+            retryAfter = best + InUseSeconds;
+            return now > retryAfter ? oldest : null;
         }
 
         internal static int GifsQueuedForTest => _gifsToDecode.Count;
@@ -529,21 +585,7 @@ namespace KMHPatch.Features.Chat
         {
             var map = new Dictionary<string, Entry>();
             foreach ((string key, bool ready, float used) in rows) map[key] = new Entry { State = ready ? State.Ready : State.None, LastUsed = used };
-            return PickEvictable(map, now);
-        }
-
-        private static int CountReady()
-        {
-            int n = 0;
-            foreach (var kv in _byUrl) if (kv.Value.State == State.Ready) n++;
-            return n;
-        }
-
-        private static long ReadyPixels()
-        {
-            long n = 0;
-            foreach (var kv in _byUrl) if (kv.Value.State == State.Ready) n += kv.Value.Pixels;
-            return n;
+            return PickEvictable(map, now, out _, out _);
         }
 
         // A gif holds one texture PER FRAME: dropping the reference alone would leak every one of them.
@@ -560,6 +602,12 @@ namespace KMHPatch.Features.Chat
 
         public static void Clear()
         {
+            // ResetSession runs on the network thread; textures and these queues are main-thread only.
+            if (KmhMainThread.OffMainThread) { KmhMainThread.Post(Clear); return; }
+            _trimAfter = float.PositiveInfinity;
+            ForgetGlobalImages();
+            _gifsToDecode.Clear();
+            if (_gifUploading != null) { _gifUploading.Value.Built.Dispose(); _gifUploading = null; }
             foreach (var kv in _byUrl) Destroy(kv.Value);
             _byUrl.Clear();
             ReleaseActive();
@@ -567,6 +615,7 @@ namespace KMHPatch.Features.Chat
 
         public static string HostOf(string url)
         {
+            if (IsGlobalKey(url)) return UI.KmhText.Get("KMH_Comms_GlobalChat", "Global Chat");
             // Resolved media never leaves the KMH connection, so naming a third-party host would be a lie.
             if (IsResolvedId(url)) return UI.KmhText.Get("KMH_ChatImg_ThisServer", "this server");
             try { return new Uri(url).Host; } catch { return UI.KmhText.Get("KMH_ChatImg_ExternalHost", "an external host"); }

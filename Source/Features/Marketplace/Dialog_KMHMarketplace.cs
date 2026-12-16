@@ -118,7 +118,8 @@ namespace KMHPatch.Features.Marketplace
                     // The demand arrow and the times change without a new snapshot.
                     string item = FormatItemName(r) + MarketDemand.Arrow(r.ItemDefName);
                     if (r.IsAutoListing) item = "<color=#9090ff>" + KmhText.Get("KMH_Market_AutoTag", "[auto]") + "</color> " + item;
-                    if (!string.IsNullOrEmpty(r.StateNote)) item += $" <color=#A9AFB9>({r.StateNote})</color>";
+                    string detail = KmhItemInfo.StateDetails(r.StateNote);
+                    if (detail.Length > 0) item += $" <color=#A9AFB9>({detail})</color>";
                     item += UI.KmhItemFactsText.Brief(r.ItemDefName, FactsOf(r));
                     t.Item = item; t.Listed = FormatListedExpires(r, now); t.Second = second;
                 }
@@ -402,7 +403,13 @@ namespace KMHPatch.Features.Marketplace
 
                 const float iconSize = 22f;
                 ItemLabels.DrawIcon(new Rect(cols[0] + 2f, ly + 1f, iconSize, iconSize), r.ItemDefName);
-                UI.KmhItemInfo.ButtonForDef(cols[0] + iconSize + 4f, ly + 2f, r.ItemDefName, r.StuffDefName);
+                bool isMine = KmhSession.Same(r.SellerUsername, mine);
+                bool offered = !isMine && r.RemainingQty > 0;
+                string cannot = offered ? KmhItemDisplayService.MissingForListingCached(false, r.Id, r.ItemDefName, r.StuffDefName, r.EscrowPayloads) : null;
+                string buyLabel = KmhText.Get("KMH_GH_Buy", "Buy");
+                void SelectQuantity() => OpenBuy(r, KmhItemFactsText.Brief(r.ItemDefName, FactsOf(r)));
+                UI.KmhItemInfo.ButtonForListing(cols[0] + iconSize + 4f, ly + 2f, r, buyLabel,
+                    offered && cannot == null ? SelectQuantity : null);
 
                 DialogLayout.LabelTrunc(new Rect(cols[0] + iconSize + UI.KmhItemInfo.Size + 8f, ly + 2f,
                     Mathf.Max(0f, cols[1] - cols[0] - iconSize - UI.KmhItemInfo.Size - 10f), rowH - 4f), text.Item);
@@ -416,7 +423,6 @@ namespace KMHPatch.Features.Marketplace
 
                 float aw = ActionW(row.width);
                 Rect actionRect = new Rect(row.width - aw + 4f, ly + 2f, Mathf.Max(1f, aw - 8f), rowH - 4f);
-                bool isMine = KmhSession.Same(r.SellerUsername, mine);
                 if (isMine)
                 {
                     if (IconButton.Draw(actionRect, KMHTextures.Cancel, KmhText.Get("KMH_Common_Cancel", "Cancel")))
@@ -424,27 +430,35 @@ namespace KMHPatch.Features.Marketplace
                         MarketplaceHandler.TryCancel(r.Id);
                     }
                 }
-                else if (r.RemainingQty > 0)
+                else if (offered)
                 {
-                    // Captured, or the lambda would read a later row by the time the player picks an amount.
-                    MarketplaceListing captured = r;
-                    // Bought goods land in this game, so what it cannot load is not offered.
-                    string cannot = KmhItemDisplayService.MissingForListingCached(false, r.Id, r.ItemDefName, r.StuffDefName, r.EscrowPayloads);
-                    string buyLabel = KmhText.Get("KMH_GH_Buy", "Buy");
                     if (cannot != null) IconButton.DrawDisabled(actionRect, KMHTextures.Buy, buyLabel, cannot);
-                    else if (IconButton.Draw(actionRect, KMHTextures.Buy, buyLabel))
-                    {
-                        Find.WindowStack.Add(new Dialog_KMHAmountInput(
-                            title: KmhText.Get("KMH_Market_BuyTitle", "Buy {0} from {1}",
-                                               FormatItemName(captured), KmhDisplayText.Inert(captured.SellerUsername))
-                                   + UI.KmhItemFactsText.Brief(captured.ItemDefName, FactsOf(captured)),
-                            confirmLabel: buyLabel,
-                            unitLabel: KmhText.Get("KMH_Market_Units", "units"),
-                            maxHint: captured.RemainingQty,
-                            onConfirm: qty => MarketplaceHandler.TryBuy(captured.Id, qty)));
-                    }
+                    else if (IconButton.Draw(actionRect, KMHTextures.Buy, buyLabel)) SelectQuantity();
                 }
             }, empty);
+        }
+
+        private static void OpenBuy(MarketplaceListing offer, string facts)
+        {
+            var board = MarketplaceCache.Snapshot;
+            bool exact = board?.ExactQtySupported == true;
+            var current = MarketplaceHandler.CurrentOffer(offer);
+            int Available()
+            {
+                if (!ReferenceEquals(board, MarketplaceCache.Snapshot))
+                {
+                    board = MarketplaceCache.Snapshot;
+                    current = MarketplaceHandler.CurrentOffer(offer);
+                }
+                return current?.MaxOrderUnits ?? 0;
+            }
+            string Preview(int n) => KmhText.Get("KMH_Trade_Total", "{0} × {1} each   •   Total {2}",
+                n.ToString("N0"), SilverFmt.FormatMilli(offer.EffectiveMilli), SilverFmt.Format(offer.TotalAskingSilver(n)));
+
+            Find.WindowStack.Add(Dialog_KMHAmountInput.ForStack(
+                KmhText.Get("KMH_Market_BuyTitle", "Buy {0} from {1}", FormatItemName(offer), KmhDisplayText.Inert(offer.SellerUsername)) + facts,
+                KmhText.Get("KMH_GH_Buy", "Buy"), Available, qty => MarketplaceHandler.BuySelected(offer, qty, exact),
+                offer.QtyStep, Preview, exact ? null : KmhText.Get("KMH_Trade_Legacy", "This server can fill part of your order if stock changes.")));
         }
 
         internal static float[] ColumnXs(float w)
@@ -545,8 +559,8 @@ namespace KMHPatch.Features.Marketplace
             catch { return "?"; }
         }
 
-        // Fewer decimals as the price grows: 10.756 read as noise, 0.125 still needs all three.
+        // The board, info card and quantity preview must agree even for fractional prices.
         internal static string UnitText(double unit)
-            => unit.ToString(unit >= 10 ? "0.#" : unit >= 1 ? "0.##" : "0.###", System.Globalization.CultureInfo.InvariantCulture);
+            => unit.ToString("0.###");
     }
 }

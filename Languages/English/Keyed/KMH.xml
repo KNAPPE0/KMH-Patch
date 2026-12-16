@@ -685,6 +685,8 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Item_NeedsContent>Needs {0}, which this game does not have: a DLC or mod that is not active here.</KMH_Item_NeedsContent>
   <KMH_Item_NeedsContentPart>Needs content this game does not have ({0}): a DLC or mod that is not active here.</KMH_Item_NeedsContentPart>
   <KMH_Item_CannotLoad>Its saved copy cannot be loaded in this game.</KMH_Item_CannotLoad>
+  <KMH_Item_PawnSources>This item is linked to a pawn in this save and cannot be deposited.</KMH_Item_PawnSources>
+  <KMH_Item_Dissolution>Deposit whole stacks to preserve their dissolution timers.</KMH_Item_Dissolution>
   <KMH_Item_TooManyStacks>It is more than one delivery can carry ({0} stacks).</KMH_Item_TooManyStacks>
   <KMH_Consent_RecoveryFirst>A previous attempt did not finish cleanly. Restore your own settings first from the main menu or the Colony Nexus tab, then join again.</KMH_Consent_RecoveryFirst>
   <KMH_Grant_NotPlaced>{0} could not be placed in your colony. Nothing was lost: it stays owed to you and arrives again when you next join.</KMH_Grant_NotPlaced>
@@ -1050,26 +1052,21 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
 
   <!-- What's New -->
   <KMH_WhatsNew_Title>What's new in {0} v{1}</KMH_WhatsNew_Title>
-  <KMH_WhatsNew_Update_Auth>Colony Nexus v1.4.0.1 speaks protocol v4: servers and players must both be on v1.4.0.1, and its servers admit only players signed in with Steam. An older copy of the mod is asked to update.</KMH_WhatsNew_Update_Auth>
+  <KMH_WhatsNew_ChatTitle>{0} · Trading, chat media and server versions</KMH_WhatsNew_ChatTitle>
+  <KMH_WhatsNew_Stacks>Treasury, guild vault and market rows now combine stacks RimWorld would stack: five stacks of 75 wood show as one row of 375. Items that differ in material, quality, ingredients or mod content stay apart.</KMH_WhatsNew_Stacks>
+  <KMH_WhatsNew_Amount>Choose exactly how many to withdraw or buy: drag, use the arrows (with RimWorld's Shift and Ctrl multipliers) or type a number. Click i to see an item's real stock, stack limit, condition, seller and unit price.</KMH_WhatsNew_Amount>
+  <KMH_WhatsNew_ExactBuy>A market purchase on a v1.4.0.2 server buys exactly the amount and price you chose. If the listing changed, nothing is charged and the market refreshes. Older servers may fill a smaller amount, and the buy window says so.</KMH_WhatsNew_ExactBuy>
+  <KMH_WhatsNew_Preview>Global Chat can show images, animated GIFs and supported Discord attachments. Click an image to zoom or see it at 1:1. Choose your preview size in Mod settings. Global Chat media needs Colony Nexus Global rel-314 or later.</KMH_WhatsNew_Preview>
+  <KMH_WhatsNew_DevMark>The Colony Nexus developer now carries a gold shield and a gold name in Global Chat and on official servers. Only Colony Nexus Global can grant it, checked against the account's Steam sign-in, so nobody can copy it with a name.</KMH_WhatsNew_DevMark>
+  <KMH_WhatsNew_Quality>Videos use the best available quality by default. Set a lower limit to save data. In-game playback needs a connected server with video support.</KMH_WhatsNew_Quality>
+  <KMH_WhatsNew_Download>Track or cancel video downloads in chat. Playback starts when the download finishes. Hover over a playing video to see its resolution.</KMH_WhatsNew_Download>
+  <KMH_WhatsNew_ServerVersion>The dashboard now shows the full version reported by the server. Hover over the version to see both build tags.</KMH_WhatsNew_ServerVersion>
+  <KMH_WhatsNew_ClientProtocol>Client v{0} uses protocol v{1}. It works on v1.4.0.1 rel-310 and v1.4.0.2 rel-317 servers; a v1.4.0.2 server needs this version.</KMH_WhatsNew_ClientProtocol>
   <KMH_WhatsNew_Auth_SignIn>Colony Nexus servers now admit only players signed in with Steam. Sign in once under Account &amp; links and Colony Nexus keeps you signed in on this PC. Single-player RimWorld is not affected.</KMH_WhatsNew_Auth_SignIn>
   <KMH_WhatsNew_Auth_Session>While you play on a Colony Nexus server, your game confirms your session to Colony Nexus Global, so player counts and rankings show real players. Hiding your online status from friends does not turn this off; PRIVACY.md lists what is sent.</KMH_WhatsNew_Auth_Session>
-  <KMH_WhatsNew_1401_Sites>Quest sites stay: RimWorld Together no longer removes your Gravcore sites, ancient structures and other quest locations when you log in, and quests that already lost their site are closed so new ones can come.</KMH_WhatsNew_1401_Sites>
-  <KMH_WhatsNew_1401_Gravship>Gravship moves are safe: a takeoff can no longer leave your colony with no map and no gravship, your game is saved right after each takeoff and landing, and a colony in orbit is no longer mistaken for a surface tile.</KMH_WhatsNew_1401_Gravship>
-  <KMH_WhatsNew_1401_PocketMaps>Ancient stockpiles, labyrinths and other pocket maps of your colony now stay when you quit, as they do in single player.</KMH_WhatsNew_1401_PocketMaps>
-  <KMH_WhatsNew_1401_Sync>World changes from other players that arrive while your world loads now wait for it instead of being lost, and another player's removal only takes RimWorld Together's own copy, never your quest site, caravan or open map.</KMH_WhatsNew_1401_Sync>
-  <KMH_WhatsNew_1401_Saves>On a v1.4.0.1 server, saves over 16 MB go through, a long upload no longer drops you, a server restart asks your game to save first, and market silver or a bought item is kept until your game has saved it.</KMH_WhatsNew_1401_Saves>
   <KMH_WhatsNew_FullNotes>Colony Nexus Discord / full notes</KMH_WhatsNew_FullNotes>
   <KMH_WhatsNew_GitHub>Colony Nexus on GitHub</KMH_WhatsNew_GitHub>
   <KMH_WhatsNew_GotIt>Got it</KMH_WhatsNew_GotIt>
-  <KMH_WhatsNew_Performance>v1.4.0 is lighter on your game: joining a server sends each board once instead of three or four times, an open window asks again without downloading a board that has not changed, and chat and notices are handled off the game's thread.</KMH_WhatsNew_Performance>
-  <KMH_WhatsNew_Deposits>Your goods are safer in transit: a deposit the server approved is completed for you even if it arrives late, exactly once, and it only counts as done once your game's save really holds it.</KMH_WhatsNew_Deposits>
-  <KMH_WhatsNew_Rwt>Works with RimWorld Together 26.11.21.1 and 26.11.2.1, and includes v1.3.1.2: a long save no longer drops you, and other players' ancient complexes and work sites no longer limit your own.</KMH_WhatsNew_Rwt>
-  <KMH_WhatsNew_ReportPrivacy>A report meant only for the developers goes through Colony Nexus Global or the server you wrote it on, never another server.</KMH_WhatsNew_ReportPrivacy>
-  <KMH_WhatsNew_Fixes>Many fixes from a full review of Colony Nexus: trading, guilds, sites, chat, Discord, the server browser and Config Enforcement.</KMH_WhatsNew_Fixes>
-  <KMH_WhatsNew_Speed>A fourth game speed: a fourth button beside the time controls, or key 4, on servers that allow it.</KMH_WhatsNew_Speed>
-  <KMH_WhatsNew_Keys>Key 6 opens Colony Nexus chat where you left it. Change it, or give the Colony Nexus tab a key of its own, in RimWorld's keyboard settings.</KMH_WhatsNew_Keys>
-  <KMH_WhatsNew_DiscordLink>Link Discord once, under Account &amp; links, and confirm it in your browser and here in game. Each server asks before it uses it, and you can revoke any server there.</KMH_WhatsNew_DiscordLink>
-  <KMH_WhatsNew_BrowserCopy>In the server browser, click an address to copy it, copy a server's mod list, or double-click a server to join. My reports now opens from the Report window too.</KMH_WhatsNew_BrowserCopy>
 
   <!-- Shared buttons -->
   <KMH_Common_Cancel>Cancel</KMH_Common_Cancel>
@@ -2006,6 +2003,23 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Item_SpoilsBrief>spoils in {0}</KMH_Item_SpoilsBrief>
   <KMH_Item_FreshnessMixed>Mixed freshness: some spoil in {0}, some in {1} unrefrigerated.</KMH_Item_FreshnessMixed>
   <KMH_Item_FreshnessKept>Kept as it is while stored; it starts to spoil once taken out.</KMH_Item_FreshnessKept>
+  <KMH_Item_ViewInfo>Item details</KMH_Item_ViewInfo>
+  <KMH_Item_Stats>Base stats</KMH_Item_Stats>
+  <KMH_Item_Name>Saved name</KMH_Item_Name>
+  <KMH_Item_Material>Material</KMH_Item_Material>
+  <KMH_Item_Quality>Quality</KMH_Item_Quality>
+  <KMH_Item_Condition>Condition</KMH_Item_Condition>
+  <KMH_Item_StackLimit>Map stack limit</KMH_Item_StackLimit>
+  <KMH_Item_UnitPrice>{0} silver each</KMH_Item_UnitPrice>
+  <KMH_Item_Partial>Some original details were unavailable when this item was stored.</KMH_Item_Partial>
+  <KMH_Item_NotCurrent>This listing changed. Reopen it to see the current offer.</KMH_Item_NotCurrent>
+  <KMH_Trade_Unavailable>This stack is no longer available.</KMH_Trade_Unavailable>
+  <KMH_Trade_Increments>Whole stacks of {0} only</KMH_Trade_Increments>
+  <KMH_Trade_Drag>Drag to choose a quantity. Use the arrows or type an exact amount.</KMH_Trade_Drag>
+  <KMH_Trade_Invalid>Choose an available whole quantity.</KMH_Trade_Invalid>
+  <KMH_Trade_Selected>Selected {0} of {1}</KMH_Trade_Selected>
+  <KMH_Trade_Total>{0} × {1} each   •   Total {2}</KMH_Trade_Total>
+  <KMH_Trade_Legacy>This server can fill part of your order if stock changes.</KMH_Trade_Legacy>
   <KMH_Market_PostListing>Post listing</KMH_Market_PostListing>
   <KMH_Market_ColItem>Item</KMH_Market_ColItem>
   <KMH_Market_ColQty>Qty</KMH_Market_ColQty>
@@ -2021,7 +2035,6 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Market_NoMatchMany>{0} listings open, but none match {1}.</KMH_Market_NoMatchMany>
   <KMH_Market_AutoTag>[auto]</KMH_Market_AutoTag>
   <KMH_Market_BuyTitle>Buy {0} from {1}</KMH_Market_BuyTitle>
-  <KMH_Market_Units>units</KMH_Market_Units>
   <KMH_Market_ExpiresIn>in {0}</KMH_Market_ExpiresIn>
 
   <!-- Post listing -->
@@ -2202,7 +2215,17 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_World_DeliverTo>Deliver to {0}</KMH_World_DeliverTo>
 
   <!-- Mod settings -->
-  <KMH_Settings_VideoQualityDefault>Server default ({0}p)</KMH_Settings_VideoQualityDefault>
+  <KMH_Settings_VideoQualityDefault>Best available</KMH_Settings_VideoQualityDefault>
+  <KMH_Settings_VideoCap>{0} (max. {1}p)</KMH_Settings_VideoCap>
+  <KMH_Settings_VideoInfo>Video quality applies to the next request. The source and game server set the limit. Higher quality can take longer to download.</KMH_Settings_VideoInfo>
+  <KMH_Settings_PreviewSize>Chat preview size</KMH_Settings_PreviewSize>
+  <KMH_Settings_PreviewSmall>Compact</KMH_Settings_PreviewSmall>
+  <KMH_Settings_PreviewNormal>Standard</KMH_Settings_PreviewNormal>
+  <KMH_Settings_PreviewLarge>Large</KMH_Settings_PreviewLarge>
+  <KMH_Settings_PreviewInfo>Preview size only changes the chat layout. Click an image or GIF to zoom in without downloading it again.</KMH_Settings_PreviewInfo>
+  <KMH_Image_Expand>Click to enlarge</KMH_Image_Expand>
+  <KMH_Image_Fit>Fit</KMH_Image_Fit>
+  <KMH_Image_Hint>Scroll to zoom, drag to pan</KMH_Image_Hint>
   <KMH_Settings_ColAccent>Accent</KMH_Settings_ColAccent>
   <KMH_Settings_ServerChat>Server chat</KMH_Settings_ServerChat>
   <KMH_Settings_GuildChat>Guild chat</KMH_Settings_GuildChat>
@@ -2258,13 +2281,12 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Settings_DiscordActivity>Show which Colony Nexus screen you are on</KMH_Settings_DiscordActivity>
   <KMH_Settings_DiscordActivityTip>Shows which Colony Nexus screen you are on - the marketplace, the auction house, the frontier - and nothing else. Never amounts, item names, other players or private names. Never on a private server.</KMH_Settings_DiscordActivityTip>
   <KMH_Settings_ResetWindows>Reset Colony Nexus window sizes and positions</KMH_Settings_ResetWindows>
-  <KMH_Settings_VideoInfo>Video links are fetched and served by the Colony Nexus server you are on - nothing to install here. Quality is capped by that server.</KMH_Settings_VideoInfo>
   <KMH_Settings_VideoKeep>Keep watched videos</KMH_Settings_VideoKeep>
   <KMH_Settings_ClearVideoCache>Clear video cache ({0} MB)</KMH_Settings_ClearVideoCache>
   <KMH_Settings_VideoQuality>Video quality</KMH_Settings_VideoQuality>
   <KMH_Settings_AutoLoadImages>Load chat images automatically</KMH_Settings_AutoLoadImages>
   <KMH_Settings_AutoLoadImagesTip>Images and GIFs shared in chat load as soon as they appear. Off shows a placeholder naming the host until you click it.</KMH_Settings_AutoLoadImagesTip>
-  <KMH_Settings_AutoLoadImagesPrivacy>Loading an image contacts that host directly, which tells it your IP address. Only hosts the server owner trusts (Discord, Giphy, Tenor, Imgur and the like) are ever offered.</KMH_Settings_AutoLoadImagesPrivacy>
+  <KMH_Settings_AutoLoadImagesPrivacy>Global Chat delivers images through Colony Nexus Global. Other channels can load images through the game server or directly from an approved host. A direct download shares your IP address with that host.</KMH_Settings_AutoLoadImagesPrivacy>
   <KMH_Settings_ChatOverlay>Show new chat over the map</KMH_Settings_ChatOverlay>
   <KMH_Settings_ChatOverlayTip>New server, guild and Global Chat lines appear at the bottom left of the map for a few seconds while no chat window is open. They never block a click. Direct messages are left out.</KMH_Settings_ChatOverlayTip>
   <KMH_Settings_ChatOpacity>Chat window opacity</KMH_Settings_ChatOpacity>
@@ -2339,6 +2361,13 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Auction_Bidding>Bidding {0}…</KMH_Auction_Bidding>
   <KMH_Amount_Available>Available: {0}</KMH_Amount_Available>
   <KMH_Amount_AvailableUnit>Available: {0} {1}</KMH_Amount_AvailableUnit>
+  <KMH_Amount_LimitBelowLot>This server allows at most {0} per withdrawal, less than one lot of {1}.</KMH_Amount_LimitBelowLot>
+  <KMH_Amount_PerRequest>At most {0} per withdrawal</KMH_Amount_PerRequest>
+  <KMH_Amount_ActionTitle>{0} {1}</KMH_Amount_ActionTitle>
+  <KMH_Mail_OneItem>1 item</KMH_Mail_OneItem>
+  <KMH_Mail_Items>{0} items</KMH_Mail_Items>
+  <KMH_ItemInfo_Hp>{0} HP</KMH_ItemInfo_Hp>
+  <KMH_ItemInfo_HpOf>{0}/{1} HP</KMH_ItemInfo_HpOf>
   <KMH_Amount_BadNumber>Enter a positive whole number</KMH_Amount_BadNumber>
   <KMH_Recover_Title>Recover your own mod list</KMH_Recover_Title>
   <KMH_Recover_None>There is no other mod list on this computer that Colony Nexus can offer. Your current list stays as it is; you can change it on RimWorld's Mods page.</KMH_Recover_None>
@@ -2467,12 +2496,6 @@ Ask the server owner if you want it restored.</KMH_SaveAhead_Body>
 Ask the server owner if you want it restored.</KMH_SaveDiffers_Body>
   <KMH_SaveBackupFailed>Colony Nexus could not make a safe copy of your colony before RimWorld Together replaced it with the server's copy, so nothing was changed and the load was stopped. Make sure your disk has free space, then join again.</KMH_SaveBackupFailed>
   <KMH_WorldHold_Missed>{0} world change(s) from other players arrived while your world was loading and could not all be kept. Rejoin the server to see them.</KMH_WorldHold_Missed>
-  <!-- Build rel-308 -->
-  <KMH_WhatsNew_1401b_Video>Videos in any common format play in chat: server chat, Global chat, direct messages and Discord attachments. A server updated to build rel-308 converts a video your game could not play as posted.</KMH_WhatsNew_1401b_Video>
-  <KMH_WhatsNew_1401b_Sites>Sites: assign several colonists to one site (three by default), Recall all brings every one of them home, and a colonist moves in only once the server has accepted them.</KMH_WhatsNew_1401b_Sites>
-  <KMH_WhatsNew_1401b_QuestSites>On a server updated to build rel-308, every player's quest sites show on the world map, each naming its owner: only the owner can enter one. Your game blocks settling on its tile, and the server refuses Colony Nexus sites, outposts, guild halls and RimWorld Together settlements there. Finishing a quest site no longer disconnects you on an older server.</KMH_WhatsNew_1401b_QuestSites>
-  <KMH_WhatsNew_1401b_GlobalChat>Global Chat: the main menu button shows how many players are in it, your messages stay when you switch servers, a message that could not be sent says so and goes back into the box, unread lines are remembered until you read them, a busy chat no longer notifies you of every line, and it can be joined to the official Colony Nexus Discord channel once the server team switches that relay on.</KMH_WhatsNew_1401b_GlobalChat>
-  <KMH_WhatsNew_Subtitle_1401b>Build rel-308: videos in chat, a livelier Global Chat, several colonists per site and quest sites on everyone's world map. Also included: Steam sign-in on Colony Nexus servers, the v1.4.0.1 sync fixes and everything new in v1.4.0.</KMH_WhatsNew_Subtitle_1401b>
   <KMH_VideoRow_Watch>Watch</KMH_VideoRow_Watch>
   <KMH_VideoRow_PlayHere>Play here</KMH_VideoRow_PlayHere>
   <KMH_VideoRow_Fullscreen>Click to watch fullscreen.</KMH_VideoRow_Fullscreen>
@@ -2487,7 +2510,7 @@ Ask the server owner if you want it restored.</KMH_SaveDiffers_Body>
   <KMH_VideoPrep_ClickToPlay>Click to play</KMH_VideoPrep_ClickToPlay>
   <KMH_VideoRow_ConvertedTip>Plays inside the game. This server fetches the video, converts it into a format your game plays and sends it on, so the site it came from never sees your IP address and you need no codecs or other programs.
 
-The first play downloads it to a temporary folder on this computer; watching again costs nothing. Mod options set how much is kept.</KMH_VideoRow_ConvertedTip>
+Playback starts after the full download. Use Cancel to stop it. You can change video quality and cache size in Mod Options.</KMH_VideoRow_ConvertedTip>
   <KMH_VideoRow_Streaming>Streaming from {0}.</KMH_VideoRow_Streaming>
   <KMH_VideoPrep_CouldNotAsk>could not ask the server</KMH_VideoPrep_CouldNotAsk>
   <KMH_VideoPrep_Asking>Asking the server for it…</KMH_VideoPrep_Asking>
@@ -2495,9 +2518,9 @@ The first play downloads it to a temporary folder on this computer; watching aga
   <KMH_VideoPrep_Fetching>The server is fetching it…</KMH_VideoPrep_Fetching>
   <KMH_VideoPrep_ConvertingPct>The server is converting it for your game… {0}%</KMH_VideoPrep_ConvertingPct>
   <KMH_VideoPrep_Converting>The server is converting it for your game…</KMH_VideoPrep_Converting>
-  <KMH_VideoPrep_Queued>Waiting for another download to finish…{0} - click to cancel</KMH_VideoPrep_Queued>
+  <KMH_VideoPrep_Queued>Waiting for another download to finish…{0}</KMH_VideoPrep_Queued>
   <KMH_VideoPrep_Downloading>Downloading…</KMH_VideoPrep_Downloading>
-  <KMH_VideoPrep_DownloadingPct>Downloading… {0}% ({1} MB){2} - click to stop</KMH_VideoPrep_DownloadingPct>
+  <KMH_VideoPrep_DownloadingPct>{0}% · {1} MB downloaded{2}</KMH_VideoPrep_DownloadingPct>
   <KMH_VideoPrep_Stopped>Stopped - click to play</KMH_VideoPrep_Stopped>
   <KMH_VideoPrep_NoSound>no sound</KMH_VideoPrep_NoSound>
   <KMH_VideoPrep_NothingSent>the server had nothing to play</KMH_VideoPrep_NothingSent>
@@ -2859,6 +2882,10 @@ The sender linked their Discord to a player on this server, so the name shown is
   <KMH_ServerSays_TrFullState>That item has to be deposited with its full state ({0}).</KMH_ServerSays_TrFullState>
   <KMH_ServerSays_TrItemsStayed>The server couldn't record that withdrawal - your items stayed in the vault.</KMH_ServerSays_TrItemsStayed>
   <KMH_ServerSays_TrRowEmpty>Nothing left to withdraw from that row - your vault view has been refreshed.</KMH_ServerSays_TrRowEmpty>
+  <KMH_ServerSays_TrOverWithdrawLimit>That withdrawal is over the server's per-withdrawal limit ({0}). Nothing was taken - choose a smaller quantity.</KMH_ServerSays_TrOverWithdrawLimit>
+  <KMH_ServerSays_TrRowShort>That row no longer holds the amount you chose - nothing was taken. Your vault view has been refreshed.</KMH_ServerSays_TrRowShort>
+  <KMH_ServerSays_GuildRowShort>That row no longer holds the amount you chose - nothing was taken. The guild vault view has been refreshed.</KMH_ServerSays_GuildRowShort>
+  <KMH_ServerSays_TrDeliveryTooLarge>That withdrawal exceeds 1,000 stacks per delivery. Nothing was taken. Choose a smaller quantity.</KMH_ServerSays_TrDeliveryTooLarge>
   <KMH_ServerSays_TrItemWithdrawFailed>Item withdraw failed - not enough in the vault, or no permission.</KMH_ServerSays_TrItemWithdrawFailed>
   <KMH_ServerSays_TrGearRoomFull>The server's room for saved gear is full - staff have been told. Compact items and silver still deposit.</KMH_ServerSays_TrGearRoomFull>
   <KMH_ServerSays_TrGearStacks>Your vault holds {0} stacks of saved gear - withdraw some first.</KMH_ServerSays_TrGearStacks>
@@ -2970,6 +2997,11 @@ The sender linked their Discord to a player on this server, so the name shown is
   <KMH_ServerSays_MailBlocked>That player isn't accepting mail from you.</KMH_ServerSays_MailBlocked>
   <KMH_ServerSays_MailItemTypes>You can attach at most {0} item types to one message.</KMH_ServerSays_MailItemTypes>
   <KMH_ServerSays_MailGearMax>You can attach at most {0} pieces of gear to one message.</KMH_ServerSays_MailGearMax>
+  <KMH_ServerSays_MailUnopenedBack>{0} never opened your mail. Your treasury received {1} back.</KMH_ServerSays_MailUnopenedBack>
+  <KMH_ServerSays_MailInboxFullBack>{0} had a full inbox, so your mail was removed. Your treasury received {1} back.</KMH_ServerSays_MailInboxFullBack>
+  <KMH_ServerSays_MailDiscardedBack>{0} discarded your mail. Your treasury received {1} back.</KMH_ServerSays_MailDiscardedBack>
+  <KMH_ServerSays_MailDeclinedBack>{0} declined your mail. Your treasury received {1} back.</KMH_ServerSays_MailDeclinedBack>
+  <KMH_ServerSays_MailRowMax>You can attach at most {0} different stored item rows to one message.</KMH_ServerSays_MailRowMax>
   <KMH_ServerSays_MailTooFast>You're sending mail too fast - wait a moment.</KMH_ServerSays_MailTooFast>
   <KMH_ServerSays_MailInboxFull>That player's inbox is full right now.</KMH_ServerSays_MailInboxFull>
   <KMH_ServerSays_MailSendNotSaved>The server couldn't send that - your attachment was returned. Try again shortly.</KMH_ServerSays_MailSendNotSaved>
@@ -2991,6 +3023,7 @@ The sender linked their Discord to a player on this server, so the name shown is
   <KMH_ServerSays_MktListFailed>Listing failed - check the item, quantity, and price.</KMH_ServerSays_MktListFailed>
   <KMH_ServerSays_MktListed>Listing posted.</KMH_ServerSays_MktListed>
   <KMH_ServerSays_MktBought>Bought x{0} for {1} - the goods are in your treasury.</KMH_ServerSays_MktBought>
+  <KMH_ServerSays_MktBoughtDelivery>Bought x{0} for {1}. Delivery goes to your treasury.</KMH_ServerSays_MktBoughtDelivery>
   <KMH_ServerSays_MktBuyFailed>Purchase failed - not enough silver, or the listing changed.</KMH_ServerSays_MktBuyFailed>
   <KMH_ServerSays_MktCancelFailed>Couldn't cancel that listing - it may be gone or not yours.</KMH_ServerSays_MktCancelFailed>
   <KMH_ServerSays_MktSaleTitle>Marketplace sale</KMH_ServerSays_MktSaleTitle>
@@ -4311,17 +4344,21 @@ Load it, then use Watch to open the video in your browser. A link to a video FIL
   <KMH_ChatP_ClickLoad>click to load from {0}</KMH_ChatP_ClickLoad>
   <KMH_ChatP_ImagePrivacyTip>Loading this image contacts {0} directly, which tells that host your IP address.
 
-Colony Nexus never loads one on its own. Turn on "Load chat images automatically" in Mod Options if you would rather not click each time.</KMH_ChatP_ImagePrivacyTip>
+You can change automatic image loading in Mod Options.</KMH_ChatP_ImagePrivacyTip>
+  <KMH_ChatP_GlobalImageTip>Global Chat retrieves this image for you. Your game contacts Colony Nexus Global directly. You can change automatic image loading in Mod Options.</KMH_ChatP_GlobalImageTip>
+  <KMH_ChatP_ServerImageTip>The game server provides this image. If it cannot prepare the image, the next request may contact the original host directly.</KMH_ChatP_ServerImageTip>
+  <KMH_ChatP_CopyMessage>Copy message</KMH_ChatP_CopyMessage>
+  <KMH_ChatImg_GlobalSize>the image exceeds the download limit</KMH_ChatImg_GlobalSize>
+  <KMH_ChatImg_GlobalFormat>Global Chat could not prepare this image</KMH_ChatImg_GlobalFormat>
+  <KMH_ChatImg_GlobalBusy>other images are still loading</KMH_ChatImg_GlobalBusy>
   <KMH_ChatP_LoadingImage>Loading image from {0}…</KMH_ChatP_LoadingImage>
   <KMH_ChatP_AnimatedImage>animated image</KMH_ChatP_AnimatedImage>
   <KMH_ChatP_Image>image</KMH_ChatP_Image>
   <KMH_ChatP_PlayOrBrowser>{0} - play here or open in your browser</KMH_ChatP_PlayOrBrowser>
   <KMH_ChatP_OpensBrowser>{0} - opens in your browser</KMH_ChatP_OpensBrowser>
-  <KMH_ChatP_PlayHereTip>Plays the video inside the game. The Colony Nexus server fetches it from {0} and sends it on, so nothing here ever contacts the site and it never learns your IP address.
+  <KMH_ChatP_PlayHereTip>The Colony Nexus server fetches the video from {0} for you. Playback starts when the whole file has downloaded. Stored copies play again without downloading.
 
-The first play downloads the video to a temporary folder on this machine; watching it again, or looping it, then costs the server nothing. Mod options sets how much is kept and can clear it.
-
-Quality is capped by the server. A long video can take a while to arrive - the row shows how far it has got, and clicking it stops the download.</KMH_ChatP_PlayHereTip>
+Use Cancel to stop a download. You can lower the video quality or clear the cache in Mod Options.</KMH_ChatP_PlayHereTip>
   <KMH_ChatP_WatchBarTip>{0} serves no playable video file - its player is the page itself - so this opens in your browser. A link to a video FILE plays here in the game instead.</KMH_ChatP_WatchBarTip>
   <KMH_ChatP_PlayingLocal>Sent by this server and playing from a local copy.</KMH_ChatP_PlayingLocal>
   <KMH_ChatP_OpeningVideo>Opening video from {0}…</KMH_ChatP_OpeningVideo>
@@ -4341,6 +4378,8 @@ Plays with sound at your saved volume, scaled by RimWorld's master volume. Click
   <KMH_ChatP_TabCompletes>Tab completes the first name.</KMH_ChatP_TabCompletes>
   <KMH_ChatP_RemoveStaff>Remove message (staff)</KMH_ChatP_RemoveStaff>
   <KMH_ChatP_Relayed>relayed</KMH_ChatP_Relayed>
+  <KMH_Chat_DevTitle>Developer</KMH_Chat_DevTitle>
+  <KMH_Chat_DevTip>Colony Nexus developer. Colony Nexus Global confirmed this account and its Steam sign-in; nobody else can show this mark.</KMH_Chat_DevTip>
   <KMH_Comms_DiscordLinked>Discord linked - relayed messages show this mark.</KMH_Comms_DiscordLinked>
   <KMH_Comms_DiscordLinkedAs>Discord linked as &lt;b&gt;{0}&lt;/b&gt;  · relayed messages show this mark.</KMH_Comms_DiscordLinkedAs>
   <KMH_Comms_DiscordNotLinked>Discord not linked - link it to chat from Discord under your own name.</KMH_Comms_DiscordNotLinked>

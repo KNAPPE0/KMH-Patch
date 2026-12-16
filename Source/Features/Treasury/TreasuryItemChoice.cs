@@ -12,6 +12,7 @@ namespace KMHPatch.Features.Treasury
         private readonly Dictionary<string, int> _atOpen;
         private readonly List<KmhThingPayload> _payloads;
         private bool _watching;
+        private int _step = 1;
 
         public string Key = "";
         public string Fingerprint = "";
@@ -52,10 +53,10 @@ namespace KMHPatch.Features.Treasury
                 title:           pickTitle,
                 pickActionLabel: KmhText.Get("KMH_PostListing_Select", "Select"),
                 source:          _atOpen,
-                onPick:          (key, qty) => { Key = key; Fingerprint = ""; Available = LiveCount(key); Qty = qty.ToString(); },
+                onPick:          (key, qty) => { Key = key; Fingerprint = ""; _step = 1; Available = LiveCount(key); Qty = qty.ToString(); },
                 refreshSource:   () => TreasuryCache.Personal?.Items,
                 payloads:        _payloads,
-                onPickPayload:   (pl, qty) => { Key = pl.DisplayLabel; Fingerprint = pl.Fingerprint; Available = pl.StackCount; Qty = qty.ToString(); },
+                onPickPayload:   (pl, qty) => { Key = KmhItemRow.PayloadLabel(pl); Fingerprint = pl.Fingerprint; ReadStock(pl); Qty = qty.ToString(); },
                 refreshPayloads: () => TreasuryCache.Personal?.ItemPayloads,
                 closeOnPick:     true);
         }
@@ -68,18 +69,35 @@ namespace KMHPatch.Features.Treasury
             _watching = on;
         }
 
+        // The form lets players edit the quantity after picking. Recheck both limits from the same stack.
+        public bool CanPost(int qty, Func<int, string> shortage)
+        {
+            Recount();
+            if (KmhStackQuantity.Allowed(qty, Available, _step)) return true;
+            string reason = Available <= 0
+                ? KmhText.Get("KMH_PostListing_NoLongerHeld", "{0} is no longer in your treasury", ItemKeys.LabelForKey(Key))
+                : qty > Available ? shortage(Available)
+                : KmhText.Get("KMH_Trade_Increments", "Whole stacks of {0} only", _step.ToString("N0"));
+            Notifications.KmhNotifications.Rejected(reason);
+            return false;
+        }
+
         private void OnUpdated() { if (Picked) Recount(); }
 
-        public int Recount() => Available = CurrentAvailable();
-
-        private int CurrentAvailable()
+        private void ReadStock(KmhThingPayload payload)
         {
-            if (string.IsNullOrEmpty(Fingerprint)) return LiveCount(Key);
+            Available = payload.StackCount;
+            _step = Math.Max(1, payload.Facts?.QtyStep ?? 1);
+        }
+
+        private void Recount()
+        {
+            if (string.IsNullOrEmpty(Fingerprint)) { Available = LiveCount(Key); return; }
             List<KmhThingPayload> live = TreasuryCache.Personal?.ItemPayloads;
-            if (live == null) return Available;   // no snapshot cached: never read null as "empty"
+            if (live == null) return;   // no snapshot cached: keep the last count and step together
             foreach (KmhThingPayload p in live)
-                if (p != null && p.Fingerprint == Fingerprint) return p.StackCount;
-            return 0;                             // that exact stack is gone (withdrawn, sold, or merged by compaction)
+                if (p != null && p.Fingerprint == Fingerprint) { ReadStock(p); return; }
+            Available = 0;   // that exact stack is gone (withdrawn, sold, or merged by compaction)
         }
 
         // The opening copy is a fallback only when no snapshot exists, so null is never mistaken for an empty vault.

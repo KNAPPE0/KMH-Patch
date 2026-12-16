@@ -40,6 +40,17 @@ namespace KMHPatch.Features.Chat
 
             public bool IsAnimated => Frames.Count > 1;
 
+            // Register the texture before uploading so Dispose also covers a failed frame.
+            internal void AddFrame(Color32[] bottomUp, float delay)
+            {
+                var frame = new Frame { DelaySeconds = delay };
+                Frames.Add(frame);
+                frame.Texture = new Texture2D(Width, Height, TextureFormat.RGBA32, false);
+                frame.Texture.SetPixels32(bottomUp);
+                frame.Texture.Apply(false, true);   // Release the CPU copy after upload.
+                TotalSeconds += delay;
+            }
+
             public Texture2D FrameAt(float t)
             {
                 if (Frames.Count == 0) return null;
@@ -73,24 +84,20 @@ namespace KMHPatch.Features.Chat
         // Never throws: this is fed by the internet.
         public static Animation Decode(byte[] d)
         {
+            Animation anim = null;
             try
             {
                 RawAnimation raw = DecodeFrames(d);
                 if (raw == null || raw.Frames.Count == 0) return null;
 
-                var anim = new Animation { Width = raw.Width, Height = raw.Height };
+                anim = new Animation { Width = raw.Width, Height = raw.Height };
                 foreach (RawFrame f in raw.Frames)
-                    anim.Frames.Add(new Frame
-                    {
-                        Texture = ToTexture(f.Pixels, raw.Width, raw.Height),
-                        DelaySeconds = f.DelaySeconds,
-                    });
-                anim.TotalSeconds = 0f;
-                foreach (Frame f in anim.Frames) anim.TotalSeconds += f.DelaySeconds;
+                    anim.AddFrame(Flip(f.Pixels, raw.Width, raw.Height), f.DelaySeconds);
                 return anim;
             }
             catch (Exception ex)
             {
+                anim?.Dispose();
                 Diagnostics.KmhLog.Debug($"GIF decode failed: {ex.Message}");
                 return null;
             }
@@ -262,24 +269,12 @@ namespace KMHPatch.Features.Chat
         }
 
         // GIF rows run top-down and SetPixels32 expects bottom-up; flipping here is why frames are not upside down.
-        private static Texture2D ToTexture(Color32[] canvas, int w, int h) => Upload(Flip(canvas, w, h), w, h);
-
         internal static Color32[] Flip(Color32[] canvas, int w, int h, Color32[] into = null)
         {
             var flipped = into ?? new Color32[canvas.Length];
             for (int y = 0; y < h; y++)
                 Array.Copy(canvas, y * w, flipped, (h - 1 - y) * w, w);
             return flipped;
-        }
-
-        // Main thread only: a texture needs the graphics device.
-        internal static Texture2D Upload(Color32[] bottomUp, int w, int h)
-        {
-            var t = new Texture2D(w, h, TextureFormat.RGBA32, false);
-            t.SetPixels32(bottomUp);
-            // Uploaded once and never read back, so the CPU copy of every frame is let go.
-            t.Apply(false, true);
-            return t;
         }
 
         // Runs on a worker: touches only arrays, and never throws or logs.

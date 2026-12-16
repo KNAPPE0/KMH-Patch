@@ -40,6 +40,8 @@ namespace KMHPatch.Features.Treasury.Dto
 
         [JsonProperty("can_deposit")]          public bool CanDeposit  { get; set; } = false;
         [JsonProperty("can_withdraw")]         public bool CanWithdraw { get; set; } = false;
+        // The server's per-withdrawal item limit; 0 when an older server does not state one.
+        [JsonProperty("max_item_withdraw_qty")] public int MaxItemWithdrawQty { get; set; } = 0;
 
         [JsonProperty("revision")]             public long Revision    { get; set; } = 0;
     }

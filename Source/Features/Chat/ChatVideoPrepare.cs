@@ -29,7 +29,7 @@ namespace KMHPatch.Features.Chat
             public Stage Stage;
             public int Percent = -1, Height, AskedHeight;
             public double Seconds;
-            public bool Audio = true, PlayWhenReady, TriedVp8;
+            public bool Audio = true;
             public float LastWordAt, UsedAt;
             public string Queued;
             public ChatVideoCache.Download Download, Thumb, Stopping;
@@ -114,27 +114,42 @@ namespace KMHPatch.Features.Chat
             return u.GetLeftPart(UriPartial.Query);
         }
 
-        public static void RequestPlay(string link, string mediaRef)
+        public static void RequestPlay(string link, string mediaRef, bool retry = false, int? fallbackHeight = null)
         {
-            if (!Handles(link)) return;
+            if (!Handles(link) || ChatVideoPlayer.IsActive(link)) return;
+            if (_byLink.TryGetValue(link, out Entry busy) && (InFlight(busy) || ChatYouTube.StillStopping(busy.Stopping))) return;
             ChatVideoPlayer.ClearFailure(link);
-            if (_byLink.TryGetValue(link, out Entry busy))
+
+            // A codec fallback belongs to the original request, even if the quality setting changed meanwhile.
+            string profile = Profile();
+            int height = fallbackHeight.HasValue
+                ? ChatYouTube.HeightWithin(fallbackHeight.Value, ChatYouTube.ServerMaxHeight)
+                : ChatYouTube.WantedHeight();
+            string file = ChatVideoCache.PathForMedia(IdentityOf(link), profile, height);
+            if (busy != null)
             {
-                if (busy.Stage == Stage.Ready && ChatVideoCache.Ready(busy.File)) { busy.UsedAt = Time.realtimeSinceStartup; PlayFile(busy); return; }
-                if (InFlight(busy) || ChatYouTube.StillStopping(busy.Stopping)) return;
+                // The file key includes server, profile and requested height. Actual source height can be lower.
+                if (busy.Stage == Stage.Ready && busy.File == file && ChatVideoCache.Ready(file))
+                {
+                    if (!retry)
+                    {
+                        busy.UsedAt = Time.realtimeSinceStartup;
+                        ChatVideoCache.Touch(file);
+                        PlayFile(busy);
+                        return;
+                    }
+                    // An explicit retry replaces only this failed rendition.
+                    try { File.Delete(file); } catch { }
+                }
                 Release(busy);
             }
 
-            string profile = Profile();
-            int height = ChatYouTube.WantedHeight();
             var e = new Entry
             {
-                Link = link, Ref = mediaRef ?? "", Profile = profile, AskedHeight = height, PlayWhenReady = true,
-                Ext = profile == Mp4 ? "mp4" : "webm", TriedVp8 = profile == WebmSilent,
-                File = ChatVideoCache.PathForMedia(IdentityOf(link), profile, height),
+                Link = link, Ref = mediaRef ?? "", Profile = profile, AskedHeight = height,
+                Ext = profile == Mp4 ? "mp4" : "webm", Audio = profile != WebmSilent, File = file,
+                Title = busy?.Title ?? "", Seconds = busy?.Seconds ?? 0d, UsedAt = Time.realtimeSinceStartup,
             };
-            if (busy != null) { e.Title = busy.Title; e.Seconds = busy.Seconds; e.TriedVp8 |= busy.TriedVp8; }
-            e.UsedAt = Time.realtimeSinceStartup;
             if (busy == null) MakeRoom();
             _byLink[link] = e;
 
@@ -155,23 +170,13 @@ namespace KMHPatch.Features.Chat
                 Fail(e, UI.KmhText.Get("KMH_VideoPrep_CouldNotAsk", "could not ask the server"));
         }
 
-        public static void Retry(string link, string mediaRef)
-        {
-            if (_byLink.TryGetValue(link ?? "", out Entry e) && !InFlight(e))
-            {
-                Release(e);
-                if (e.File.Length > 0) { try { if (File.Exists(e.File)) File.Delete(e.File); } catch { } }
-                _byLink.Remove(link);
-            }
-            RequestPlay(link, mediaRef);
-        }
+        public static void Retry(string link, string mediaRef) => RequestPlay(link, mediaRef, retry: true);
 
         public static void Stop(string link)
         {
             if (!_byLink.TryGetValue(link ?? "", out Entry e) || !InFlight(e)) return;
             if (e.Download != null) { ChatVideoCache.Cancel(e.Download); e.Stopping = e.Download; e.Download = null; }
             e.Queued = null;
-            e.PlayWhenReady = false;
             e.Stage = Stage.Stopped;
             e.Error = "";
         }
@@ -217,6 +222,17 @@ namespace KMHPatch.Features.Chat
         public static bool CanStop(string link)
             => _byLink.TryGetValue(link ?? "", out Entry e) && (e.Stage == Stage.Downloading);
 
+        internal static bool Busy(string link)
+            => _byLink.TryGetValue(link ?? "", out Entry e) && InFlight(e);
+
+        internal static float ProgressFor(string link)
+        {
+            if (!_byLink.TryGetValue(link ?? "", out Entry e)) return -1f;
+            if (e.Stage == Stage.Downloading) return e.Download?.Progress ?? -1f;
+            return (e.Stage == Stage.Fetching || e.Stage == Stage.Converting) && e.Percent >= 0
+                ? e.Percent / 100f : -1f;
+        }
+
         public static bool Failed(string link)
             => _byLink.TryGetValue(link ?? "", out Entry e) && e.Stage == Stage.Failed;
 
@@ -235,10 +251,8 @@ namespace KMHPatch.Features.Chat
                     return (e.Percent >= 0 ? UI.KmhText.Get("KMH_VideoPrep_ConvertingPct", "The server is converting it for your game… {0}%", e.Percent)
                                            : UI.KmhText.Get("KMH_VideoPrep_Converting", "The server is converting it for your game…")) + length;
                 case Stage.Downloading:
-                    if (e.Queued != null) return UI.KmhText.Get("KMH_VideoPrep_Queued", "Waiting for another download to finish…{0} - click to cancel", length);
-                    return e.Download == null ? UI.KmhText.Get("KMH_VideoPrep_Downloading", "Downloading…") + length
-                        : UI.KmhText.Get("KMH_VideoPrep_DownloadingPct", "Downloading… {0}% ({1} MB){2} - click to stop",
-                                         Mathf.RoundToInt(e.Download.Progress * 100f), e.Download.Megabytes, length);
+                    if (e.Queued != null) return UI.KmhText.Get("KMH_VideoPrep_Queued", "Waiting for another download to finish…{0}", length);
+                    return ChatVideoCache.DownloadStatus(e.Download, length);
                 case Stage.Failed:      return UI.KmhText.Get("KMH_VideoPrep_CantPlay", "Can't play here: {0}", e.Error);
                 case Stage.Stopped:     return UI.KmhText.Get("KMH_VideoPrep_Stopped", "Stopped - click to play");
                 default:
@@ -250,8 +264,7 @@ namespace KMHPatch.Features.Chat
         private static void Fail(Entry e, string why)
         {
             e.Stage = Stage.Failed;
-            e.Error = UI.KmhDisplayText.Inert(why ?? "", 160);
-            e.PlayWhenReady = false;
+            e.Error = ChatVideoPlayer.Shorten(why);
             KmhLog.Warn($"Chat video: {ChatImageCache.HostOf(e.Link)} will not play here - {e.Error}");
         }
 
@@ -299,15 +312,13 @@ namespace KMHPatch.Features.Chat
 
             e.Stage = Stage.Downloading;
             e.Percent = -1;
-            long limit = ChatVideoCache.CeilingFor(Math.Max(e.Height, e.AskedHeight), (int)Math.Ceiling(e.Seconds) + 5);
-            if (Downloading()) { e.Queued = videoUrl; e.Percent = (int)Math.Min(int.MaxValue, limit / (1024 * 1024)); return; }
-            e.Download = ChatVideoCache.BeginFile(videoUrl, e.File, limit);
+            e.Queued = videoUrl;
         }
 
-        private static bool Downloading()
+        internal static bool Downloading()
         {
-            if (ChatYouTube.Downloading()) return true;
-            foreach (Entry e in _byLink.Values) if (e.Download != null) return true;
+            foreach (Entry e in _byLink.Values)
+                if (e.Download != null || ChatYouTube.StillStopping(e.Stopping)) return true;
             return false;
         }
 
@@ -316,9 +327,10 @@ namespace KMHPatch.Features.Chat
         {
             if (_byLink.Count == 0) return;
             float now = Time.realtimeSinceStartup;
-            Entry fallback = null;
+            Entry fallback = null, queued = null;
             foreach (Entry e in _byLink.Values)
             {
+                if (e.Queued != null && queued == null) queued = e;
                 if (e.Thumb != null && ChatVideoCache.Poll(e.Thumb))
                 {
                     ChatVideoCache.Download t = e.Thumb;
@@ -338,46 +350,31 @@ namespace KMHPatch.Features.Chat
                     {
                         e.Stage = Stage.Ready;
                         KmhLog.Info($"Chat video: {ChatImageCache.HostOf(e.Link)} is on disk ({e.Profile}), playing from there");
-                        if (e.PlayWhenReady) PlayFile(e);
+                        PlayFile(e);
                     }
                 }
 
                 // No H.264 decoder: the same video once more in VP8, and every later one asked for in VP8.
-                if (e.Stage == Stage.Ready && !e.TriedVp8 && e.Profile == Mp4 && _webm
+                if (e.Stage == Stage.Ready && e.Profile == Mp4 && _webm
                     && FallsBackToVp8(Compat.KmhGameVersion.IsCoreClr, ChatVideoPlayer.FailureFor(e.Link)))
                     fallback = e;
             }
 
-            StartQueued();
+            if (queued != null)
+                queued.Download = ChatVideoCache.StartQueued(ref queued.Queued, queued.File,
+                    Math.Max(queued.Height, queued.AskedHeight), (int)Math.Ceiling(queued.Seconds) + 5);
 
-            if (fallback != null)
+            if (fallback != null && ChatVideoPlayer.FailureFor(fallback.Link) != null && Handles(fallback.Link))
             {
                 KmhLog.Warn("Chat video: this game cannot decode H.264 here - asking the server for VP8"
                           + (Compat.KmhGameVersion.IsCoreClr ? " (picture only)" : "") + " from now on");
                 _h264Failed = true;
-                fallback.TriedVp8 = true;
-                fallback.Stage = Stage.Stopped;
-                RequestPlay(fallback.Link, fallback.Ref);
-            }
-        }
-
-        private static void StartQueued()
-        {
-            if (Downloading()) return;
-            foreach (Entry e in _byLink.Values)
-            {
-                if (e.Queued == null) continue;
-                string url = e.Queued;
-                e.Queued = null;
-                long limit = ChatVideoCache.CeilingFor(Math.Max(e.Height, e.AskedHeight), (int)Math.Ceiling(e.Seconds) + 5);
-                e.Download = ChatVideoCache.BeginFile(url, e.File, limit);
-                return;
+                RequestPlay(fallback.Link, fallback.Ref, fallbackHeight: fallback.AskedHeight);
             }
         }
 
         private static void PlayFile(Entry e)
         {
-            e.PlayWhenReady = false;
             // The server already applied its length limit when it converted, so the player is not handed a second one.
             ChatVideoPlayer.Play(e.Link, ChatVideoCache.PlayableUrl(e.File), 0);
         }

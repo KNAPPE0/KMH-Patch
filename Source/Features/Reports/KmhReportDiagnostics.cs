@@ -174,7 +174,7 @@ namespace KMHPatch.Features.Reports
                 ["kmh_server"]       = KmhDispatcher.IsKmhServer,
                 ["server_name"]      = KmhDispatcher.ServerName,
                 ["server_id"]        = KmhDispatcher.ServerId,
-                ["server_build"]     = KmhDispatcher.ServerBuild,
+                ["server_build"]     = KmhHandshakeHandler.ServerBuild,
                 ["server_protocol"]  = KmhDispatcher.ServerProtocolVersion,
                 ["transport"]        = KmhTransport.Status.ToString(),
                 ["degraded_reason"]  = KmhTransport.DegradedReason ?? "",

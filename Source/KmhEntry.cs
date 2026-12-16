@@ -216,8 +216,24 @@ namespace KMHPatch
 
         private static string QualityLabel(int height)
         {
-            if (height <= 0) return UI.KmhText.Get("KMH_Settings_VideoQualityDefault", "Server default ({0}p)", Features.Chat.ChatYouTube.ServerMaxHeight);
-            return height + "p";
+            string label = height <= 0 ? UI.KmhText.Get("KMH_Settings_VideoQualityDefault", "Best available") : height + "p";
+            if (!Features.Chat.ChatVideoPrepare.Available && !Features.Chat.ChatVideoServer.Available) return label;
+            int cap = Features.Chat.ChatYouTube.ServerMaxHeight;
+            return height <= 0 || height > cap
+                ? UI.KmhText.Get("KMH_Settings_VideoCap", "{0} (max. {1}p)", label, cap) : label;
+        }
+
+        private static string PreviewLabel(int height)
+            => height == 140 ? UI.KmhText.Get("KMH_Settings_PreviewSmall", "Compact")
+             : height == 360 ? UI.KmhText.Get("KMH_Settings_PreviewLarge", "Large")
+             : UI.KmhText.Get("KMH_Settings_PreviewNormal", "Standard");
+
+        private static void MediaOptions(int[] values, Func<int, string> label, Action<int> select)
+        {
+            var options = new List<FloatMenuOption>(values.Length);
+            foreach (int value in values)
+                options.Add(new FloatMenuOption(label(value), () => { select(value); KMHPatchMod.SaveSettings(); }));
+            Find.WindowStack.Add(new FloatMenu(options));
         }
 
         // Blank means "use the layer below", so a bad value only falls through - this exists to say why nothing changed.
@@ -390,42 +406,24 @@ namespace KMHPatch
             }
 
             st.Label("<color=#A9AFB9>" + UI.KmhText.Get("KMH_Settings_VideoInfo",
-                         "Video links are fetched and served by the Colony Nexus server you are on - nothing to install "
-                       + "here. Quality is capped by that server.") + "</color>");
+                "Video quality applies to the next request. The source and game server set the limit. Higher quality can take longer to download.") + "</color>");
+            if (st.ButtonLabeled(UI.KmhText.Get("KMH_Settings_VideoQuality", "Video quality"), QualityLabel(settings.VideoQuality)))
+                MediaOptions(new[] { 0, 1080, 720, 480, 360 }, QualityLabel, h => settings.VideoQuality = h);
 
             long cached = Features.Chat.ChatVideoCache.Bytes();
             if (st.ButtonLabeled(UI.KmhText.Get("KMH_Settings_VideoKeep", "Keep watched videos"), $"{settings.VideoCacheGigabytes} GB"))
-            {
-                var sizes = new List<FloatMenuOption>();
-                foreach (int gb in new[] { 1, 2, 5, 10, 20 })
+                MediaOptions(new[] { 1, 2, 5, 10, 20 }, gb => gb + " GB", gb =>
                 {
-                    int chosen = gb;
-                    sizes.Add(new FloatMenuOption($"{chosen} GB", () =>
-                    {
-                        settings.VideoCacheGigabytes = chosen;
-                        KMHPatchMod.SaveSettings();
-                        SweepVideoCache();
-                    }));
-                }
-                Find.WindowStack.Add(new FloatMenu(sizes));
-            }
+                    settings.VideoCacheGigabytes = gb;
+                    SweepVideoCache();
+                });
             if (st.Button(UI.KmhText.Get("KMH_Settings_ClearVideoCache", "Clear video cache ({0} MB)", cached / (1024 * 1024))))
                 Features.Chat.ChatVideoCache.Clear();
 
-            if (st.ButtonLabeled(UI.KmhText.Get("KMH_Settings_VideoQuality", "Video quality"), QualityLabel(settings.VideoQuality)))
-            {
-                var options = new List<FloatMenuOption>();
-                foreach (int h in new[] { 0, 360, 480, 720, 1080 })
-                {
-                    int choice = h;
-                    options.Add(new FloatMenuOption(QualityLabel(choice), () =>
-                    {
-                        settings.VideoQuality = choice;
-                        KMHPatchMod.SaveSettings();
-                    }));
-                }
-                Find.WindowStack.Add(new FloatMenu(options));
-            }
+            st.Label("<color=#A9AFB9>" + UI.KmhText.Get("KMH_Settings_PreviewInfo",
+                "Preview size only changes the chat layout. Click an image or GIF to zoom in without downloading it again.") + "</color>");
+            if (st.ButtonLabeled(UI.KmhText.Get("KMH_Settings_PreviewSize", "Chat preview size"), PreviewLabel(KMHPatchSettings.PreviewHeight(settings))))
+                MediaOptions(new[] { 140, 220, 360 }, PreviewLabel, h => settings.ChatPreviewHeight = h);
 
             bool wasAuto = settings.AutoLoadChatImages;
             // Two keys around the paragraph break, so no Keyed value has to carry a line break.
@@ -434,8 +432,8 @@ namespace KMHPatch
                     "Images and GIFs shared in chat load as soon as they appear. Off shows a placeholder naming the host " +
                     "until you click it.")
                 + "\n\n" + UI.KmhText.Get("KMH_Settings_AutoLoadImagesPrivacy",
-                    "Loading an image contacts that host directly, which tells it your IP address. " +
-                    "Only hosts the server owner trusts (Discord, Giphy, Tenor, Imgur and the like) are ever offered."));
+                    "Global Chat delivers images through Colony Nexus Global. Other channels can load images through the game server or directly from an approved host. " +
+                    "A direct download shares your IP address with that host."));
             // Turning it off should drop what it already pulled in, or the setting reads as decorative.
             if (wasAuto && !settings.AutoLoadChatImages) Features.Chat.ChatImageCache.Clear();
 

@@ -80,8 +80,13 @@ namespace KMHPatch.Features.Chat
             m.FromUsername = UI.KmhDisplayText.Inert(m.FromUsername);
             m.Origin       = UI.KmhDisplayText.Inert(m.Origin);
             m.RelayedBy    = UI.KmhDisplayText.Inert(m.RelayedBy);
-            // Fetched, played or opened by the row, so a media url that is not https never gets in.
-            if (!string.IsNullOrEmpty(m.ImageUrl) && !ChatImageCache.IsWebMedia(m.ImageUrl)) { m.ImageUrl = ""; m.IsVideo = false; }
+            // The one non-URL key is private to a row created by GlobalChatBridge. Neither wire field grants access.
+            if (ChatImageCache.IsGlobalKey(m.MediaId)) m.MediaId = "";
+            if (ChatImageCache.IsGlobalKey(m.MediaRef)) m.MediaRef = "";
+            bool global = ChatChannels.IsGlobal(m.Channel) && !m.IsVideo && ChatImageCache.IsGlobalKey(m.GlobalImageKey)
+                          && m.ImageUrl == m.GlobalImageKey;
+            if (!global && !string.IsNullOrEmpty(m.ImageUrl) && !ChatImageCache.IsWebMedia(m.ImageUrl))
+            { m.ImageUrl = ""; m.IsVideo = false; }
             return m;
         }
 

@@ -252,12 +252,14 @@ namespace KMHPatch.Features.Treasury
                 KmhOpId.For($"treasury.withdraw_item|{itemDefName}|{qty}")));
         }
 
-        public static bool TryWithdrawPayload(string fingerprint, int qty)
+        public static bool TryWithdrawPayload(string fingerprint, int qty, string defName = null)
         {
             if (string.IsNullOrEmpty(fingerprint)) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_ItemMissing", "Item is missing")); return false; }
             if (qty <= 0) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_QtyPositive", "Quantity must be greater than 0")); return false; }
+            var fields = new System.Collections.Generic.Dictionary<string, object> { { "fingerprint", fingerprint }, { "qty", qty } };
+            if (!string.IsNullOrEmpty(defName)) fields["stack_limit_hint"] = ColonyGoods.Def(defName)?.stackLimit ?? 1;
             return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.TreasuryWithdrawItem,
-                EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object> { { "fingerprint", fingerprint }, { "qty", qty } }),
+                EconomyCtx.With(fields),
                 KmhOpId.For($"treasury.withdraw_item|{fingerprint}|{qty}")));
         }
 

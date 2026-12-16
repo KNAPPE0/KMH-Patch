@@ -7,7 +7,7 @@
     <li>1.6</li>
     <li>1.7</li>
   </supportedVersions>
-  <modVersion>1.4.0.1</modVersion>
+  <modVersion>1.4.0.2</modVersion>
 
   <description>A living, player-driven world for RimWorld Together. Everyone keeps their own colony on a shared server, and Colony Nexus connects them: an economy, guilds, shared projects, chat and server-wide events in one tab. Nobody plays on your map; you share the world around it.
 
@@ -48,6 +48,7 @@ Guild Federation (optional): guilds on different servers form one federation wit
 22 leaderboards (players, guilds, colonies, colonists, trade, contracts, battles, sites, reputation), player and colonist profiles and Colonist Records. Seasons end when the owner starts a new one; past seasons go to the Season Archive. Some colony figures are reported by your own game.
 
 -- Colony Nexus Global --
+- Global Chat can display images, animated GIFs and Discord media on Global rel-314 or later. Click an image or GIF to zoom in. Mod settings let you choose preview size, automatic or click-to-load images and video quality. In-game video playback requires a connected server with video support.
 - Server browser: in game or at global.knappe0.games: official and community lists, favourites, mod lists, double-click to join.
 - Prepare and join: subscribes to a server's mods, sets the load order and RimWorld Together version, restarts and joins; your own mod list can be restored.
 - Account: sign in through Steam to play on Colony Nexus servers, with a username, friends, Global Chat and messages across servers. Steam friends who also play can find you unless you turn that off.
@@ -77,7 +78,7 @@ REQUIREMENTS
 - Tested on RimWorld 1.7 with RimWorld Together 26.11.21.1 (in real games) and 26.11.2.1 (in the server's checks), and RimWorld 1.6 with 26.10.15.1. Use the same RimWorld Together release as the server.
 - Requires Harmony and RimWorld Together. Load order: Harmony, Core, DLCs, RimWorld Together, KMH: Colony Nexus.
 - Account linking and Prepare and join need RimWorld on Steam.
-- Colony Nexus features need a server on v1.4.0.1 (build rel-308); on an older server they stay off until its owner updates, and a newer server asks you to update.
+- Colony Nexus features need a server on v1.4.0.1 (build rel-310) or v1.4.0.2 (build rel-317); on an older server they stay off until its owner updates, and a newer server asks you to update. A v1.4.0.2 server needs this v1.4.0.2 client.
 
 LOOKING AHEAD
 Colony Nexus 1.4.0 is one of the last major releases built on RimWorld Together. Future development is moving toward the Worldweave Engine.

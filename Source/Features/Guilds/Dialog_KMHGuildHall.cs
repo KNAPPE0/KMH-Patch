@@ -475,16 +475,23 @@ namespace KMHPatch.Features.Guilds
 
         private static void OpenVaultItemPicker(GuildSnapshot g)
         {
+            GuildSnapshot Current()
+            {
+                var live = GuildCache.Guild;
+                return live != null && live.Name == g.Name && MayWithdrawFromVault(live, MyRank(live)) ? live : null;
+            }
+
             UI.KmhItemPickerService.Open(
                 title:           KmhText.Get("KMH_Guild_VaultWithdrawTitle", "Withdraw from guild vault"),
                 pickActionLabel: KmhText.Get("KMH_GH_Withdraw", "Withdraw"),
                 source:          g.GuildItems ?? new Dictionary<string, int>(),
                 onPick:          (key, qty) => GuildHandler.TryWithdrawGuildItem(key, qty),
-                refreshSource:   () => GuildCache.Guild?.GuildItems,
+                refreshSource:   () => Current()?.GuildItems,
                 payloads:        g.GuildPayloads,
-                onPickPayload:   (pl, qty) => GuildHandler.TryWithdrawGuildPayload(pl.Fingerprint, qty),
-                refreshPayloads: () => GuildCache.Guild?.GuildPayloads,
-                intoThisGame:    true);
+                onPickPayload:   (pl, qty) => GuildHandler.TryWithdrawGuildPayload(pl.Fingerprint, qty, pl.DefName),
+                refreshPayloads: () => Current()?.GuildPayloads,
+                intoThisGame:    true,
+                requestLimit:    () => Current()?.MaxItemWithdrawQty ?? 0);
         }
 
         private static string MyRank(GuildSnapshot g)

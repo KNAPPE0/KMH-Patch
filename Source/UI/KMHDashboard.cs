@@ -45,6 +45,7 @@ namespace KMHPatch.UI
         private static readonly TimeSpan RebuildInterval = TimeSpan.FromMilliseconds(250);
         private static List<(string Label, string Value, Color color, Func<string> Tip)> _cachedLines;
         private static DateTime _lastBuildUtc = DateTime.MinValue;
+        private static int _linesSession;
 
         // Declaration order is display order.
         private static List<Row> Rows()
@@ -155,7 +156,8 @@ namespace KMHPatch.UI
         private static List<(string Label, string Value, Color color, Func<string> Tip)> BuildLines()
         {
             DateTime now = DateTime.UtcNow;
-            if (_cachedLines != null && now - _lastBuildUtc < RebuildInterval) return _cachedLines;
+            int session = SubProtocol.KmhDispatcher.SessionGeneration;
+            if (_cachedLines != null && _linesSession == session && now - _lastBuildUtc < RebuildInterval) return _cachedLines;
 
             var lines = new List<(string Label, string Value, Color color, Func<string> Tip)>();
 
@@ -164,17 +166,19 @@ namespace KMHPatch.UI
             {
                 if (SubProtocol.KmhDispatcher.IsKmhServer)
                 {
-                    string sb  = SubProtocol.KmhDispatcher.ServerBuild;
+                    string sb  = SubProtocol.KmhHandshakeHandler.ServerBuild;
                     string srv = string.IsNullOrEmpty(sb) ? "pre-1.1.0" : sb;
                     bool   caps = SubProtocol.KmhCapabilities.ManifestSeen;
                     string note = caps
                         ? "<color=#4cc38a>" + KmhText.Get("KMH_Dash_Compatible", "compatible") + "</color>"
                         : "<color=#9FB1C9>" + KmhText.Get("KMH_Dash_Legacy", "legacy server - newer features hidden") + "</color>";
-                    // "Version": the panel is Colony Nexus's own, and the longer label was cut off in its key column.
-                    lines.Add((KmhText.Get("KMH_Dash_Version", "Version"),
+                    // Keep the row short. Hovering shows both full build tags for support reports.
+                    string VersionLine(string client, string server) =>
                         KmhText.Get("KMH_Dash_VersionLine", "client {0} · server {1} · protocol v{2} · {3}",
-                            SubProtocol.KmhProtocol.DisplayVersion, srv, SubProtocol.KmhProtocol.CurrentVersion, note),
-                        Color.white, null));
+                            client, server, SubProtocol.KmhProtocol.CurrentVersion, note);
+                    lines.Add((KmhText.Get("KMH_Dash_Version", "Version"),
+                        VersionLine(SubProtocol.KmhProtocol.DisplayVersion, Features.Global.KmhCompatibility.ReleaseLabel(srv)),
+                        Color.white, () => VersionLine(SubProtocol.KmhProtocol.ClientBuild, srv)));
                 }
             }
             catch (Exception ex) { LogSectionOnce("version", ex); }
@@ -196,6 +200,7 @@ namespace KMHPatch.UI
             }
 
             _cachedLines = lines;
+            _linesSession = session;
             _lastBuildUtc = now;
             return lines;
         }

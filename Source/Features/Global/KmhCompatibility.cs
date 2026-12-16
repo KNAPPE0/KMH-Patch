@@ -38,12 +38,19 @@ namespace KMHPatch.Features.Global
         {
             string shown = UI.KmhDisplayText.InertLine(listed ?? "", 40);
             if (!TryBuild(shown, out System.Version release, out int tag)) return shown;
-            string label = tag >= 0 ? shown.Substring(0, shown.IndexOf('+')) + $" (rel-{tag})" : shown;
-            TryBuild(SubProtocol.KmhProtocol.ClientBuild, out System.Version mine, out int myTag);
+            string label = tag >= 0 ? ReleaseLabel(shown) + $" (rel-{tag})" : shown;
+            if (!TryBuild(SubProtocol.KmhProtocol.ClientBuild, out System.Version mine, out int myTag)) return label;
             int cmp = CompareBuild(release, tag, mine, myTag);
             if (cmp < 0) return label + "  (" + UI.KmhText.Get("KMH_Browser_BuildOlder", "older than yours: features added since are off there") + ")";
             if (cmp > 0) return label + "  (" + UI.KmhText.Get("KMH_Browser_BuildNewer", "newer than yours: it may ask you to update") + ")";
             return label;
+        }
+
+        // Keep the original number of components. Version normalises a missing fourth part to zero for comparison.
+        internal static string ReleaseLabel(string build)
+        {
+            int tag = build.IndexOf("+rel-", StringComparison.Ordinal);
+            return tag > 0 ? build.Substring(0, tag) : build;
         }
 
         // A release with no tag is older than any tagged build of it: tags started with the builds that report them.
@@ -56,11 +63,11 @@ namespace KMHPatch.Features.Global
         internal static bool TryBuild(string text, out System.Version release, out int tag)
         {
             release = null; tag = -1;
-            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text ?? "", @"^(\d{1,5}(?:\.\d{1,5}){1,3})(?:\+rel-(\d{1,6}))?$");
-            if (!m.Success) return false;
-            System.Version v = System.Version.Parse(m.Groups[1].Value);
+            if (string.IsNullOrEmpty(text) || text.Length > 40) return false;
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(text, @"\A([0-9]{1,5}(?:\.[0-9]{1,5}){1,3})(?:\+rel-([0-9]{1,6}))?\z");
+            if (!m.Success || !System.Version.TryParse(m.Groups[1].Value, out System.Version v)) return false;
+            if (m.Groups[2].Success && !int.TryParse(m.Groups[2].Value, out tag)) return false;
             release = new System.Version(v.Major, v.Minor, System.Math.Max(v.Build, 0), System.Math.Max(v.Revision, 0));
-            if (m.Groups[2].Success) tag = int.Parse(m.Groups[2].Value);
             return true;
         }
 

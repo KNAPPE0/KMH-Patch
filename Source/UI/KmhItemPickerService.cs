@@ -46,14 +46,14 @@ namespace KMHPatch.UI
                                 IList<Items.KmhThingPayload> payloads = null,
                                 Action<Items.KmhThingPayload, int> onPickPayload = null,
                                 Func<IList<Items.KmhThingPayload>> refreshPayloads = null,
-                                bool closeOnPick = false, bool intoThisGame = false)
+                                bool closeOnPick = false, bool intoThisGame = false, Func<int> requestLimit = null)
         {
             // A withdraw keeps owned rows this game cannot load, greyed with the reason, rather than hiding them.
             Func<Dictionary<string, int>, Dictionary<string, int>> filter = intoThisGame ? (Func<Dictionary<string, int>, Dictionary<string, int>>)Owned : SafeSource;
             Verse.Find.WindowStack.Add(new Dialog_KMHItemPicker(
                 title, pickActionLabel, filter(source), onPick,
                 refreshSource == null ? (Func<Dictionary<string, int>>)null : () => filter(refreshSource()),
-                payloads, onPickPayload, refreshPayloads, closeOnPick, intoThisGame));
+                payloads, onPickPayload, refreshPayloads, closeOnPick, intoThisGame, requestLimit));
         }
 
         private static Dictionary<string, int> Owned(Dictionary<string, int> source)

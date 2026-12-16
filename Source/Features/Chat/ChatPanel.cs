@@ -130,21 +130,32 @@ namespace KMHPatch.Features.Chat
 
         // Text layout is the expensive half and changes only with the log or the width; picture heights are lookups.
         private List<ChatMessage> _measured = new List<ChatMessage>();
-        private string _measuredChannel = "";
         private long   _measuredGeneration = -1;
         private bool   _measuredDiscordTag;
+        private bool   _measuredOfficial, _anyDevClaim;
+
+        // The shield sits in a gutter before the line, so its place never depends on how wide the time or name drew.
+        private static float Gutter(bool dev) => dev && KmhDeveloperMark.Icon != null ? KmhDeveloperMark.IconSize + 7f : 0f;
+        private (bool, bool) _measuredVideo;
         private float  _measuredWidth = -1f;
 
         // Line() renders linked names, staff badges and the theme too, none of which bumps the chat generation;
         // the shared generation would relayout the whole log for every treasury or world push.
         private (object, object, int, (int, bool, string, string, string, string, string), string) _measuredNames;
-        private float[] _heights = new float[0];
-        private float[] _imageH  = new float[0];
-        private float[] _tops    = new float[0];
-        // Built in the measuring pass: rebuilt each frame they would be most of an open chat window's allocation.
-        private string[] _lines  = new string[0];
-        private string[] _watch  = new string[0];
-        private string[] _files  = new string[0];
+        private struct LogRow
+        {
+            public string Line, Tip, Watch;
+            public bool Dev;
+            public (string Link, bool NeedsClick) Video;
+            public float TextHeight;
+
+            // Playback and downloads can move rows between draws without changing the chat log.
+            public string Prepared;
+            public float Top, MediaHeight;
+            public float Height => TextHeight + MediaHeight + 2f;
+        }
+
+        private LogRow[] _rows = Array.Empty<LogRow>();
 
         private void DrawLog(Rect box)
         {
@@ -152,47 +163,58 @@ namespace KMHPatch.Features.Chat
             long generation = ChatCache.Generation;
             var names = LinkedAccounts.LinkedAccountsCache.NamesKey;
             bool discordTag = KMHPatchMod.Settings?.ShowDiscordTag ?? true;
+            var video = (ChatVideoPrepare.Available, ChatVideoPrepare.PlaysYouTube);
+            // Asked only while a line claims the mark: a server's card can arrive after its lines.
+            bool official = _anyDevClaim && KmhDeveloperMark.OnOfficialServer();
             bool stale = generation != _measuredGeneration
+                      || official != _measuredOfficial
                       || !names.Equals(_measuredNames)
                       || discordTag != _measuredDiscordTag
-                      || !string.Equals(_measuredChannel, _channel, StringComparison.Ordinal)
-                      || !Mathf.Approximately(_measuredWidth, viewW);
+                      || !video.Equals(_measuredVideo);
+            bool rewrap = stale || !Mathf.Approximately(_measuredWidth, viewW);
 
             if (stale)
             {
+                int oldCount = _measured.Count;
                 _measured = ChatCache.Recent(_channel);
-                _measuredChannel = _channel; _measuredGeneration = generation; _measuredWidth = viewW;
-                _measuredNames = names; _measuredDiscordTag = discordTag;
-                if (_heights.Length < _measured.Count)
-                {
-                    _heights = new float[_measured.Count];
-                    _imageH  = new float[_measured.Count];
-                    _tops    = new float[_measured.Count];
-                    _lines   = new string[_measured.Count];
-                    _watch   = new string[_measured.Count];
-                    _files   = new string[_measured.Count];
-                }
+                if (_rows.Length < _measured.Count)
+                    _rows = new LogRow[Mathf.NextPowerOfTwo(_measured.Count)];
+                else if (_measured.Count < oldCount)
+                    Array.Clear(_rows, _measured.Count, oldCount - _measured.Count);
+                _anyDevClaim = false;
                 for (int i = 0; i < _measured.Count; i++)
                 {
-                    _lines[i]   = Drawn(Line(_measured[i]), Compat.KmhGameVersion.IsCoreClr);
-                    _watch[i]   = ChatVideoLink.FirstWatchUrl(_measured[i].Body);
-                    _files[i]   = ChatVideoLink.FirstVideoFileUrl(_measured[i].Body);
-                    _heights[i] = Mathf.Max(DialogLayout.TextRowH, Text.CalcHeight(_lines[i], viewW));
+                    ChatMessage m = _measured[i];
+                    ref LogRow row = ref _rows[i];
+                    _anyDevClaim |= m.SenderDeveloper;
+                    row.Line = Drawn(Line(m, out bool compacted), Compat.KmhGameVersion.IsCoreClr);
+                    row.Tip = TipFor(m, compacted);
+                    row.Dev = KmhDeveloperMark.Shows(m);
+                    if (row.Dev) row.Tip = row.Tip == null ? KmhDeveloperMark.Tip() : KmhDeveloperMark.Tip() + "\n\n" + row.Tip;
+                    bool links = !m.SuppressBodyPreviews && m.Body?.IndexOf("https://", StringComparison.OrdinalIgnoreCase) >= 0;
+                    row.Watch = links ? WatchFor(m) : "";
+                    string file = links && string.IsNullOrEmpty(m.ImageUrl) && ChatVideoPrepare.Available
+                        ? ChatVideoLink.FirstVideoFileUrl(m.Body) : "";
+                    row.Video = VideoFor(m, row.Watch, file);
                 }
+                _measuredGeneration = generation; _measuredVideo = video;
+                _measuredNames = names; _measuredDiscordTag = discordTag;
+                _measuredOfficial = _anyDevClaim && KmhDeveloperMark.OnOfficialServer();
             }
 
             List<ChatMessage> msgs = _measured;
-            float[] heights = _heights, imageH = _imageH, tops = _tops;
-            string[] lines = _lines, watch = _watch, files = _files;
-
-            // Re-run every frame so a picture finishing its load moves the rows it should, and nothing else.
+            // Keep dimensions and consent live, but reuse the validated URLs until the log or server changes.
             float total = 0f;
             for (int i = 0; i < msgs.Count; i++)
             {
-                tops[i]   = total;
-                imageH[i] = ImageBlockHeight(msgs[i], viewW, watch[i], files[i]);
-                total += heights[i] + imageH[i] + 2f;
+                ref LogRow row = ref _rows[i];
+                if (rewrap) row.TextHeight = Mathf.Max(DialogLayout.TextRowH, Text.CalcHeight(row.Line, viewW - Gutter(row.Dev)));
+                row.Top = total;
+                row.Prepared = ActiveLink(row.Video);
+                row.MediaHeight = ImageBlockHeight(msgs[i], viewW, row.Watch, row.Prepared);
+                total += row.Height;
             }
+            if (rewrap) _measuredWidth = viewW;
 
             Rect view = new Rect(0f, 0f, viewW, Mathf.Max(total, box.height));
             float maxScroll = Mathf.Max(0f, total - box.height);
@@ -212,7 +234,7 @@ namespace KMHPatch.Features.Chat
                 if (_anchorId != 0)
                 {
                     int a = IndexOfId(msgs, _anchorId);
-                    if (a >= 0) _scroll.y = Mathf.Clamp(tops[a] - _anchorOffset, 0f, maxScroll);
+                    if (a >= 0) _scroll.y = Mathf.Clamp(_rows[a].Top - _anchorOffset, 0f, maxScroll);
                 }
                 if (added > 0) _unreadBelow += added;
             }
@@ -220,27 +242,26 @@ namespace KMHPatch.Features.Chat
             Widgets.BeginScrollView(box, ref _scroll, view);
             if (msgs.Count == 0)
                 DialogLayout.LabelTrunc(new Rect(2f, 2f, viewW, DialogLayout.TextRowH), Muted(UI.KmhText.Get("KMH_ChatP_NoMessages", "No messages yet. Say hello!")));
-            float y = 0f;
             for (int i = 0; i < msgs.Count; i++)
             {
-                float rowH = heights[i] + imageH[i] + 2f;
+                ref LogRow row = ref _rows[i];
+                if (row.Top > _scroll.y + box.height + RowMargin) break;
+                if (!OnScreen(row.Top, row.Height, _scroll.y, box.height)) continue;
 
-                // An off-screen row still allocates controls and asks the image cache to fetch its picture.
-                if (!OnScreen(y, rowH, _scroll.y, box.height)) { y += rowH; continue; }
-
-                Rect r = new Rect(0f, y, viewW, heights[i]);
+                Rect r = new Rect(0f, row.Top, viewW, row.TextHeight);
                 Widgets.DrawHighlightIfMouseover(r);
-                Widgets.Label(r, lines[i]);
-                string tip = TipFor(msgs[i]);
-                if (tip != null) TooltipHandler.TipRegion(r, tip);
-                if (Widgets.ButtonInvisible(r)) ShowMsgMenu(msgs[i]);
-                y += heights[i] + 2f;
-
-                if (imageH[i] > 0f)
+                float gutter = Gutter(row.Dev);
+                if (gutter > 0f)
                 {
-                    DrawImageBlock(new Rect(0f, y, viewW, imageH[i]), msgs[i], watch[i], files[i]);
-                    y += imageH[i];
+                    float s = KmhDeveloperMark.IconSize;
+                    // Centred on the first line's letters, which sit a pixel above the line box's middle; whole pixels keep it sharp.
+                    GUI.DrawTexture(new Rect(2f, row.Top + Mathf.Max(0f, Mathf.Round((Text.LineHeight - s) / 2f) - 1f), s, s), KmhDeveloperMark.Icon);
                 }
+                Widgets.Label(new Rect(gutter, row.Top, viewW - gutter, row.TextHeight), row.Line);
+                if (row.Tip != null) TooltipHandler.TipRegion(r, row.Tip);
+                if (Widgets.ButtonInvisible(r)) ShowMsgMenu(msgs[i]);
+                if (row.MediaHeight > 0f)
+                    DrawImageBlock(new Rect(0f, r.yMax + 2f, viewW, row.MediaHeight), msgs[i], row.Watch, row.Prepared);
             }
             Widgets.EndScrollView();
 
@@ -248,7 +269,7 @@ namespace KMHPatch.Features.Chat
             if (_pinnedBottom) _unreadBelow = 0;
 
             // Re-derived from where the player ended up, so their scrolling moves the anchor and a height change does not.
-            RememberAnchor(msgs, tops);
+            RememberAnchor(msgs);
 
             if (!_pinnedBottom && _unreadBelow > 0) DrawNewMessagePill(box, maxScroll);
         }
@@ -258,13 +279,13 @@ namespace KMHPatch.Features.Chat
 
         private const float RowMargin = 400f;
 
-        private void RememberAnchor(List<ChatMessage> msgs, float[] tops)
+        private void RememberAnchor(List<ChatMessage> msgs)
         {
             for (int i = 0; i < msgs.Count; i++)
             {
-                if (tops[i] < _scroll.y - 0.5f) continue;
+                if (_rows[i].Top < _scroll.y - 0.5f) continue;
                 _anchorId = msgs[i].Id;
-                _anchorOffset = tops[i] - _scroll.y;
+                _anchorOffset = _rows[i].Top - _scroll.y;
                 return;
             }
             _anchorId = 0;
@@ -300,14 +321,18 @@ namespace KMHPatch.Features.Chat
         }
 
         // Resolved via LinkedAccountsCache so a copied Discord name cannot impersonate; colour is never the only signal.
-        internal static string Line(ChatMessage m)
+        internal static string Line(ChatMessage m) => Line(m, out _);
+
+        private static string Line(ChatMessage m, out bool compacted)
         {
             string t   = new DateTime(m.SentUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("HH:mm");
             // A Global name is a Colony Nexus account, not one of this server's players: no local recasing or staff badge.
             bool global = ChatChannels.IsGlobal(m.Channel);
+            bool dev = KmhDeveloperMark.Shows(m);
             string who = global ? m.FromUsername : LinkedAccountsCache.Canonical(m.FromUsername);
+            if (dev) who = KmhDeveloperMark.Name(who);
 
-            string nameHex = UI.KmhTheme.Hex(global ? UI.KmhTheme.GlobalName(m.FromDiscord) : m.FromDiscord ? UI.KmhTheme.NameDiscord : UI.KmhTheme.NameNormal);
+            string nameHex = UI.KmhTheme.Hex(dev ? KmhDeveloperMark.Gold : global ? UI.KmhTheme.GlobalName(m.FromDiscord) : m.FromDiscord ? UI.KmhTheme.NameDiscord : UI.KmhTheme.NameNormal);
             string bodyHex = UI.KmhTheme.Hex(global ? UI.KmhTheme.GlobalText(m.FromDiscord) : m.FromDiscord ? UI.KmhTheme.TextDiscord : UI.KmhTheme.TextNormal);
 
             // [D] relayed from a linked account, [D?] from one with no KMH link; the tag can be hidden, the marker cannot.
@@ -324,15 +349,14 @@ namespace KMHPatch.Features.Chat
                 src = "<color=#A9AFB9>[" + UI.KmhText.Get("KMH_ChatP_Relayed", "relayed") + "]</color> ";
 
             // Unverified senders are excluded outright: a badge must never appear next to a name nobody proved.
-            string badge = m.UnverifiedSender || global ? "" : Identity.KmhStaff.Tag(who);
+            string badge = dev ? KmhDeveloperMark.Label() : m.UnverifiedSender || global ? "" : Identity.KmhStaff.Tag(who);
 
             // A Discord line relayed by a server names that server, so the relay is never taken for Colony Nexus's own.
             string place = m.FromDiscord ? m.RelayedBy ?? "" : m.Origin ?? "";
             string from = global && place.Length > 0 && place != "global" && place != "discord"
                 ? $" <color=#7F8794>· {UI.KmhDisplayText.Inert(place, 24)}</color>" : "";
 
-            string shown = ChatMediaLabel.DisplayBody(m.Body, m.ImageUrl, out bool compacted);
-            if (compacted) shown = $"<color=#A9AFB9>[</color>{shown}<color=#A9AFB9>]</color>";
+            string shown = DisplayBodyFor(m, out compacted);
 
             string atMe = ChatMentions.MentionsMe(m.Body, ChatMentions.SelfIn(m.Channel))
                 ? $"<color={UI.KmhTheme.Hex(UI.KmhTheme.Accent)}><b>@</b></color> " : "";
@@ -341,81 +365,119 @@ namespace KMHPatch.Features.Chat
                  + $"<color={bodyHex}>{shown}</color>";
         }
 
+        private static string DisplayBodyFor(ChatMessage m, out bool compacted)
+        {
+            if (ChatChannels.IsGlobal(m.Channel) && !string.IsNullOrEmpty(m.ImageUrl))
+            {
+                string shown = ChatMediaLabel.GlobalAttachments(m.Body, out compacted);
+                // A lookup key is never a link, including when the message has just a share page.
+                if (compacted || ChatImageCache.IsGlobalKey(m.ImageUrl)) return shown;
+            }
+            string body = ChatMediaLabel.DisplayBody(m.Body, m.ImageUrl, out compacted);
+            return compacted ? $"<color=#A9AFB9>[</color>{body}<color=#A9AFB9>]</color>" : body;
+        }
+
         // 1.7 draws bold wider than CalcHeight measures it, so a wrapped row lost its last line; there the name goes without.
         internal static string Drawn(string line, bool coreClr)
             => coreClr && line != null ? line.Replace("<b>", "").Replace("</b>", "") : line;
 
-        // Measured from the CACHE, in the same pass as the row heights - this feeds the scroll viewRect.
-        private static float ImageBlockHeight(ChatMessage m, float viewW, string watch, string file)
+        private static string WatchFor(ChatMessage m)
         {
-            if (m == null) return 0f;
+            if (m.IsVideo && ChatChannels.IsGlobal(m.Channel)) return "";
+            string watch = ChatVideoLink.FirstWatchUrl(m.Body);
+            return ChatImageCache.IsWebMedia(watch) && Uri.TryCreate(watch, UriKind.Absolute, out Uri uri)
+                && uri.IsDefaultPort && uri.IsWellFormedOriginalString() ? watch : "";
+        }
 
-            string prepared = PreparedLinkFor(m, watch, file);
+        private static bool GlobalWatch(ChatMessage m, string watch)
+            => !m.IsVideo && ChatChannels.IsGlobal(m.Channel) && !string.IsNullOrEmpty(watch);
+
+        // Measured from the CACHE, in the same pass as the row heights - this feeds the scroll viewRect.
+        private static float ImageBlockHeight(ChatMessage m, float viewW, string watch, string prepared)
+        {
             if (prepared.Length > 0) return PreparedBlockHeight(prepared, viewW);
+            if (watch.Length == 0 && string.IsNullOrEmpty(m.ImageUrl)) return 0f;
 
-            watch = watch ?? "";
-            if (watch.Length > 0 && ChatYouTube.Available)
+            bool globalWatch = GlobalWatch(m, watch);
+            if (watch.Length > 0 && (globalWatch || ChatYouTube.Available))
             {
                 // Only a PLAYING stream has real dimensions to reserve; one still opening is a single line like any other.
-                if (ChatVideoPlayer.IsPlaying(watch))
-                {
-                    VideoPictureSize(viewW, out _, out float wh);
-                    return wh + ChatVideoControls.BarHeight + 8f;
-                }
+                if (ChatVideoPlayer.IsPlaying(watch)) return PlayingHeight(viewW);
                 if (ChatVideoPlayer.IsActive(watch) || string.IsNullOrEmpty(m.ImageUrl)) return PlaceholderHeight;
             }
 
             if (string.IsNullOrEmpty(m.ImageUrl)) return 0f;
 
-            if (m.IsVideo)
-            {
-                if (!ChatVideoPlayer.IsPlaying(m.ImageUrl)) return PlaceholderHeight;
-                VideoPictureSize(viewW, out _, out float vh);
-                return vh + ChatVideoControls.BarHeight + 8f;
-            }
+            if (m.IsVideo) return ChatVideoPlayer.IsPlaying(m.ImageUrl) ? PlayingHeight(viewW) : PlaceholderHeight;
+            // Global keeps its watch controls separate from the thumbnail in every loading state.
+            float controls = globalWatch ? PlaceholderHeight : 0f;
             // Measured from the animation's STILL size - frames that differ would resize the row and shove the log around.
             if (ChatImageCache.TrySize(MediaKey(m), out int iw, out int ih))
             {
-                PictureSize(iw, ih, viewW, out _, out float h);
-                return h + 4f;
+                PreviewSize(iw, ih, viewW, out _, out float h);
+                return controls + h + 4f;
             }
-            return PlaceholderHeight;
+            return controls + PlaceholderHeight;
         }
 
-        private const float MaxImageHeight    = 220f;
+        private static float MaxImageHeight => KMHPatchSettings.PreviewHeight(KMHPatchMod.Settings);
         private const float PlaceholderHeight = 26f;
 
         private static float ImageWidth(float viewW) => Mathf.Max(32f, viewW - 24f);
 
         // One scale for both limits so the rect IS the picture and overlays land on it; never upscales.
-        internal static void PictureSize(int iw, int ih, float viewW, out float w, out float h)
+        internal static void PictureSize(int iw, int ih, float viewW, out float w, out float h, float maxHeight = 220f)
         {
-            float scale = Mathf.Min(1f, ImageWidth(viewW) / Mathf.Max(1, iw), MaxImageHeight / Mathf.Max(1, ih));
+            float scale = Mathf.Min(1f, Mathf.Min(ImageWidth(viewW) / Mathf.Max(1, iw), maxHeight / Mathf.Max(1, ih)));
             w = Mathf.Max(1f, iw * scale);
             h = Mathf.Max(1f, ih * scale);
         }
 
+        private static void PreviewSize(int iw, int ih, float viewW, out float w, out float h)
+            => PictureSize(iw, ih, viewW, out w, out h, MaxImageHeight);
+
         // Measured in one place: the reserved height and the drawn picture feed the same viewRect across both passes.
         private static void VideoPictureSize(float viewW, out float w, out float h)
-            => PictureSize(ChatVideoPlayer.Width, ChatVideoPlayer.Height, viewW, out w, out h);
+            => PreviewSize(ChatVideoPlayer.Width, ChatVideoPlayer.Height, viewW, out w, out h);
+
+        private static float PlayingHeight(float viewW)
+        {
+            VideoPictureSize(viewW, out _, out float h);
+            return h + ChatVideoControls.BarHeight + 8f;
+        }
 
         // A placeholder is the normal state: fetching tells the host the player's IP, so the click is the request.
-        private void DrawImageBlock(Rect rect, ChatMessage m, string watchLink, string fileLink)
+        private void DrawImageBlock(Rect rect, ChatMessage m, string watchLink, string prepared)
         {
-            string prepared = PreparedLinkFor(m, watchLink, fileLink);
             if (prepared.Length > 0) { DrawPreparedBlock(rect, prepared, m.MediaRef); return; }
 
-            if (watchLink.Length > 0 && ChatYouTube.Available)
+            bool globalWatch = GlobalWatch(m, watchLink);
+            if (watchLink.Length > 0 && (globalWatch || ChatYouTube.Available))
             {
                 if (ChatVideoPlayer.IsActive(watchLink)) { DrawVideoBlock(rect, watchLink); return; }
-                if (string.IsNullOrEmpty(m.ImageUrl)) { DrawWatchRow(rect, watchLink); return; }
+                if (string.IsNullOrEmpty(m.ImageUrl)) { DrawWatch(rect, watchLink); return; }
+                if (globalWatch)
+                {
+                    // Even a queued, refused or expired preview must leave the original page usable.
+                    DrawWatch(rect, watchLink);
+                    rect.yMin += PlaceholderHeight;
+                    watchLink = "";
+                }
             }
 
             string url = MediaKey(m);
+            if (string.IsNullOrEmpty(url)) return;
 
             // Same consent rule as an image: a click starts it and nothing starts on its own.
             if (m.IsVideo)
             {
+                // Global video conversion is offered by a connected game server. At the menu or
+                // on a browser-only server, opening the external file is always an explicit choice.
+                if (ChatChannels.IsGlobal(m.Channel))
+                {
+                    DrawGlobalBrowserVideo(rect, url);
+                    return;
+                }
                 DrawVideoBlock(rect, url);
                 return;
             }
@@ -423,14 +485,17 @@ namespace KMHPatch.Features.Chat
             if (ChatImageCache.IsReady(url, out Texture2D tex) && tex != null
                 && ChatImageCache.TrySize(url, out int iw, out int ih))
             {
-                PictureSize(iw, ih, rect.width, out float w, out float h);
+                PreviewSize(iw, ih, rect.width, out float w, out float h);
                 Rect img = new Rect(12f, rect.y + 2f, w, h);
                 GUI.DrawTexture(img, tex, ScaleMode.ScaleToFit);
-                if (watchLink.Length > 0) { DrawWatchBar(img, watchLink); return; }
+                if (watchLink.Length > 0) { DrawWatch(img, watchLink, overlay: true); return; }
 
                 bool animated = ChatImageCache.IsAnimated(url);
-                TooltipHandler.TipRegion(img,
-                    UI.KmhText.Get("KMH_ChatP_KindFrom", "{0} from {1}", ChatMediaLabel.KindOf(url, animated), ChatImageCache.HostOf(url)));
+                if (Mouse.IsOver(img))
+                    TooltipHandler.TipRegion(img, UI.KmhText.Get("KMH_ChatP_KindFrom", "{0} from {1}",
+                        ChatMediaLabel.KindOf(url, animated), ChatImageCache.HostOf(url)) + $"  ({iw}×{ih})\n"
+                        + UI.KmhText.Get("KMH_Image_Expand", "Click to enlarge"));
+                if (Widgets.ButtonInvisible(img)) Dialog_KMHImage.Open(url);
 
                 if (animated)
                 {
@@ -456,7 +521,7 @@ namespace KMHPatch.Features.Chat
             {
                 // An expired Discord signature answers 404 for ever: ask for a fresh url ONCE, then say so plainly.
                 // A fresh link that failed too is shown as the failure below, not as another wait.
-                if (!string.IsNullOrEmpty(m.MediaRef) && ChatMediaRefreshClient.FreshUrlFor(m.MediaRef).Length == 0)
+                if (!ChatImageCache.IsGlobalKey(url) && !string.IsNullOrEmpty(m.MediaRef) && ChatMediaRefreshClient.FreshUrlFor(m.MediaRef).Length == 0)
                 {
                     string gone = ChatMediaRefreshClient.GoneReasonFor(m.MediaRef);
                     if (gone != null)
@@ -496,7 +561,7 @@ namespace KMHPatch.Features.Chat
 
             if (watchLink.Length > 0)
             {
-                if (ChatYouTube.Available) { DrawWatchRow(rect, watchLink); return; }
+                if (ChatYouTube.Available) { DrawWatch(rect, watchLink); return; }
                 string site = ChatVideoLink.SiteOf(watchLink);
                 DialogLayout.LabelTrunc(row,
                     $"<color={UI.KmhTheme.Hex(UI.KmhTheme.Info)}>[" + UI.KmhText.Get("KMH_ChatP_SiteVideo", "{0} video", site) + "]</color>  "
@@ -511,8 +576,14 @@ namespace KMHPatch.Features.Chat
             DialogLayout.LabelTrunc(row,
                 $"<color={UI.KmhTheme.Hex(UI.KmhTheme.Info)}>[{ChatMediaLabel.Kind(m.ImageUrl)}]</color>  "
                 + Muted(UI.KmhText.Get("KMH_ChatP_ClickLoad", "click to load from {0}", ChatImageCache.HostOf(url))));
-            TooltipHandler.TipRegion(row, UI.KmhText.Get("KMH_ChatP_ImagePrivacyTip",
-                "Loading this image contacts {0} directly, which tells that host your IP address.\n\nColony Nexus never loads one on its own. Turn on \"Load chat images automatically\" in Mod Options if you would rather not click each time.",
+            if (ChatImageCache.IsGlobalKey(url))
+                TooltipHandler.TipRegion(row, UI.KmhText.Get("KMH_ChatP_GlobalImageTip",
+                    "Global Chat retrieves this image for you. Your game contacts Colony Nexus Global directly. You can change automatic image loading in Mod Options."));
+            else if (ChatImageCache.IsResolvedId(url))
+                TooltipHandler.TipRegion(row, UI.KmhText.Get("KMH_ChatP_ServerImageTip",
+                    "The game server provides this image. If it cannot prepare the image, the next request may contact the original host directly."));
+            else TooltipHandler.TipRegion(row, UI.KmhText.Get("KMH_ChatP_ImagePrivacyTip",
+                "Loading this image contacts {0} directly, which tells that host your IP address.\n\nYou can change automatic image loading in Mod Options.",
                 ChatImageCache.HostOf(url)));
             if (Widgets.ButtonInvisible(row)) ChatImageCache.Request(url);
         }
@@ -522,52 +593,43 @@ namespace KMHPatch.Features.Chat
         private static string LoadingFrom(string url)
             => Muted(UI.KmhText.Get("KMH_ChatP_LoadingImage", "Loading image from {0}…", ChatImageCache.HostOf(url)));
 
-        private static void DrawWatchBar(Rect img, string watchUrl)
-        {
-            string site = ChatVideoLink.SiteOf(watchUrl);
-            var bar = new Rect(img.x, img.yMax - 26f, img.width, 26f);
-            Widgets.DrawBoxSolid(bar, new Color(0f, 0f, 0f, 0.65f));
-
-            float x = bar.x + 4f;
-            if (CanPlayHere(watchUrl) && bar.width > 190f) x = PlayHereButton(new Rect(x, bar.y + 2f, 74f, 22f), watchUrl, site);
-
-            var btn = new Rect(x, bar.y + 2f, Mathf.Min(70f, Mathf.Max(40f, bar.xMax - 4f - x)), 22f);
-            if (Widgets.ButtonText(btn, UI.KmhText.Get("KMH_VideoRow_Watch", "Watch"))) Application.OpenURL(watchUrl);
-
-            string note = ChatYouTube.StatusFor(watchUrl) ?? ChatVideoPlayer.FailureFor(watchUrl) ?? WatchNote(site, watchUrl);
-            if (bar.xMax - btn.xMax > 60f)
-                DialogLayout.LabelTrunc(new Rect(btn.xMax + 6f, bar.y, bar.xMax - btn.xMax - 10f, 22f),
-                                        $"<color=#A9AFB9>{note}</color>", TextAnchor.MiddleLeft);
-            TooltipHandler.TipRegion(bar, watchUrl + "\n\n" + UI.KmhText.Get("KMH_ChatP_WatchBarTip",
-                "{0} serves no playable video file - its player is the page itself - so this opens in your browser. A link to a video FILE plays here in the game instead.",
-                site));
-        }
-
-        // Twitch and Vimeo are recognised as pages but only YouTube plays, so the rest must not offer a dead button.
-        // Both, or a server without video tools offers a button whose every click fails.
+        // Watch pages include Twitch and Vimeo. Only offer local playback for supported YouTube links.
         internal static bool CanPlayHere(string watchUrl)
-            => ChatYouTube.VideoIdOf(watchUrl).Length > 0
-            && (ChatVideoPrepare.PlaysYouTube || (ChatYouTube.Available && ChatVideoServer.Available));
+            => (ChatVideoPrepare.PlaysYouTube || (ChatYouTube.Available && ChatVideoServer.Available))
+            && ChatImageCache.IsWebMedia(watchUrl) && ChatYouTube.VideoIdOf(watchUrl).Length > 0;
 
-        private static void DrawWatchRow(Rect rect, string watchUrl)
+        private static void DrawWatch(Rect rect, string watchUrl, bool overlay = false)
         {
+            var row = overlay ? new Rect(rect.x, rect.yMax - PlaceholderHeight, rect.width, PlaceholderHeight)
+                              : new Rect(12f, rect.y, Mathf.Max(120f, rect.width - 24f), PlaceholderHeight - 2f);
+            if (overlay) Widgets.DrawBoxSolid(row, new Color(0f, 0f, 0f, 0.65f));
+            if (ChatYouTube.CanStop(watchUrl))
+            {
+                string status = ChatYouTube.StatusFor(watchUrl, out float progress);
+                if (DrawTransfer(row, status, true, progress)) ChatYouTube.Stop(watchUrl);
+                return;
+            }
+
             string site = ChatVideoLink.SiteOf(watchUrl);
-            var row = new Rect(12f, rect.y, Mathf.Max(120f, rect.width - 24f), PlaceholderHeight - 2f);
+            bool canPlay = (!overlay || row.width > 190f) && CanPlayHere(watchUrl);
+            float x = row.x + (overlay ? 4f : 0f);
+            float y = row.y + (overlay ? 2f : 0f);
+            float h = overlay ? 22f : row.height;
+            if (canPlay) x = PlayHereButton(new Rect(x, y, 74f, h), watchUrl, site);
+            var open = new Rect(x, y, Mathf.Clamp(row.xMax - x - 4f, 40f, 70f), h);
+            if (Widgets.ButtonText(open, UI.KmhText.Get("KMH_VideoRow_Watch", "Watch"))) OpenExternally(watchUrl);
+            if (overlay && Mouse.IsOver(open))
+                TooltipHandler.TipRegion(open, watchUrl + "\n\n" + UI.KmhText.Get("KMH_ChatP_WatchBarTip",
+                    "{0} serves no playable video file - its player is the page itself - so this opens in your browser. A link to a video FILE plays here in the game instead.",
+                    site));
+            else TooltipHandler.TipRegion(open, watchUrl);
 
-            float x = row.x;
-            if (CanPlayHere(watchUrl)) x = PlayHereButton(new Rect(x, row.y, 74f, row.height), watchUrl, site);
-
-            var open = new Rect(x, row.y, 70f, row.height);
-            if (Widgets.ButtonText(open, UI.KmhText.Get("KMH_VideoRow_Watch", "Watch"))) Application.OpenURL(watchUrl);
-            TooltipHandler.TipRegion(open, watchUrl);
             x = open.xMax + 6f;
-
-            string note = ChatYouTube.StatusFor(watchUrl) ?? ChatVideoPlayer.FailureFor(watchUrl) ?? WatchNote(site, watchUrl);
             if (row.xMax - x > 40f)
             {
+                string note = ChatYouTube.StatusFor(watchUrl) ?? ChatVideoPlayer.FailureFor(watchUrl) ?? WatchNote(site, watchUrl, canPlay);
                 var noteRect = new Rect(x, row.y, row.xMax - x, row.height);
-                DialogLayout.LabelTrunc(noteRect, $"<color=#A9AFB9>{note}</color>", TextAnchor.MiddleLeft);
-                if (ChatYouTube.CanStop(watchUrl) && Widgets.ButtonInvisible(noteRect)) ChatYouTube.Stop(watchUrl);
+                DialogLayout.LabelTrunc(noteRect, Muted(note), TextAnchor.MiddleLeft);
             }
         }
 
@@ -582,24 +644,30 @@ namespace KMHPatch.Features.Chat
             return play.xMax + 4f;
         }
 
-        private static string WatchNote(string site, string watchUrl)
+        private static string WatchNote(string site, string watchUrl, bool canPlay)
         {
             string title = ChatYouTube.TitleFor(watchUrl);
             if (title.Length > 0) return title;
-            return CanPlayHere(watchUrl) ? UI.KmhText.Get("KMH_ChatP_PlayOrBrowser", "{0} - play here or open in your browser", site)
-                                         : UI.KmhText.Get("KMH_ChatP_OpensBrowser", "{0} - opens in your browser", site);
+            return canPlay ? UI.KmhText.Get("KMH_ChatP_PlayOrBrowser", "{0} - play here or open in your browser", site)
+                           : UI.KmhText.Get("KMH_ChatP_OpensBrowser", "{0} - opens in your browser", site);
         }
 
         private static string PlayHereTip(string site)
             => UI.KmhText.Get("KMH_ChatP_PlayHereTip",
-                "Plays the video inside the game. The Colony Nexus server fetches it from {0} and sends it on, so nothing here ever contacts the site and it never learns your IP address.\n\nThe first play downloads the video to a temporary folder on this machine; watching it again, or looping it, then costs the server nothing. Mod options sets how much is kept and can clear it.\n\nQuality is capped by the server. A long video can take a while to arrive - the row shows how far it has got, and clicking it stops the download.",
+                "The Colony Nexus server fetches the video from {0} for you. Playback starts when the whole file has downloaded. Stored copies play again without downloading.\n\nUse Cancel to stop a download. You can lower the video quality or clear the cache in Mod Options.",
                 site);
 
         internal static string MediaKey(ChatMessage m)
-            => m == null ? "" : MediaKeyFor(m.IsVideo, m.ImageUrl, m.MediaId,
-                                            ChatMediaRefreshClient.FreshUrlFor(m.MediaRef),
-                                            ChatMediaClient.Available,
-                                            ChatMediaClient.FailureFor(m.MediaId) != null);
+        {
+            if (m == null) return "";
+            // Only GlobalChatBridge sets the ignored property. A game-server row can never select a
+            // private Global resource, even by supplying its key as a media id or a refreshed URL.
+            if (ChatImageCache.IsGlobalKey(m.ImageUrl))
+                return !m.IsVideo && ChatChannels.IsGlobal(m.Channel) && m.GlobalImageKey == m.ImageUrl ? m.ImageUrl : "";
+            string key = MediaKeyFor(m.IsVideo, m.ImageUrl, m.MediaId, ChatMediaRefreshClient.FreshUrlFor(m.MediaRef),
+                                     ChatMediaClient.Available, ChatMediaClient.FailureFor(m.MediaId) != null);
+            return ChatImageCache.IsGlobalKey(key) ? "" : key;
+        }
 
         // Pinned by a test: a refreshed link wins, then the resolver id while viable, then the url.
         internal static string MediaKeyFor(bool isVideo, string imageUrl, string mediaId, string freshUrl,
@@ -614,15 +682,12 @@ namespace KMHPatch.Features.Chat
 
         internal static float PreparedBlockHeight(string prepared, float viewW)
         {
-            if (ChatVideoPlayer.IsPlaying(prepared))
-            {
-                VideoPictureSize(viewW, out _, out float ph);
-                return ph + ChatVideoControls.BarHeight + 8f;
-            }
+            if (ChatVideoPlayer.IsPlaying(prepared)) return PlayingHeight(viewW);
             Texture2D still = ChatVideoPrepare.PictureFor(prepared);
-            if (still == null) return PlaceholderHeight;
-            PictureSize(still.width, still.height, viewW, out _, out float sh);
-            return sh + 4f + PlaceholderHeight;
+            float rows = ChatVideoPrepare.Busy(prepared) ? 2f * PlaceholderHeight : PlaceholderHeight;
+            if (still == null) return rows;
+            PreviewSize(still.width, still.height, viewW, out _, out float sh);
+            return sh + 4f + rows;
         }
 
         private static readonly ChatMessage WordsOnly = new ChatMessage();
@@ -631,8 +696,6 @@ namespace KMHPatch.Features.Chat
         // as a chat row does.
         internal static string PreparedLinkForWords(string watch, string file) => PreparedLinkFor(WordsOnly, watch, file);
 
-        // The one path for every channel on a server that converts: a server-chat or Discord video, a YouTube page
-        // once asked for (until then its preview and Play here button stay), or a file link in any line's text.
         // An empty Global Chat box takes back the words of a message Global did not take.
         internal static string WithFailedDraft(string input)
         {
@@ -641,16 +704,28 @@ namespace KMHPatch.Features.Chat
         }
 
         internal static string PreparedLinkFor(ChatMessage m, string watch, string file)
+            => ActiveLink(VideoFor(m, watch, file));
+
+        private static string ActiveLink((string Link, bool NeedsClick) video)
+            => !video.NeedsClick || ChatVideoPrepare.Started(video.Link) || ChatVideoPlayer.IsActive(video.Link)
+                ? video.Link : "";
+
+        // Keep watch previews and their buttons in place until the player requests conversion.
+        private static (string Link, bool NeedsClick) VideoFor(ChatMessage m, string watch, string file)
         {
-            if (m == null || !ChatVideoPrepare.Available) return "";
-            if (m.IsVideo && !string.IsNullOrEmpty(m.ImageUrl)) return ChatVideoPrepare.Handles(m.ImageUrl) ? m.ImageUrl : "";
-            if (!string.IsNullOrEmpty(watch) && ChatVideoPrepare.Handles(watch))
-                return string.IsNullOrEmpty(m.ImageUrl) || ChatVideoPrepare.Started(watch) || ChatVideoPlayer.IsActive(watch) ? watch : "";
-            if (!string.IsNullOrEmpty(m.ImageUrl) || string.IsNullOrEmpty(file)) return "";
-            return ChatVideoPrepare.Handles(file) ? file : "";
+            if (m == null || !ChatVideoPrepare.Available) return ("", false);
+            if (m.IsVideo && !string.IsNullOrEmpty(m.ImageUrl)) return (ChatVideoPrepare.Handles(m.ImageUrl) ? m.ImageUrl : "", false);
+            if (!string.IsNullOrEmpty(watch))
+            {
+                // Handles also accepts direct files. A watch page needs the actual YouTube capability.
+                if (ChatVideoPrepare.PlaysYouTube && ChatImageCache.IsWebMedia(watch) && ChatYouTube.VideoIdOf(watch).Length > 0)
+                    return (watch, GlobalWatch(m, watch) || !string.IsNullOrEmpty(m.ImageUrl));
+                if (watch == file) return ("", false);
+            }
+            return (string.IsNullOrEmpty(m.ImageUrl) && ChatVideoPrepare.Handles(file) ? file : "", false);
         }
 
-        private static void DrawPlayingVideo(Rect rect, string key, string from)
+        private static void DrawPlayingVideo(Rect rect, string key, bool converted)
         {
             VideoPictureSize(rect.width, out float vw, out float vh);
             Rect pic = new Rect(12f, rect.y + 2f, vw, vh);
@@ -667,7 +742,16 @@ namespace KMHPatch.Features.Chat
                 Text.Anchor = a;
             }
 
-            TooltipHandler.TipRegion(pic, from + "\n\n" + UI.KmhText.Get("KMH_VideoRow_Fullscreen", "Click to watch fullscreen."));
+            if (Mouse.IsOver(pic))
+            {
+                string from = converted
+                    ? UI.KmhText.Get("KMH_VideoRow_PlayingConverted", "Converted for your game by this server and playing from a copy on this computer.")
+                    : ChatYouTube.VideoIdOf(key).Length > 0
+                        ? UI.KmhText.Get("KMH_ChatP_PlayingLocal", "Sent by this server and playing from a local copy.")
+                        : UI.KmhText.Get("KMH_VideoRow_Streaming", "Streaming from {0}.", ChatImageCache.HostOf(key));
+                TooltipHandler.TipRegion(pic, from + "\n" + ChatVideoPlayer.ResolutionFor(key) + "\n\n"
+                    + UI.KmhText.Get("KMH_VideoRow_Fullscreen", "Click to watch fullscreen."));
+            }
             if (Widgets.ButtonInvisible(pic)) Dialog_KMHVideo.Open();
 
             float barW = Mathf.Clamp(Mathf.Max(vw, 440f), 120f, Mathf.Max(120f, rect.width - 24f));
@@ -676,26 +760,54 @@ namespace KMHPatch.Features.Chat
                 Dialog_KMHVideo.Open();
         }
 
+        // The status is informational. Only the labelled button discards an in-progress download.
+        private static bool DrawTransfer(Rect row, string status, bool canCancel, float progress)
+        {
+            bool cancel = false;
+            if (canCancel)
+            {
+                float width = Mathf.Min(96f, Mathf.Max(0f, row.width));
+                var button = new Rect(row.xMax - width, row.y, width, row.height);
+                cancel = Widgets.ButtonText(button, UI.KmhText.Get("KMH_Common_Cancel", "Cancel"));
+                row.width = Mathf.Max(0f, row.width - width - 6f);
+            }
+            if (row.width >= 24f)
+            {
+                DialogLayout.LabelTrunc(row, Muted(status), TextAnchor.MiddleLeft);
+                TooltipHandler.TipRegion(row, status);
+                if (progress >= 0f)
+                {
+                    var track = new Rect(row.x, row.yMax - 1f, row.width, 2f);
+                    Widgets.DrawBoxSolid(track, new Color(0f, 0f, 0f, 0.55f));
+                    track.width *= Mathf.Clamp01(progress);
+                    Widgets.DrawBoxSolid(track, UI.KmhTheme.Info);
+                }
+            }
+            return cancel;
+        }
+
         internal static void DrawPreparedBlock(Rect rect, string link, string mediaRef)
         {
             if (ChatVideoPlayer.IsPlaying(link))
             {
-                DrawPlayingVideo(rect, link, UI.KmhText.Get("KMH_VideoRow_PlayingConverted", "Converted for your game by this server and playing from a copy on this computer."));
+                DrawPlayingVideo(rect, link, converted: true);
                 return;
             }
 
             float y = rect.y;
+            bool busy = ChatVideoPrepare.Busy(link);
             Texture2D still = ChatVideoPrepare.PictureFor(link);
             if (still != null)
             {
-                PictureSize(still.width, still.height, rect.width, out float w, out float h);
+                PreviewSize(still.width, still.height, rect.width, out float w, out float h);
                 Rect pic = new Rect(12f, y + 2f, w, h);
                 GUI.DrawTexture(pic, still, ScaleMode.ScaleToFit);
                 double seconds = ChatVideoPrepare.SecondsFor(link);
                 TextAnchor a = Text.Anchor;
                 Text.Anchor = TextAnchor.MiddleCenter;
-                Widgets.Label(new Rect(pic.x, pic.center.y - 14f, pic.width, 28f),
-                              ChatVideoPlayer.IsPreparing(link) ? $"<color=white>{UI.KmhText.Get("KMH_VideoRow_Opening", "Opening…")}</color>" : "<color=white><b>▶</b></color>");
+                if (!busy)
+                    Widgets.Label(new Rect(pic.x, pic.center.y - 14f, pic.width, 28f),
+                                  ChatVideoPlayer.IsPreparing(link) ? $"<color=white>{UI.KmhText.Get("KMH_VideoRow_Opening", "Opening…")}</color>" : "<color=white><b>▶</b></color>");
                 if (seconds > 0)
                 {
                     Text.Anchor = TextAnchor.LowerRight;
@@ -704,7 +816,7 @@ namespace KMHPatch.Features.Chat
                     Widgets.Label(dur, $"<color=white>{ChatVideoPlayer.FormatTime(seconds)}</color>");
                 }
                 Text.Anchor = a;
-                if (Widgets.ButtonInvisible(pic)) ChatVideoPrepare.RequestPlay(link, mediaRef);
+                if (!busy && Widgets.ButtonInvisible(pic)) ChatVideoPrepare.RequestPlay(link, mediaRef);
                 y += h + 4f;
             }
 
@@ -719,6 +831,16 @@ namespace KMHPatch.Features.Chat
             }
 
             string status = ChatVideoPrepare.StatusFor(link);
+            if (busy)
+            {
+                DialogLayout.LabelTrunc(row,
+                    $"<color={UI.KmhTheme.Hex(UI.KmhTheme.Info)}>[{VideoTag}]</color>  {Muted(UI.KmhDisplayText.InertLine(name, 120))}");
+                TooltipHandler.TipRegion(row, UI.KmhDisplayText.InertLine(name, 120));
+                row.y += PlaceholderHeight;
+                if (DrawTransfer(row, status, ChatVideoPrepare.CanStop(link), ChatVideoPrepare.ProgressFor(link)))
+                    ChatVideoPrepare.Stop(link);
+                return;
+            }
             string played = ChatVideoPlayer.FailureFor(link);
             bool failed = ChatVideoPrepare.Failed(link) || played != null;
             if (failed)
@@ -743,26 +865,31 @@ namespace KMHPatch.Features.Chat
 
             string line = status ?? UI.KmhText.Get("KMH_VideoPrep_ClickToPlay", "Click to play");
             DialogLayout.LabelTrunc(row,
-                $"<color={UI.KmhTheme.Hex(UI.KmhTheme.Info)}>[{VideoTag}]</color>  <color=#A9AFB9>{UI.KmhDisplayText.Inert(name, 80)} · {line}</color>");
+                $"<color={UI.KmhTheme.Hex(UI.KmhTheme.Info)}>[{VideoTag}]</color>  <color=#A9AFB9>{line} · {UI.KmhDisplayText.InertLine(name, 80)}</color>");
             TooltipHandler.TipRegion(row, UI.KmhText.Get("KMH_VideoRow_ConvertedTip",
                 "Plays inside the game. This server fetches the video, converts it into a format your game plays and "
                 + "sends it on, so the site it came from never sees your IP address and you need no codecs or other programs.\n\n"
-                + "The first play downloads it to a temporary folder on this computer; watching again costs nothing. "
-                + "Mod options set how much is kept."));
-            if (Widgets.ButtonInvisible(row))
-            {
-                if (ChatVideoPrepare.CanStop(link)) ChatVideoPrepare.Stop(link);
-                else ChatVideoPrepare.RequestPlay(link, mediaRef);
-            }
+                + "Playback starts after the full download. Use Cancel to stop it. You can change video quality and cache size in Mod Options."));
+            if (Widgets.ButtonInvisible(row)) ChatVideoPrepare.RequestPlay(link, mediaRef);
+        }
+
+        private static void DrawGlobalBrowserVideo(Rect rect, string url)
+        {
+            if (!ChatImageCache.IsWebMedia(url)) return;
+            var button = new Rect(12f, rect.y, 92f, PlaceholderHeight - 2f);
+            if (Widgets.ButtonText(button, UI.KmhText.Get("KMH_VideoRow_Browser", "Browser"))) OpenExternally(url);
+            TooltipHandler.TipRegion(button, UI.KmhText.Get("KMH_VideoRow_BrowserTip",
+                "Opens it in your web browser, which leaves the game and tells that site your IP address."));
+            if (rect.width > button.xMax + 54f)
+                DialogLayout.LabelTrunc(new Rect(button.xMax + 6f, rect.y, rect.width - button.xMax - 18f, button.height),
+                    Muted(UI.KmhText.Get("KMH_ChatP_OpensBrowser", "{0} - opens in your browser", ChatImageCache.HostOf(url))));
         }
 
         private void DrawVideoBlock(Rect rect, string url)
         {
             if (ChatVideoPlayer.IsPlaying(url))
             {
-                DrawPlayingVideo(rect, url, ChatYouTube.VideoIdOf(url).Length > 0
-                    ? UI.KmhText.Get("KMH_ChatP_PlayingLocal", "Sent by this server and playing from a local copy.")
-                    : UI.KmhText.Get("KMH_VideoRow_Streaming", "Streaming from {0}.", ChatImageCache.HostOf(url)));
+                DrawPlayingVideo(rect, url, converted: false);
                 return;
             }
 
@@ -811,24 +938,15 @@ namespace KMHPatch.Features.Chat
         private static void Launch(string url)
         {
             try { Application.OpenURL(url); }
-            catch (Exception ex) { Diagnostics.KmhLog.Warn($"Chat video: could not open {url} - {ex.Message}"); }
+            catch (Exception ex) { Diagnostics.KmhLog.Warn($"Chat video: could not open link ({ex.GetType().Name})"); }
         }
 
-        private static string TipFor(ChatMessage m)
+        private static string TipFor(ChatMessage m, bool compacted)
         {
             // A compacted body hides the url, so the hover has to carry it or nobody can see where the media came from.
-            if (m != null && !string.IsNullOrEmpty(m.ImageUrl))
-            {
-                ChatMediaLabel.DisplayBody(m.Body, m.ImageUrl, out bool wasCompacted);
-                if (wasCompacted)
-                {
-                    string where = UI.KmhText.Get("KMH_ChatP_MediaFrom", "Media from {0}", ChatImageCache.HostOf(m.ImageUrl)) + "\n\n" + m.Body;
-                    return m.FromDiscord ? where + "\n\n" + DiscordTip(m) : where;
-                }
-            }
-
-            if (m == null || !m.FromDiscord) return null;
-            return DiscordTip(m);
+            if (!compacted) return m.FromDiscord ? DiscordTip(m) : null;
+            string where = UI.KmhText.Get("KMH_ChatP_MediaFrom", "Media from {0}", ChatImageCache.HostOf(m.ImageUrl)) + "\n\n" + m.Body;
+            return m.FromDiscord ? where + "\n\n" + DiscordTip(m) : where;
         }
 
         internal const string OfficialDiscord = "Discord";
@@ -944,6 +1062,9 @@ namespace KMHPatch.Features.Chat
             // Global Chat acts on the sender's Global account; a same-named player here is someone else.
             KmhPlayerMenu.Target who = KmhPlayerMenu.TargetFor(m, _channel);
             List<FloatMenuOption> opts = KmhPlayerMenu.Options(who);
+            if (ChatChannels.IsGlobal(m.Channel) && !string.IsNullOrEmpty(m.ImageUrl) && !string.IsNullOrWhiteSpace(m.Body))
+                opts.Add(new FloatMenuOption(UI.KmhText.Get("KMH_ChatP_CopyMessage", "Copy message"),
+                    () => KMHPatch.Dialogs.Dialog_KMHAccount.CopyToClipboard(m.Body, UI.KmhText.Get("KMH_Browser_Copied", "Copied to clipboard."))));
             // Visibility only (the server re-checks removals); Global Chat lines belong to Global, not this server's staff.
             if (!ChatChannels.IsGlobal(_channel) && (EnforcementCache.IsAdmin || Identity.KmhStaff.CanModerate(KmhSession.Me)))
                 opts.Add(new FloatMenuOption(UI.KmhText.Get("KMH_ChatP_RemoveStaff", "Remove message (staff)"), () => ChatHandler.TryRemove(_channel, m.Id)));

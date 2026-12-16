@@ -131,7 +131,7 @@ You need a Colony Nexus account, signed in with Steam, to play on a Colony Nexus
 - **Preparing to join a server.** The mod may look up Workshop item details on Steam (item ids only) and the RimWorld Together release list on GitHub.
 - **Discord status.** It is on by default and is shown only to people who can see your Discord status. It shows what you are doing and on which server, with no names, items or amounts. Turn it off in Mod settings, **Discord status**.
 - **Steam "join game".** On a listed Colony Nexus server without a password, Steam friends can see a "join" option. Turning off Discord status turns this off too.
-- **Chat images.** These load automatically from the host named in chat, which sees your IP address. Turn it off in Mod settings, **Load chat images automatically**.
+- **Chat images.** You can turn off **Load chat images automatically** in Mod settings. Direct Server Chat image loads reveal your IP address to the image host. Images prepared by the server or by Global use that service's address instead.
 
 ### On a Colony Nexus server
 
@@ -210,7 +210,9 @@ You sign in with **Link Steam** in the Account window. Colony Nexus Global then 
 **Official Global Chat relay to Discord.** Once we switch it on, Global relays Global Chat to and from one fixed channel on the official Colony Nexus Discord server; no server owner can point it elsewhere.
 
 - **Global Chat to Discord:** each line's Colony Nexus username and text. Mentions, formatting and link previews are turned off. It is readable by everyone who can read that channel, under Discord's own rules and retention.
-- **Discord to Global Chat:** a member's display name and text, and pictures or videos as Discord links, which stop working after about a day. A member who linked their Colony Nexus account appears as that account; anyone else is marked as an unverified Discord member. Bots and webhooks are never relayed. These lines are kept like any Global Chat line, with a record of which Discord message each came from so it is relayed only once.
+- **Discord to Global Chat** carries a member's display name, text, links, and one selected preview. Global stores the preview type, source link and suppression choice with the chat message. Linked members appear under their Colony Nexus account. Other Discord members have an unverified label. Bots and webhooks are excluded. Global records the original Discord message ID to prevent duplicates and renew expired image attachments.
+- **Global images and animations** load through your signed-in Global session. Global checks your access and fetches allowed files on your behalf. It caches successful results in memory for up to 20 minutes. The original signed Discord URL may still be part of the chat message.
+- **Playing video in Global** sends the selected video link to your connected game server for preparation. The client keeps a local copy according to your video cache settings. Opening a link in a browser contacts that site directly.
 - Lines are paced to Discord's limits. After a pause or outage, only lines from the last 15 minutes are carried across; older ones are not. Deleting a line on one side does not delete it on the other.
 
 **Website.** It uses only the cookies needed to keep you signed in. It loads no analytics, no third-party scripts and no third-party fonts.

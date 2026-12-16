@@ -38,6 +38,14 @@ namespace KMHPatch.Items
         // -1 when not rottable; re-applied on withdraw so freshness survives the trip.
         [JsonProperty("rot_progress_ticks")] public long RotProgressTicks { get; set; } = -1;
 
+        // Shallow copy for read-only pickers. Only the displayed count changes.
+        internal KmhThingPayload WithDisplayCount(int count)
+        {
+            var copy = (KmhThingPayload)MemberwiseClone();
+            copy.StackCount = count;
+            return copy;
+        }
+
         // Set by the server on what it shows; never sent back with a deposit.
         [JsonProperty("facts", NullValueHandling = NullValueHandling.Ignore)] public KmhItemFacts Facts { get; set; }
     }

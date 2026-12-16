@@ -161,15 +161,17 @@ namespace KMHPatch.Features.Guilds
         public static bool TryWithdrawGuildItem(string itemKey, int qty)
             => SendGuildItemWithdraw("item_def_name", itemKey, qty);
 
-        public static bool TryWithdrawGuildPayload(string fingerprint, int qty)
-            => SendGuildItemWithdraw("fingerprint", fingerprint, qty);
+        public static bool TryWithdrawGuildPayload(string fingerprint, int qty, string defName = null)
+            => SendGuildItemWithdraw("fingerprint", fingerprint, qty, defName);
 
-        private static bool SendGuildItemWithdraw(string field, string value, int qty)
+        private static bool SendGuildItemWithdraw(string field, string value, int qty, string defName = null)
         {
             if (string.IsNullOrEmpty(value)) { KmhNotifications.Rejected(UI.KmhText.Get("KMH_TreasuryC_ItemMissing", "Item is missing")); return false; }
             if (qty <= 0) { KmhNotifications.Rejected(UI.KmhText.Get("KMH_TreasuryC_QtyPositive", "Quantity must be greater than 0")); return false; }
+            var fields = new System.Collections.Generic.Dictionary<string, object> { { field, value }, { "qty", qty } };
+            if (!string.IsNullOrEmpty(defName)) fields["stack_limit_hint"] = UI.ColonyGoods.Def(defName)?.stackLimit ?? 1;
             return SendOnce($"guild.withdraw_item|{value}|{qty}", KmhProtocol.Kind.GuildWithdrawItem,
-                Treasury.EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object> { { field, value }, { "qty", qty } }));
+                Treasury.EconomyCtx.With(fields));
         }
 
         public static bool TryTransferOwner(string username)

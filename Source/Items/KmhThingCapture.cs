@@ -1,7 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Xml;
+using System.Xml.Linq;
 using KMHPatch.Diagnostics;
 using KMHPatch.UI;
 using RimWorld;
@@ -15,14 +18,22 @@ namespace KMHPatch.Items
         // A def whose full state is exactly def+count: plain stackables with no quality/rot/biocode/comp identity. Food
         // that never rots (kibble) still lists its ingredients, which a bare count would drop.
         public static bool IsSimple(ThingDef d)
+            => IsFungible(d) && !d.HasComp(typeof(CompRottable)) && !d.HasComp(typeof(CompIngredients));
+
+        // A count cannot restore the source list on skulls or the dissolution timer on wastepacks.
+        internal static bool RequiresExactState(ThingDef d)
+            => d != null && (d.HasComp(typeof(CompHasSources)) || d.HasComp(typeof(CompHasPawnSources))
+                             || d.HasComp(typeof(CompDissolution)));
+
+        // Pawn references would point into a different save on delivery. A wastepack's
+        // native SplitOff also leaves the detached part with a fresh dissolution timer.
+        internal static string StorageRefusal(Thing thing, int take)
         {
-            if (d == null || d.category != ThingCategory.Item) return false;
-            if (d.stackLimit <= 1) return false;
-            if (d.IsApparel || d.IsWeapon) return false;
-            if (typeof(MinifiedThing).IsAssignableFrom(d.thingClass)) return false;
-            if (d.HasComp(typeof(CompQuality)) || d.HasComp(typeof(CompRottable)) || d.HasComp(typeof(CompBiocodable))
-                || d.HasComp(typeof(CompArt)) || d.HasComp(typeof(CompBladelinkWeapon)) || d.HasComp(typeof(CompIngredients))) return false;
-            return true;
+            if (thing.TryGetComp<CompHasPawnSources>()?.pawnSources?.Count > 0)
+                return KmhText.Get("KMH_Item_PawnSources", "This item is linked to a pawn in this save and cannot be deposited.");
+            if (take < thing.stackCount && thing.def.HasComp(typeof(CompDissolution)))
+                return KmhText.Get("KMH_Item_Dissolution", "Deposit whole stacks to preserve their dissolution timers.");
+            return null;
         }
 
         // Sets the Mergeable flag only; it never changes what is captured, so nothing is stripped.
@@ -30,7 +41,7 @@ namespace KMHPatch.Items
         {
             if (d == null || d.category != ThingCategory.Item) return false;
             if (d.stackLimit <= 1) return false;
-            if (d.IsApparel || d.IsWeapon) return false;
+            if (d.IsApparel || d.IsWeapon || RequiresExactState(d)) return false;
             if (typeof(MinifiedThing).IsAssignableFrom(d.thingClass)) return false;
             if (d.HasComp(typeof(CompQuality)) || d.HasComp(typeof(CompBiocodable))
                 || d.HasComp(typeof(CompArt)) || d.HasComp(typeof(CompBladelinkWeapon))) return false;
@@ -44,6 +55,8 @@ namespace KMHPatch.Items
             if (thing.def.category != ThingCategory.Item) return false;
             if (thing.def.stackLimit <= 1) return false;
             if (typeof(MinifiedThing).IsAssignableFrom(thing.def.thingClass)) return false;
+            // A server-side split copies the same XML to both grants, duplicating source identities.
+            if (RequiresExactState(thing.def)) return false;
             return thing.stackCount > 1;
         }
 
@@ -51,7 +64,8 @@ namespace KMHPatch.Items
         {
             if (thing == null) return null;
             // Returning null aborts the all-or-nothing caller, so an unsafe type keeps every item in the colony.
-            if (!KmhItemSafety.CanKmhHandleThing(thing, KmhItemContext.Store, out string block))
+            if (!KmhItemSafety.CanKmhHandleThing(thing, KmhItemContext.Store, out string block)
+                || (block = StorageRefusal(thing, thing.stackCount)) != null)
             {
                 KmhLog.Warn($"KMH: refused to capture '{thing.def?.defName}' - {block}");
                 return null;
@@ -90,11 +104,9 @@ namespace KMHPatch.Items
                     p.ScribeXml = xml;
                     p.Fidelity  = KmhThingPayload.FidelityFull;
                 }
-                // Without the blob there is nothing to restore but an empty crate, so refuse rather than degrade.
-                else if (thing is MinifiedThing)
+                else if (thing is MinifiedThing || RequiresExactState(thing.def))
                 {
-                    KmhLog.Warn($"KMH: refused to capture minified '{thing.def?.defName}' - its full state could not be written, "
-                              + "and a partial copy would restore as an empty crate.");
+                    KmhLog.Warn($"KMH: refused to capture '{thing.def?.defName}' without its required saved state.");
                     return null;
                 }
                 else
@@ -111,7 +123,8 @@ namespace KMHPatch.Items
         public static Thing Restore(KmhThingPayload p)
         {
             if (p == null) return null;
-            if (!KmhItemSafety.IsDeliverable(ColonyGoods.Def(p.DefName)))
+            ThingDef def = ColonyGoods.Def(p.DefName);
+            if (!KmhItemSafety.IsDeliverable(def))
             {
                 KmhLog.Warn($"KMH: refused to restore '{p.DefName}' - it is not an item.");
                 return null;
@@ -127,10 +140,10 @@ namespace KMHPatch.Items
                     if (p.Mergeable) ApplyAveragedWear(t, p);
                     return t;
                 }
+                if (RequiresExactState(def)) return null;
                 KmhLog.Warn($"KMH: exact item restore failed for {p.DefName}; rebuilding from captured state (some detail may be lost).");
             }
 
-            ThingDef def = ColonyGoods.Def(p.DefName);
             if (def == null) { KmhLog.Warn($"KMH: cannot restore unknown item '{p.DefName}'."); return null; }
             // The metadata rebuild below cannot reconstruct an inner building; an empty crate reads as a loss.
             if (KmhItemSafety.IsMinifiedDef(def))
@@ -202,12 +215,11 @@ namespace KMHPatch.Items
                 && string.Equals(a.StuffDefName ?? "", b.StuffDefName ?? "", StringComparison.OrdinalIgnoreCase)
                 && a.Quality == b.Quality
                 && a.Tainted == b.Tainted
+                && a.MaxHitPoints == b.MaxHitPoints
+                && a.SchemaVersion == b.SchemaVersion && a.Legacy == b.Legacy && a.Fidelity == b.Fidelity
+                && (long)a.StackCount + b.StackCount <= int.MaxValue
                 && SameMergeState(a.ScribeXml, b.ScribeXml);
         }
-
-        // As the server's rule: what a merge sums or averages (count, health, rot) and what only places or times a stack.
-        private static readonly System.Text.RegularExpressions.Regex PerStackElement = new System.Text.RegularExpressions.Regex(
-            @"<(id|pos|rot|map|stackCount|health|rotProg|forbidden|spawnedTick|despawnedTick|tickDelta|beenRevealed)>[^<]*</\1>", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
         // Once per blob: compared afresh, every stack re-read every other, quadratic in a big deposit. A capture's blobs
         // die with it, so the stripped text is kept as is; the server hashes it because its vault blobs stay.
@@ -221,7 +233,51 @@ namespace KMHPatch.Items
             return ReferenceEquals(a, b) || MergeStates.GetValue(a, MergeStateOf) == MergeStates.GetValue(b, MergeStateOf);
         }
 
-        private static string MergeStateOf(string xml) => PerStackElement.Replace(xml, "");
+        // Match the addon's merge comparison. Only the outer stack's scalar fields can be
+        // averaged or discarded. In a nested item even an "id" or "health" is significant.
+        private static string MergeStateOf(string xml)
+        {
+            try
+            {
+                var settings = new XmlReaderSettings
+                {
+                    DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+                    IgnoreComments = true, MaxCharactersInDocument = 4L * 1024 * 1024,
+                };
+                XDocument doc;
+                using (var reader = XmlReader.Create(new System.IO.StringReader(xml), settings))
+                    doc = XDocument.Load(reader);
+                XElement root = doc.Root;
+                if (root == null || root.Elements("t").Skip(1).Any()) return "raw:" + xml;
+                foreach (XElement e in root.DescendantsAndSelf())
+                    if (e.Name.Namespace != XNamespace.None || e.Attributes().Any(a => a.IsNamespaceDeclaration || a.Name.Namespace != XNamespace.None))
+                        return "raw:" + xml;
+
+                XElement item = root;
+                if (root.Name != "thing")
+                {
+                    if ((root.Name != "kmhthing" && root.Name != "savegame") || root.Elements().Skip(1).Any())
+                        return "raw:" + xml;
+                    item = root.Element("t");
+                }
+                if (item == null || item.Elements("def").Count() != 1 || string.IsNullOrWhiteSpace((string)item.Element("def")))
+                    return "raw:" + xml;
+                // Match the server's indentation rule without changing text-only fields or CDATA.
+                foreach (XElement parent in root.DescendantsAndSelf())
+                    if (parent.HasElements && !parent.Nodes().OfType<XText>()
+                        .Any(n => n is XCData || !string.IsNullOrWhiteSpace(n.Value)))
+                        foreach (XText text in parent.Nodes().OfType<XText>().ToList()) text.Remove();
+                foreach (XElement field in item.Elements().ToList())
+                {
+                    if (field.HasAttributes || field.HasElements) continue;
+                    if (field.Name.LocalName is "id" or "pos" or "rot" or "map" or "stackCount" or "health"
+                        or "rotProg" or "forbidden" or "spawnedTick" or "despawnedTick" or "tickDelta"
+                        or "beenRevealed" or "seenByPlayer") field.Remove();
+                }
+                return "xml:" + root.ToString(SaveOptions.DisableFormatting);
+            }
+            catch (XmlException) { return "raw:" + xml; }
+        }
 
         // Weight-averaged by count, so a merged stack is neither refreshed nor over-rotted.
         private static void MergeFungible(KmhThingPayload target, KmhThingPayload incoming)
