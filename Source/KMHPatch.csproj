@@ -13,15 +13,15 @@
     <RootNamespace>KMHPatch</RootNamespace>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
-    <Version>1.4.0.2</Version>
-    <InformationalVersion>1.4.0.2+rel-317</InformationalVersion>
+    <Version>1.4.1</Version>
+    <InformationalVersion>1.4.1+rel-318</InformationalVersion>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <!-- Shipped binaries name no folder on the machine that built them. -->
     <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
     <EnableSourceLink>false</EnableSourceLink>
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
-    <AssemblyVersion>1.4.0.2</AssemblyVersion>
-    <FileVersion>1.4.0.2</FileVersion>
+    <AssemblyVersion>1.4.1</AssemblyVersion>
+    <FileVersion>1.4.1</FileVersion>
 
     <OutputPath>..\1.6\KMHLib</OutputPath>
     <IntermediateOutputPath>obj\$(RwtFlavor)\$(Configuration)\</IntermediateOutputPath>
@@ -94,11 +94,18 @@
 
   <!-- Sibling projects live under Source/ - keep their sources out of this build. -->
   <ItemGroup>
-    <Compile          Remove="KMH.Sdk.Client\**\*.cs;Loader\**\*.cs" />
-    <Content          Remove="KMH.Sdk.Client\**;Loader\**" />
-    <EmbeddedResource Remove="KMH.Sdk.Client\**;Loader\**" />
-    <None             Remove="KMH.Sdk.Client\**;Loader\**" />
+    <Compile          Remove="KMH.Sdk.Client\**\*.cs;Loader\**\*.cs;RwtFixes\**\*.cs" />
+    <Content          Remove="KMH.Sdk.Client\**;Loader\**;RwtFixes\**" />
+    <EmbeddedResource Remove="KMH.Sdk.Client\**;Loader\**;RwtFixes\**" />
+    <EmbeddedResource Condition="'$(RwtFlavor)' == 'RT'" Include="RwtFixes\bin\KMHPatch.RwtFixes.dll" LogicalName="KMHPatch.RwtFixes.dll" />
+    <None             Remove="KMH.Sdk.Client\**;Loader\**;RwtFixes\**" />
   </ItemGroup>
+
+  <!-- The repairs for RWT itself need its newer types, so they build on their own first and travel inside the RT payload. -->
+  <Target Name="BuildRwtFixes" BeforeTargets="PrepareForBuild" Condition="'$(RwtFlavor)' == 'RT'">
+    <MSBuild Projects="RwtFixes\RwtFixes.csproj" Targets="Restore" Properties="Configuration=Release;KmhRestore=1" RemoveProperties="RwtFlavor;OutputPath;OutDir;RwtAssembliesPath" />
+    <MSBuild Projects="RwtFixes\RwtFixes.csproj" Targets="Build" Properties="Configuration=Release" RemoveProperties="RwtFlavor;OutputPath;OutDir;RwtAssembliesPath" />
+  </Target>
 
   <!-- RWT references, Private=False: players resolve them against their own
        Workshop copy at runtime; nothing of RWT's is redistributed. -->

@@ -15,7 +15,7 @@ namespace KMHPatch.Features.Catalog
         // Shared with every other catalog pusher, so one of them cannot quietly lose the re-push throttle.
         internal const string GuardKind = "item-labels";
 
-        internal const string KindLabels = "labels", KindValues = "values", KindConditions = "conditions";
+        internal const string KindLabels = "labels", KindValues = "values", KindConditions = "conditions", KindPrices = "prices";
 
         // From the hello: "kind:fingerprint" for catalogs the server already took whole. Null from an older server.
         private static HashSet<string> _serverHas;
@@ -72,7 +72,7 @@ namespace KMHPatch.Features.Catalog
                 return true;   // report success so the session's push guard latches and won't retry over chat
             }
 
-            Dictionary<string, string> labels = BuildCatalog(out int discovered, out Dictionary<string, long> values, out HashSet<string> fungible);
+            Dictionary<string, string> labels = BuildCatalog(out int discovered, out Dictionary<string, long> values, out Dictionary<string, long> prices, out HashSet<string> fungible);
             if (labels.Count == 0)
             {
                 KmhLog.Warn("ItemLabels: no items resolved from DefDatabase, skipping push");
@@ -93,6 +93,12 @@ namespace KMHPatch.Features.Catalog
             if (values.Count > 0 && !ServerHas(KindValues, fpValues)
                 && !SendChunkedComplete(KmhProtocol.Kind.ItemValues, ToStr(values), forValues: true, fpValues))
                 return false;
+            if (prices.Count > 0 && KmhCapabilities.Has(KmhCapabilities.ItemPrices))
+            {
+                string fpPrices = FingerprintOf(AsText(prices), null);
+                if (!ServerHas(KindPrices, fpPrices)
+                    && !SendChunkedComplete(KmhProtocol.Kind.ItemPrices, ToStr(prices), forValues: true, fpPrices)) return false;
+            }
             if (!PushConditionDefs()) return false;
 
             CatalogPushGuard.MarkSent(GuardKind, endpoint);
@@ -160,12 +166,13 @@ namespace KMHPatch.Features.Catalog
         }
 
         // Deliberately uncapped: chunking handles size, so the full modpack catalog reaches the server.
-        private static Dictionary<string, string> BuildCatalog(out int discovered, out Dictionary<string, long> values, out HashSet<string> fungible)
+        private static Dictionary<string, string> BuildCatalog(out int discovered, out Dictionary<string, long> values, out Dictionary<string, long> prices, out HashSet<string> fungible)
         {
             discovered = 0;
             Dictionary<string, string> result = new Dictionary<string, string>(
                 System.StringComparer.OrdinalIgnoreCase);
             values = new Dictionary<string, long>(System.StringComparer.OrdinalIgnoreCase);
+            prices = new Dictionary<string, long>(System.StringComparer.OrdinalIgnoreCase);
             fungible = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -180,8 +187,13 @@ namespace KMHPatch.Features.Catalog
                     if (string.Equals(label, defName, System.StringComparison.Ordinal)) continue;
                     result[defName] = label;
                     ThingDef def = DefDatabase<ThingDef>.GetNamedSilentFail(defName);
-                    if (def != null && def.BaseMarketValue > 0f)
-                        values[defName] = (long)System.Math.Round(def.BaseMarketValue);
+                    if (def != null)
+                    {
+                        long whole = (long)System.Math.Round(def.BaseMarketValue), milli = (long)System.Math.Round(def.BaseMarketValue * 1000.0);
+                        if (def.BaseMarketValue > 0f) values[defName] = whole;
+                        // Only where the whole number is wrong: raw food under a silver, a chunk worth nothing.
+                        if (milli >= 0 && (whole <= 0 || milli != whole * 1000)) prices[defName] = milli;
+                    }
                     // Vouch fungibility so the server can consolidate legacy (pre-mergeable-flag) treasury payloads.
                     if (def != null && Items.KmhThingCapture.IsFungible(def)) fungible.Add(defName);
                 }

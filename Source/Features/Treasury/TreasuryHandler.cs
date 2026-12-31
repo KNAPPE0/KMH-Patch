@@ -263,6 +263,17 @@ namespace KMHPatch.Features.Treasury
                 KmhOpId.For($"treasury.withdraw_item|{fingerprint}|{qty}")));
         }
 
+        public static bool TryDiscard(string itemDefName, string fingerprint, int qty)
+        {
+            if (qty <= 0) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_QtyPositive", "Quantity must be greater than 0")); return false; }
+            string item = string.IsNullOrEmpty(fingerprint) ? itemDefName : fingerprint;
+            if (string.IsNullOrEmpty(item)) { KmhNotifications.Rejected(KmhText.Get("KMH_TreasuryC_ItemMissing", "Item is missing")); return false; }
+            return KmhNotifications.AfterSend(KmhDispatcher.Send(KmhProtocol.Kind.TreasuryDiscardItem,
+                EconomyCtx.With(new System.Collections.Generic.Dictionary<string, object>
+                    { { "item_def_name", itemDefName ?? "" }, { "fingerprint", fingerprint ?? "" }, { "qty", qty } }),
+                KmhOpId.For($"treasury.discard_item|{item}|{qty}")));
+        }
+
         // Deferred to the main thread: handlers run on the network thread and spawning mutates game state.
         private static void OnGrant(KmhEnvelope env)
         {

@@ -14,6 +14,9 @@ namespace KMHPatch.Extensibility
         private static readonly List<LoadedExtension> _loaded = new List<LoadedExtension>();
         public static IReadOnlyList<LoadedExtension> Loaded => _loaded;
 
+        // Handed out on their own before this release; run beside the built-in ones they would do everything twice.
+        internal static readonly string[] BuiltIn = { "RwtSaveFix", "RwtJoinFix", "RwtClientFixes" };
+
         public static void DiscoverAndLoad()
         {
             try
@@ -27,6 +30,11 @@ namespace KMHPatch.Extensibility
                 {
                     if (asm == self || asm == sdk)                       continue;
                     if (asm.IsDynamic || asm.GlobalAssemblyCache)        continue;
+                    if (Array.IndexOf(BuiltIn, asm.GetName().Name) >= 0)
+                    {
+                        KmhLog.Info($"Extensions: '{asm.GetName().Name}' is part of Colony Nexus now and was left out.");
+                        continue;
+                    }
 
                     // Skips GetTypes() on the ~150 assemblies a typical load carries.
                     bool refsSdk = false;

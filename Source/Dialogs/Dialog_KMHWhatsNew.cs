@@ -19,17 +19,14 @@ namespace KMHPatch.Dialogs
         // This release only; each line is something a player can see or do.
         internal static string[] Highlights() => new[]
         {
-            KmhText.Get("KMH_WhatsNew_Stacks", "Treasury, guild vault and market rows now combine stacks RimWorld would stack: five stacks of 75 wood show as one row of 375. Items that differ in material, quality, ingredients or mod content stay apart."),
-            KmhText.Get("KMH_WhatsNew_Amount", "Choose exactly how many to withdraw or buy: drag, use the arrows (with RimWorld's Shift and Ctrl multipliers) or type a number. Click i to see an item's real stock, stack limit, condition, seller and unit price."),
-            KmhText.Get("KMH_WhatsNew_ExactBuy", "A market purchase on a v1.4.0.2 server buys exactly the amount and price you chose. If the listing changed, nothing is charged and the market refreshes. Older servers may fill a smaller amount, and the buy window says so."),
-            KmhText.Get("KMH_WhatsNew_Preview", "Global Chat can show images, animated GIFs and supported Discord attachments. Click an image to zoom or see it at 1:1. Choose your preview size in Mod settings. Global Chat media needs Colony Nexus Global rel-314 or later."),
-            KmhText.Get("KMH_WhatsNew_DevMark", "The Colony Nexus developer now carries a gold shield and a gold name in Global Chat and on official servers. Only Colony Nexus Global can grant it, checked against the account's Steam sign-in, so nobody can copy it with a name."),
-            KmhText.Get("KMH_WhatsNew_Quality", "Videos use the best available quality by default. Set a lower limit to save data. In-game playback needs a connected server with video support."),
-            KmhText.Get("KMH_WhatsNew_Download", "Track or cancel video downloads in chat. Playback starts when the download finishes. Hover over a playing video to see its resolution."),
-            KmhText.Get("KMH_WhatsNew_ServerVersion", "The dashboard now shows the full version reported by the server. Hover over the version to see both build tags."),
-            KmhText.Get("KMH_WhatsNew_ClientProtocol", "Client v{0} uses protocol v{1}. It works on v1.4.0.1 rel-310 and v1.4.0.2 rel-317 servers; a v1.4.0.2 server needs this version.", KmhProtocol.DisplayVersion, KmhProtocol.CurrentVersion),
-            KmhText.Get("KMH_WhatsNew_Auth_SignIn", "Colony Nexus servers now admit only players signed in with Steam. Sign in once under Account & links and Colony Nexus keeps you signed in on this PC. Single-player RimWorld is not affected."),
-            KmhText.Get("KMH_WhatsNew_Auth_Session", "While you play on a Colony Nexus server, your game confirms your session to Colony Nexus Global, so player counts and rankings show real players. Hiding your online status from friends does not turn this off; PRIVACY.md lists what is sent."),
+            KmhText.Get("KMH_WhatsNew_Trades", "Trades and gifts can carry colonists, prisoners and animals. They arrive without ties to the other world, and a trade is all or nothing: if it is called off, both sides get their own things back. Both players and the server need v1.4.1."),
+            KmhText.Get("KMH_WhatsNew_Chunks", "Stone chunks and other single items share one row in the treasury. With Discard items you can destroy what you no longer want in your vault (v1.4.1 server)."),
+            KmhText.Get("KMH_WhatsNew_Underground", "Deposits and deliveries also work in the underground of your colony when you store goods there. With only a caravan and no colony, the treasury uses that caravan."),
+            KmhText.Get("KMH_WhatsNew_Joining", "Large colonies finish downloading on slow connections. If the connection ends while your colony loads, you return to the menu with the reason."),
+            KmhText.Get("KMH_WhatsNew_World", "New players get exactly the planet the host made, also with mods that change how a world is created. This needs a world created with v1.4.1."),
+            KmhText.Get("KMH_WhatsNew_Saves", "A save that could not be written completely never replaces your last good one."),
+            KmhText.Get("KMH_WhatsNew_Repairs", "Works with RimWorld Together 26.12.31.1, 26.11.21.1 and 26.10.15.1, and repairs several of its errors: lost gifts, aid, market goods and more. Use the same RimWorld Together release as the server."),
+            KmhText.Get("KMH_WhatsNew_ClientProtocol", "Client v{0} uses protocol v{1}. It works on servers from v1.4.0.1 rel-310 on; a v1.4.1 server needs this version.", KmhProtocol.DisplayVersion, KmhProtocol.CurrentVersion),
         };
 
         // Chained on close rather than opened together, or all three popups stack on the main menu.
@@ -71,7 +68,7 @@ namespace KMHPatch.Dialogs
             Widgets.DrawLineHorizontal(0f, y, rect.width);
             y += 10f;
 
-            string subtitle = KmhText.Get("KMH_WhatsNew_ChatTitle", "{0} · Trading, chat media and server versions", KmhProtocol.UiBuildTag);
+            string subtitle = KmhText.Get("KMH_WhatsNew_ChatTitle", "{0} · Trading, treasury, joining and worlds", KmhProtocol.UiBuildTag);
             Text.Font = GameFont.Small;
             Text.Anchor = TextAnchor.UpperCenter;
             float subH = Text.CalcHeight(subtitle, rect.width);

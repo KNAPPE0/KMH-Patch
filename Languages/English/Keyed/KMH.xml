@@ -1052,18 +1052,15 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
 
   <!-- What's New -->
   <KMH_WhatsNew_Title>What's new in {0} v{1}</KMH_WhatsNew_Title>
-  <KMH_WhatsNew_ChatTitle>{0} · Trading, chat media and server versions</KMH_WhatsNew_ChatTitle>
-  <KMH_WhatsNew_Stacks>Treasury, guild vault and market rows now combine stacks RimWorld would stack: five stacks of 75 wood show as one row of 375. Items that differ in material, quality, ingredients or mod content stay apart.</KMH_WhatsNew_Stacks>
-  <KMH_WhatsNew_Amount>Choose exactly how many to withdraw or buy: drag, use the arrows (with RimWorld's Shift and Ctrl multipliers) or type a number. Click i to see an item's real stock, stack limit, condition, seller and unit price.</KMH_WhatsNew_Amount>
-  <KMH_WhatsNew_ExactBuy>A market purchase on a v1.4.0.2 server buys exactly the amount and price you chose. If the listing changed, nothing is charged and the market refreshes. Older servers may fill a smaller amount, and the buy window says so.</KMH_WhatsNew_ExactBuy>
-  <KMH_WhatsNew_Preview>Global Chat can show images, animated GIFs and supported Discord attachments. Click an image to zoom or see it at 1:1. Choose your preview size in Mod settings. Global Chat media needs Colony Nexus Global rel-314 or later.</KMH_WhatsNew_Preview>
-  <KMH_WhatsNew_DevMark>The Colony Nexus developer now carries a gold shield and a gold name in Global Chat and on official servers. Only Colony Nexus Global can grant it, checked against the account's Steam sign-in, so nobody can copy it with a name.</KMH_WhatsNew_DevMark>
-  <KMH_WhatsNew_Quality>Videos use the best available quality by default. Set a lower limit to save data. In-game playback needs a connected server with video support.</KMH_WhatsNew_Quality>
-  <KMH_WhatsNew_Download>Track or cancel video downloads in chat. Playback starts when the download finishes. Hover over a playing video to see its resolution.</KMH_WhatsNew_Download>
-  <KMH_WhatsNew_ServerVersion>The dashboard now shows the full version reported by the server. Hover over the version to see both build tags.</KMH_WhatsNew_ServerVersion>
-  <KMH_WhatsNew_ClientProtocol>Client v{0} uses protocol v{1}. It works on v1.4.0.1 rel-310 and v1.4.0.2 rel-317 servers; a v1.4.0.2 server needs this version.</KMH_WhatsNew_ClientProtocol>
-  <KMH_WhatsNew_Auth_SignIn>Colony Nexus servers now admit only players signed in with Steam. Sign in once under Account &amp; links and Colony Nexus keeps you signed in on this PC. Single-player RimWorld is not affected.</KMH_WhatsNew_Auth_SignIn>
-  <KMH_WhatsNew_Auth_Session>While you play on a Colony Nexus server, your game confirms your session to Colony Nexus Global, so player counts and rankings show real players. Hiding your online status from friends does not turn this off; PRIVACY.md lists what is sent.</KMH_WhatsNew_Auth_Session>
+  <KMH_WhatsNew_ChatTitle>{0} · Trading, treasury, joining and worlds</KMH_WhatsNew_ChatTitle>
+  <KMH_WhatsNew_Trades>Trades and gifts can carry colonists, prisoners and animals. They arrive without ties to the other world, and a trade is all or nothing: if it is called off, both sides get their own things back. Both players and the server need v1.4.1.</KMH_WhatsNew_Trades>
+  <KMH_WhatsNew_Chunks>Stone chunks and other single items share one row in the treasury. With Discard items you can destroy what you no longer want in your vault (v1.4.1 server).</KMH_WhatsNew_Chunks>
+  <KMH_WhatsNew_Underground>Deposits and deliveries also work in the underground of your colony when you store goods there. With only a caravan and no colony, the treasury uses that caravan.</KMH_WhatsNew_Underground>
+  <KMH_WhatsNew_Joining>Large colonies finish downloading on slow connections. If the connection ends while your colony loads, you return to the menu with the reason.</KMH_WhatsNew_Joining>
+  <KMH_WhatsNew_World>New players get exactly the planet the host made, also with mods that change how a world is created. This needs a world created with v1.4.1.</KMH_WhatsNew_World>
+  <KMH_WhatsNew_Saves>A save that could not be written completely never replaces your last good one.</KMH_WhatsNew_Saves>
+  <KMH_WhatsNew_Repairs>Works with RimWorld Together 26.12.31.1, 26.11.21.1 and 26.10.15.1, and repairs several of its errors: lost gifts, aid, market goods and more. Use the same RimWorld Together release as the server.</KMH_WhatsNew_Repairs>
+  <KMH_WhatsNew_ClientProtocol>Client v{0} uses protocol v{1}. It works on servers from v1.4.0.1 rel-310 on; a v1.4.1 server needs this version.</KMH_WhatsNew_ClientProtocol>
   <KMH_WhatsNew_FullNotes>Colony Nexus Discord / full notes</KMH_WhatsNew_FullNotes>
   <KMH_WhatsNew_GitHub>Colony Nexus on GitHub</KMH_WhatsNew_GitHub>
   <KMH_WhatsNew_GotIt>Got it</KMH_WhatsNew_GotIt>
@@ -2481,6 +2478,11 @@ They stop being your friend, cannot ask again, and cannot see you.</KMH_Friends_
   <KMH_Transfer_PodsBack_Body>Your gift pods arrived while another transfer was open, so they could not be handed over. Their contents came back to you.</KMH_Transfer_PodsBack_Body>
   <KMH_Transfer_NoColony>You need a colony to trade with other players. Your things were put back.</KMH_Transfer_NoColony>
   <KMH_Transfer_CallOff>Call off the transfer</KMH_Transfer_CallOff>
+  <KMH_Transfer_Settling>Completing the trade...</KMH_Transfer_Settling>
+  <KMH_Transfer_Traded_Title>Trade completed</KMH_Transfer_Traded_Title>
+  <KMH_Transfer_Traded_Body>The trade went through. What you were offered is yours.</KMH_Transfer_Traded_Body>
+  <KMH_Transfer_PawnUnknown>You were sent someone who cannot exist in your game: {0} is from a mod or DLC you do not have. They went back.</KMH_Transfer_PawnUnknown>
+  <KMH_Planet_Differs>Your planet may look different from the other players': your mods or their settings are not the server's.</KMH_Planet_Differs>
   <KMH_Transfer_Returning>Returning a gift...</KMH_Transfer_Returning>
   <KMH_SaveAhead_Title>Your copy was further along</KMH_SaveAhead_Title>
   <KMH_SaveAhead_Body>The copy of this colony on your computer was {0} in-game day(s) further along than the server's, which RimWorld Together loaded instead. Your copy is kept at:
@@ -2963,6 +2965,7 @@ The sender linked their Discord to a player on this server, so the name shown is
   <KMH_ServerSays_QuestKindUnsupported>Unsupported quest kind: {0}</KMH_ServerSays_QuestKindUnsupported>
   <KMH_ServerSays_ListingExpiredTitle>Listing expired</KMH_ServerSays_ListingExpiredTitle>
   <KMH_ServerSays_ListingExpiredBody>Your marketplace listing #{0} expired - {1} went back to your treasury.</KMH_ServerSays_ListingExpiredBody>
+  <KMH_ServerSays_TradeUpdate>Trading on this server needs the newest Colony Nexus on your side. Your things are back.</KMH_ServerSays_TradeUpdate>
   <KMH_ServerSays_TradesOff>Direct trades are off on this server. Your things are back. Gifts and both markets still work.</KMH_ServerSays_TradesOff>
   <KMH_ServerSays_TransfersFull>This server is holding too many transfers right now. Your things are back; try again later.</KMH_ServerSays_TransfersFull>
   <KMH_ServerSays_QuestReviewLate>Quest #{0} waited too long for its poster's review and is open again. Nothing was paid; an admin can settle it.</KMH_ServerSays_QuestReviewLate>
@@ -4400,4 +4403,13 @@ Plays with sound at your saved volume, scaled by RimWorld's master volume. Click
   <KMH_Chat_MoreHeld>(+{0} more)</KMH_Chat_MoreHeld>
   <KMH_Mail_AttachWithdrawn>Attachment withdrawn - returned to the sender, or removed when the sender's data was reset.</KMH_Mail_AttachWithdrawn>
   <KMH_Leave_NotAdmitted>The connection ended before this server admitted you. Unless you left yourself, your sign-in or this server's mod settings were not confirmed in time. Join again; if it keeps happening, use Report on the main menu or tell the server owner.</KMH_Leave_NotAdmitted>
+  <KMH_Treasury_DiscardItems>Discard items…</KMH_Treasury_DiscardItems>
+  <KMH_Treasury_DiscardFrom>Discard from Personal Vault</KMH_Treasury_DiscardFrom>
+  <KMH_Treasury_Discard>Discard</KMH_Treasury_Discard>
+  <KMH_Treasury_DiscardConfirm>Destroy ×{0} {1}? They are gone for good.</KMH_Treasury_DiscardConfirm>
+  <KMH_ServerSays_NothingDiscarded>Nothing was discarded - your vault view has been refreshed.</KMH_ServerSays_NothingDiscarded>
+  <KMH_SaveIncomplete>Your colony could not be saved completely, so nothing was replaced. Your last good save is still there. Please copy your Player.log before you close the game and send it to your server owner.</KMH_SaveIncomplete>
+  <KMH_Join_EndedBefore>The server ended the connection before your colony could load, so it was not opened. Nothing on your computer was changed.</KMH_Join_EndedBefore>
+  <KMH_Join_EndedLoading>The connection ended while your colony was loading. You were returned to the menu so you do not play on without the server. Please join again.</KMH_Join_EndedLoading>
+  <KMH_Join_EndedDownload>The connection ended while your colony was still downloading ({0}). Nothing on your computer was changed. Please join again.</KMH_Join_EndedDownload>
 </LanguageData>

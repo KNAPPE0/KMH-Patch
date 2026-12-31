@@ -3,6 +3,31 @@
 All notable changes to the KMH: Colony Nexus client mod (called KMH Patch before v1.3.1). Versions follow the
 KMH build number shared with the Colony Nexus Server Addon.
 
+## v1.4.1, build rel-318
+
+Works with RimWorld Together 26.12.31.1 and keeps working with 26.11.21.1 (RimWorld 1.7) and 26.10.15.1 (RimWorld 1.6). Protocol v4 is unchanged: this client plays on v1.4.0.1, v1.4.0.2 and v1.4.1 servers, and a v1.4.1 server asks older clients to update through the Steam Workshop.
+
+### Trading and the treasury
+
+- Trades and gifts carry colonists, prisoners and animals. Whoever arrives is fitted to your world first: ties to people, factions and faiths of the other game are removed, and a prisoner becomes your prisoner. Someone from a mod or DLC you do not have goes back to the sender. Your own colonist coming home keeps their marriage and faith.
+- A trade is all or nothing. The server hands both halves over at once; if it is called off, everyone gets back exactly what they offered. Both players and the server need v1.4.1 for this.
+- Stone and slag chunks, and other items the game keeps one to a stack, share one row instead of one row each. Rows already in your vault are merged when the server starts.
+- **Discard items** in your personal vault destroys what you do not want, after a confirmation (v1.4.1 server).
+- Deposits and deliveries also work in the underground of your colony when you store goods there. A delivery to a roofed store is set down at the store instead of somewhere on the map.
+- With no colony, only a caravan, the treasury uses that caravan without selecting it first.
+- Items worth less than 1 silver count at their real value, so 5,000 insect meat counts as 2,500 silver towards a limit, not 50,000.
+
+### Joining and saving
+
+- Large colonies download completely on slow connections instead of being cut off after a few seconds of silence.
+- If the connection ends while your colony loads, you return to the menu with the reason, instead of playing on without the server.
+- A save that could not be written completely never replaces your last good one.
+- Mods that replace the world creation page, such as Worldbuilder, work: the server gets the world the host really made, and new players skip that page. They also get the host's exact terrain, rivers, roads and landmarks, if the world was created with v1.4.1.
+
+### RimWorld Together repairs
+
+- On 26.11.21.1 to 26.12.31.1 Colony Nexus repairs errors of RimWorld Together itself: gifts, aid, market goods and events that were lost or charged twice when something failed, caravans, roads, raids and leaving a visit. The separate RWT Fixes mod is not needed any more; remove it.
+
 ## v1.4.0.2, build rel-317
 
 This client keeps protocol v4 and works on v1.4.0.1 rel-310 and v1.4.0.2 rel-317 game servers. A v1.4.0.2 server refuses older clients with a message to update through the Steam Workshop. Global image previews require Global rel-314 or later. Global rel-315 adds support for more GIF share links.

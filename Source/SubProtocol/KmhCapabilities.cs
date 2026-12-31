@@ -34,6 +34,13 @@ namespace KMHPatch.SubProtocol
         // Absent on an older server, which keeps no transfer journal, so the client sends it no acknowledgements.
         public const string RwtTransfers      = "rwt_transfers";
         public const string RwtMarket         = "rwt_market";
+        // Absent on an older server, which never hands the accepted counter-offer over itself, so RWT places it at once there.
+        public const string TradeDelivery     = "trade_delivery";
+
+        // Absent on an older server, which values an item only in whole silver.
+        public const string ItemPrices        = "item_prices";
+        // Absent on an older server, so the vault offers no way to destroy goods there.
+        public const string TreasuryDiscard   = "treasury_discard";
 
         // Capabilities every KMH server has, so they hold even when no manifest is sent.
         private static readonly string[] Baseline = { DecimalPrices };

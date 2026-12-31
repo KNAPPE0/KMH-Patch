@@ -16,7 +16,7 @@ namespace KMHPatch.Patches
     internal static class Patch_RwtSaves
     {
         internal const int BackupsKept = 10;
-        private static PropertyInfo _localPath, _saveName;
+        private static Func<string> _localPath, _saveName;
         private static MethodInfo _toMenu;
         [ThreadStatic] private static string _backup;
         [ThreadStatic] private static long _localTicks;
@@ -32,7 +32,7 @@ namespace KMHPatch.Patches
                 Type settlements = RwtCompat.ResolveType(ns, "PM_Settlements", ns + ".PacketManagers.PM_Settlements");
                 Type sites = RwtCompat.ResolveType(ns, "PM_Sites", ns + ".PacketManagers.PM_Sites");
                 Type disconnect = RwtCompat.ResolveType(ns, "DisconnectionManager", ns + ".Managers.DisconnectionManager");
-                _localPath = saves == null ? null : AccessTools.Property(saves, "SaveFilePath");
+                _localPath = Features.Treasury.KmhSaveNow.SavePathOn(saves);
                 _saveName = Features.Treasury.KmhSaveNow.SaveNameOn(saves);
                 _toMenu = disconnect == null ? null : AccessTools.Method(disconnect, "DisconnectToMenu");
                 int hooked = 0;
@@ -77,10 +77,11 @@ namespace KMHPatch.Patches
         private static bool BeforeServerCopy(object __0)
         {
             _backup = null;
+            if (!Finishes(__0)) return true;
             string local = null;
             try
             {
-                local = LocalForTest ?? _localPath?.GetValue(null) as string;
+                local = LocalForTest ?? _localPath?.Invoke();
                 bool force = Traverse.Create(__0).Property("ForceUseSave").GetValue() is true;
                 if (!force || string.IsNullOrEmpty(local) || !File.Exists(local)) return true;
                 _localTicks = SafeTicks(local);
@@ -103,6 +104,13 @@ namespace KMHPatch.Patches
         }
 
         private static string _refusal;
+
+        // From RWT 26.12.31.1 a save comes in parts, and only the last one replaces this computer's copy.
+        internal static bool Finishes(object packet)
+        {
+            object part = packet == null ? null : AccessTools.Property(packet.GetType(), "PSavePart")?.GetValue(packet);
+            return part == null || AccessTools.Property(part.GetType(), "IsLastPart")?.GetValue(part) is true;
+        }
 
         // Copied under a temporary name, compared byte for byte, then named; a note beside it keeps it if the load is interrupted.
         internal static string KeepCopy(string local, string folder, DateTime now, long ticks)
@@ -251,7 +259,7 @@ namespace KMHPatch.Patches
         // RWT clears its session before the player answers, and the save's name is built from that session.
         private static void RememberName()
         {
-            try { _nameAtDrop = _saveName?.GetValue(null) as string; }
+            try { _nameAtDrop = _saveName?.Invoke(); }
             catch (Exception) { _nameAtDrop = null; }
             Patch_RwtTransfers.NoteOpenOffer();
         }

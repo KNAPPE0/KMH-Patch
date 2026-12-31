@@ -417,6 +417,15 @@ namespace KMHPatch.Features.Treasury
                 n => WithdrawStack(expected, row.Key, p, n), p?.Facts?.QtyStep ?? 1, limit: WithdrawLimit(expected)));
         }
 
+        private static void ConfirmDiscard(TreasurySnapshot expected, string key, Items.KmhThingPayload payload, int qty)
+        {
+            string label = payload == null ? ItemLabels.ResolveLabel(key) : KmhItemRow.PayloadLabel(payload);
+            Find.WindowStack.Add(Dialog_MessageBox.CreateConfirmation(
+                KmhText.Get("KMH_Treasury_DiscardConfirm", "Destroy ×{0} {1}? They are gone for good.", qty, label),
+                () => { if (WithdrawableVault(expected) != null) TreasuryHandler.TryDiscard(payload?.DefName ?? key, payload?.Fingerprint, qty); },
+                destructive: true));
+        }
+
         private void OpenWithdrawMenu(TreasurySnapshot s)
         {
             string withdrawSilver = KmhText.Get("KMH_GH_WithdrawSilver", "Withdraw silver");
@@ -464,6 +473,24 @@ namespace KMHPatch.Features.Treasury
                         refreshPayloads: () => WithdrawableVault(s)?.ItemPayloads,
                         intoThisGame:    true,
                         requestLimit:    () => WithdrawLimit(s));
+                }));
+
+            if (!s.IsGuildOwned && opts.Count > 1 && ((s.Items != null && s.Items.Count > 0) || hasPayloads)
+                && SubProtocol.KmhCapabilities.Has(SubProtocol.KmhCapabilities.TreasuryDiscard))
+                opts.Add(new FloatMenuOption(KmhText.Get("KMH_Treasury_DiscardItems", "Discard items…"), () =>
+                {
+                    TreasurySnapshot live = WithdrawableVault(s);
+                    if (live == null) return;
+                    UI.KmhItemPickerService.Open(
+                        title:           KmhText.Get("KMH_Treasury_DiscardFrom", "Discard from Personal Vault"),
+                        pickActionLabel: KmhText.Get("KMH_Treasury_Discard", "Discard"),
+                        source:          live.Items ?? new Dictionary<string, int>(),
+                        onPick:          (key, qty) => ConfirmDiscard(s, key, null, qty),
+                        refreshSource:   () => WithdrawableVault(s)?.Items,
+                        payloads:        live.ItemPayloads,
+                        onPickPayload:   (pl, qty) => ConfirmDiscard(s, null, pl, qty),
+                        refreshPayloads: () => WithdrawableVault(s)?.ItemPayloads,
+                        intoThisGame:    true);
                 }));
 
             Find.WindowStack.Add(new FloatMenu(opts));

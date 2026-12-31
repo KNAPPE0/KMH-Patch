@@ -141,9 +141,13 @@ namespace KMHPatch
             Patch_RwtTransfers.TryApply(HarmonyInstance);
             Patch_RwtMarket.TryApply(HarmonyInstance);
             Patch_RwtSaves.TryApply(HarmonyInstance);
+            Patch_CompleteSaves.TryApply(HarmonyInstance);
+            Patch_RwtJoin.TryApply(HarmonyInstance);
+            Patch_RwtWorldPages.TryApply(HarmonyInstance);
             Patch_DiscordManager_KmhPresence.Apply(HarmonyInstance);
 #if RWT_RT
             Patch_RwtBrowserGuard.TryApply(HarmonyInstance);
+            KmhRwtFixes.TryApply();
 #endif
 
             int patched = HarmonyInstance.GetPatchedMethods().Count();

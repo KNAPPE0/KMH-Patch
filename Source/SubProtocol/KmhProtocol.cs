@@ -7,13 +7,13 @@ namespace KMHPatch.SubProtocol
         public const int CurrentVersion = 4;
 
         // Reports the true build and gates nothing: compatibility is capability-based, and the wire rides CurrentVersion.
-        public const string BuildVersion = "1.4.0";
+        public const string BuildVersion = "1.4.1";
 
         // What the player sees (What's New, load log); diverges from BuildVersion on a client-only patch.
-        public const string DisplayVersion = "1.4.0.2";
+        public const string DisplayVersion = "1.4.1";
 
         // Lets a player confirm which client DLL is loaded, since a stale install is the usual "fix not showing" cause.
-        public const string UiBuildTag = "rel-317";
+        public const string UiBuildTag = "rel-318";
 
         // Sent in the hello ack and in reports, so a server names the exact build behind a version.
         public const string ClientBuild = DisplayVersion + "+" + UiBuildTag;
@@ -76,6 +76,7 @@ namespace KMHPatch.SubProtocol
             // Carry { item_def_name, qty }, validated and rebroadcast on the same terms.
             public const string TreasuryDepositItem    = "kmh.treasury.deposit_item";     // client -> server
             public const string TreasuryWithdrawItem   = "kmh.treasury.withdraw_item";    // client -> server
+            public const string TreasuryDiscardItem    = "kmh.treasury.discard_item";     // client -> server
             public const string TreasuryGrant          = "kmh.treasury.grant";           // server -> client (materialize a confirmed withdrawal into the colony)
             public const string TreasuryDepositConfirm  = "kmh.treasury.deposit_confirm";   // client -> server (these deposit txns are now durably saved locally)
             public const string TreasuryDepositReconcile= "kmh.treasury.deposit_reconcile"; // client -> server (full set of durably-saved deposit txns, sent on connect)
@@ -284,6 +285,7 @@ namespace KMHPatch.SubProtocol
             public const string SiteMetaPush           = "kmh.site_meta";                // client -> server
             // A separate envelope so it never bloats the already near-cap labels push.
             public const string ItemValues             = "kmh.item_values";              // client -> server
+            public const string ItemPrices             = "kmh.item_prices";              // client -> server
             // The headless server has no modded GameConditionDefs, so the client supplies their labels.
             public const string ConditionDefs          = "kmh.condition_defs";           // client -> server
 

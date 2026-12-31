@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- For RWT 26.11.21.1 and newer, which run on RimWorld 1.7 only. KMHPatch carries the result and loads it there. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework><LangVersion>latest</LangVersion><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>KMHPatch.RwtFixes</AssemblyName><RootNamespace>KMHPatch.RwtFixes</RootNamespace><DebugType>none</DebugType>
+    <OutputPath>bin\</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath><GenerateDependencyFile>false</GenerateDependencyFile>
+    <PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>
+    <RwtClient Condition="'$(RwtClient)' == ''">$(MSBuildThisFileDirectory)..\..\..\rwt-26.11.21.1\Client</RwtClient>
+    <Game17 Condition="'$(Game17)' == ''">$(MSBuildThisFileDirectory)..\..\..\rimworld-1.7</Game17>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(RwtClient)\RTClient.dll" Private="false" /><Reference Include="$(RwtClient)\RTShared.dll" Private="false" /><Reference Include="$(RwtClient)\RTNetwork.dll" Private="false" />
+    <Reference Include="$(Game17)\Assembly-CSharp.dll" Private="false" /><Reference Include="$(Game17)\UnityStubs.dll" Private="false" />
+    <PackageReference Include="Lib.Harmony" Version="2.4.2" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>

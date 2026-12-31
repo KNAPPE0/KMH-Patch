@@ -1029,16 +1029,15 @@ Dejará de ser tu amigo, no podrá volver a solicitarlo y no podrá verte.</KMH_
 
   <!-- What's New -->
   <KMH_WhatsNew_Title>Novedades de {0} v{1}</KMH_WhatsNew_Title>
-  <KMH_WhatsNew_ChatTitle>{0} · Comercio, multimedia del chat y versiones del servidor</KMH_WhatsNew_ChatTitle>
-  <KMH_WhatsNew_Stacks>Las filas de la Tesorería, la bóveda del gremio y el mercado ahora combinan las pilas que RimWorld apilaría: cinco pilas de 75 de madera aparecen como una fila de 375. Los objetos con distinto material, calidad, ingredientes o contenido de mods se mantienen separados.</KMH_WhatsNew_Stacks>
-  <KMH_WhatsNew_Amount>Elige exactamente cuánto retirar o comprar: arrastra, usa las flechas (con los multiplicadores Mayús y Ctrl de RimWorld) o escribe un número. Pulsa i para ver las existencias reales, el límite de pila, el estado, el vendedor y el precio por unidad de un objeto.</KMH_WhatsNew_Amount>
-  <KMH_WhatsNew_ExactBuy>Una compra en el mercado en un servidor v1.4.0.2 compra exactamente la cantidad y el precio que elegiste. Si el anuncio cambió, no se cobra nada y el mercado se actualiza. Los servidores antiguos pueden entregar una cantidad menor, y la ventana de compra lo indica.</KMH_WhatsNew_ExactBuy>
-  <KMH_WhatsNew_Preview>El chat global puede mostrar imágenes, GIF animados y archivos adjuntos compatibles de Discord. Haz clic en una imagen para ampliarla o verla a escala 1:1. Elige el tamaño de la vista previa en los ajustes del mod. La multimedia del chat global necesita Colony Nexus Global rel-314 o posterior.</KMH_WhatsNew_Preview>
-  <KMH_WhatsNew_DevMark>El desarrollador de Colony Nexus ahora lleva un escudo dorado y un nombre dorado en el chat global y en los servidores oficiales. Solo Colony Nexus Global puede otorgarlo, comprobado con el inicio de sesión de Steam de la cuenta, así que nadie puede copiarlo con un nombre.</KMH_WhatsNew_DevMark>
-  <KMH_WhatsNew_Quality>Los vídeos usan la mejor calidad disponible de forma predeterminada. Reduce el límite para ahorrar datos. Para reproducirlos en el juego, conéctate a un servidor compatible con vídeo.</KMH_WhatsNew_Quality>
-  <KMH_WhatsNew_Download>Consulta el progreso de las descargas de vídeo o cancélalas en el chat. La reproducción empieza al terminar la descarga. Pasa el cursor sobre el vídeo para ver su resolución.</KMH_WhatsNew_Download>
-  <KMH_WhatsNew_ServerVersion>El panel muestra la versión completa que indica el servidor. Pasa el cursor sobre la versión para ver los identificadores de ambas compilaciones.</KMH_WhatsNew_ServerVersion>
-  <KMH_WhatsNew_ClientProtocol>El cliente v{0} usa el protocolo v{1}. Funciona en servidores v1.4.0.1 rel-310 y v1.4.0.2 rel-317; un servidor v1.4.0.2 necesita esta versión.</KMH_WhatsNew_ClientProtocol>
+  <KMH_WhatsNew_ChatTitle>{0} · Comercio, tesoro, conexión y mundos</KMH_WhatsNew_ChatTitle>
+  <KMH_WhatsNew_Trades>Los intercambios y regalos pueden llevar colonos, prisioneros y animales. Llegan sin vínculos con el otro mundo, y un intercambio es todo o nada: si se cancela, cada parte recupera lo suyo. Ambos jugadores y el servidor necesitan v1.4.1.</KMH_WhatsNew_Trades>
+  <KMH_WhatsNew_Chunks>Los trozos de piedra y otros objetos sueltos comparten una fila en el tesoro. Con «Destruir objetos» destruyes lo que ya no quieres en tu bóveda (servidor v1.4.1).</KMH_WhatsNew_Chunks>
+  <KMH_WhatsNew_Underground>Los depósitos y las entregas también funcionan en el subsuelo de tu colonia si guardas bienes allí. Si solo tienes una caravana y ninguna colonia, el tesoro usa esa caravana.</KMH_WhatsNew_Underground>
+  <KMH_WhatsNew_Joining>Las colonias grandes terminan de descargarse con conexiones lentas. Si la conexión termina mientras carga tu colonia, vuelves al menú con el motivo.</KMH_WhatsNew_Joining>
+  <KMH_WhatsNew_World>Los jugadores nuevos reciben exactamente el planeta que creó el anfitrión, también con mods que cambian la creación del mundo. Para ello, el mundo debe haberse creado con v1.4.1.</KMH_WhatsNew_World>
+  <KMH_WhatsNew_Saves>Una partida que no se pudo escribir por completo nunca reemplaza la última buena.</KMH_WhatsNew_Saves>
+  <KMH_WhatsNew_Repairs>Funciona con RimWorld Together 26.12.31.1, 26.11.21.1 y 26.10.15.1 y corrige varios de sus errores: regalos, ayuda y bienes del mercado perdidos, entre otros. Usa la misma versión de RimWorld Together que el servidor.</KMH_WhatsNew_Repairs>
+  <KMH_WhatsNew_ClientProtocol>El cliente v{0} usa el protocolo v{1}. Funciona en servidores desde v1.4.0.1 rel-310; un servidor v1.4.1 necesita esta versión.</KMH_WhatsNew_ClientProtocol>
   <KMH_WhatsNew_FullNotes>Discord de Colony Nexus / notas completas</KMH_WhatsNew_FullNotes>
   <KMH_WhatsNew_GitHub>Colony Nexus en GitHub</KMH_WhatsNew_GitHub>
   <KMH_WhatsNew_GotIt>Entendido</KMH_WhatsNew_GotIt>
@@ -2455,6 +2454,11 @@ Dejará de ser tu amigo, no podrá volver a solicitarlo y no podrá verte.</KMH_
   <KMH_Transfer_PodsBack_Body>Tus cápsulas de regalo llegaron mientras otra transferencia estaba abierta, así que no se pudieron entregar. Su contenido volvió a ti.</KMH_Transfer_PodsBack_Body>
   <KMH_Transfer_NoColony>Necesitas una colonia para comerciar con otros jugadores. Tus cosas se devolvieron.</KMH_Transfer_NoColony>
   <KMH_Transfer_CallOff>Cancelar la transferencia</KMH_Transfer_CallOff>
+  <KMH_Transfer_Settling>Completando el intercambio...</KMH_Transfer_Settling>
+  <KMH_Transfer_Traded_Title>Intercambio completado</KMH_Transfer_Traded_Title>
+  <KMH_Transfer_Traded_Body>El intercambio se realizó. Lo que te ofrecieron es tuyo.</KMH_Transfer_Traded_Body>
+  <KMH_Transfer_PawnUnknown>Te enviaron a alguien que no puede existir en tu partida: {0} es de un mod o DLC que no tienes. Volvió a quien lo envió.</KMH_Transfer_PawnUnknown>
+  <KMH_Planet_Differs>Tu planeta puede verse distinto al de los demás: tus mods o sus ajustes no son los del servidor.</KMH_Planet_Differs>
   <KMH_Transfer_Returning>Devolviendo un regalo...</KMH_Transfer_Returning>
   <KMH_SaveAhead_Title>Tu copia iba más adelante</KMH_SaveAhead_Title>
   <KMH_SaveAhead_Body>La copia de esta colonia en tu ordenador iba {0} día(s) de juego por delante de la del servidor, que RimWorld Together cargó en su lugar. Tu copia está guardada en:
@@ -2588,8 +2592,6 @@ La reproducción empieza al terminar la descarga. Pulsa «Cancelar» para detene
   <KMH_Steam_AnySteamAccount>&lt;color=#9AA4B2&gt;Una copia de RimWorld de GOG o independiente inicia sesión con cualquier cuenta de Steam en tu navegador. El modo de un jugador y RimWorld Together no se ven afectados.&lt;/color&gt;</KMH_Steam_AnySteamAccount>
   <KMH_Steam_SignIn>Iniciar sesión con Steam</KMH_Steam_SignIn>
   <KMH_Steam_SignInRequired>Los servidores de Colony Nexus solo admiten a jugadores que han iniciado sesión con Steam. Inicia sesión una vez y Colony Nexus mantiene tu sesión en este PC.</KMH_Steam_SignInRequired>
-  <KMH_WhatsNew_Auth_Session>Mientras juegas en un servidor de Colony Nexus, tu partida confirma tu sesión ante Colony Nexus Global, para que el número de jugadores y las clasificaciones muestren jugadores reales. Ocultar tu estado en línea a tus amigos no lo desactiva; PRIVACY.md indica lo que se envía.</KMH_WhatsNew_Auth_Session>
-  <KMH_WhatsNew_Auth_SignIn>Los servidores de Colony Nexus ahora solo admiten a jugadores que han iniciado sesión con Steam. Inicia sesión una vez en Cuenta y vínculos y Colony Nexus mantiene tu sesión en este PC. RimWorld en modo de un jugador no se ve afectado.</KMH_WhatsNew_Auth_SignIn>
   <KMH_Join_OtherAddressPrivate>Te conectaste a través de {0} y Colony Nexus no pudo asociar esa dirección a este servidor, que mantiene su dirección privada. Pregunta a su propietario qué dirección usar.</KMH_Join_OtherAddressPrivate>
   <KMH_Join_LocalAddressPrivate>Te conectaste a través de una dirección local ({0}) que Colony Nexus no pudo asociar a este servidor. Conéctate con la dirección que te dio su propietario.</KMH_Join_LocalAddressPrivate>
   <KMH_ServerSays_AddressUnmatched>Colony Nexus no pudo asociar la dirección por la que te conectaste a este servidor; pregunta a su propietario qué dirección usar</KMH_ServerSays_AddressUnmatched>
@@ -2944,6 +2946,7 @@ El remitente vinculó su Discord a un jugador de este servidor, así que el nomb
   <KMH_ServerSays_QuestKindUnsupported>Tipo de misión no admitido: {0}</KMH_ServerSays_QuestKindUnsupported>
   <KMH_ServerSays_ListingExpiredTitle>Oferta caducada</KMH_ServerSays_ListingExpiredTitle>
   <KMH_ServerSays_ListingExpiredBody>Tu oferta del mercado #{0} caducó - {1} volvió a tu Tesorería.</KMH_ServerSays_ListingExpiredBody>
+  <KMH_ServerSays_TradeUpdate>Para comerciar en este servidor necesitas la última versión de Colony Nexus. Tus cosas han vuelto.</KMH_ServerSays_TradeUpdate>
   <KMH_ServerSays_TradesOff>Los intercambios directos están desactivados en este servidor. Tus cosas han vuelto. Los regalos y los dos mercados siguen funcionando.</KMH_ServerSays_TradesOff>
   <KMH_ServerSays_TransfersFull>Este servidor tiene demasiadas transferencias pendientes ahora mismo. Tus cosas han vuelto; inténtalo más tarde.</KMH_ServerSays_TransfersFull>
   <KMH_ServerSays_QuestReviewLate>La misión #{0} esperó demasiado la revisión de quien la publicó y vuelve a estar abierta. No se pagó nada; un administrador puede liquidarla.</KMH_ServerSays_QuestReviewLate>
@@ -4381,4 +4384,13 @@ Se reproduce con sonido a tu volumen guardado, escalado por el volumen general d
   <KMH_Chat_MoreHeld>(+{0} más)</KMH_Chat_MoreHeld>
   <KMH_Mail_AttachWithdrawn>Adjunto retirado: devuelto al remitente o eliminado al restablecerse sus datos.</KMH_Mail_AttachWithdrawn>
   <KMH_Leave_NotAdmitted>La conexión terminó antes de que este servidor te admitiera. Si no saliste tú, tu inicio de sesión o los ajustes de mods de este servidor no se confirmaron a tiempo. Vuelve a unirte; si sigue pasando, usa Informar en el menú principal o avisa al dueño del servidor.</KMH_Leave_NotAdmitted>
+  <KMH_Treasury_DiscardItems>Destruir objetos…</KMH_Treasury_DiscardItems>
+  <KMH_Treasury_DiscardFrom>Destruir de la bóveda personal</KMH_Treasury_DiscardFrom>
+  <KMH_Treasury_Discard>Destruir</KMH_Treasury_Discard>
+  <KMH_Treasury_DiscardConfirm>¿Destruir ×{0} {1}? Se perderán para siempre.</KMH_Treasury_DiscardConfirm>
+  <KMH_ServerSays_NothingDiscarded>No se destruyó nada: la vista de la bóveda se ha actualizado.</KMH_ServerSays_NothingDiscarded>
+  <KMH_SaveIncomplete>No se pudo guardar tu colonia por completo, así que no se reemplazó nada. Tu última partida guardada sigue ahí. Copia tu Player.log antes de cerrar el juego y envíalo al dueño del servidor.</KMH_SaveIncomplete>
+  <KMH_Join_EndedBefore>El servidor cerró la conexión antes de que tu colonia pudiera cargarse, así que no se abrió. No se cambió nada en tu ordenador.</KMH_Join_EndedBefore>
+  <KMH_Join_EndedLoading>La conexión se cortó mientras se cargaba tu colonia. Volviste al menú para que no sigas jugando sin el servidor. Vuelve a unirte.</KMH_Join_EndedLoading>
+  <KMH_Join_EndedDownload>La conexión se cortó mientras tu colonia aún se descargaba ({0}). No se cambió nada en tu ordenador. Vuelve a unirte.</KMH_Join_EndedDownload>
 </LanguageData>

@@ -7,7 +7,7 @@
     <li>1.6</li>
     <li>1.7</li>
   </supportedVersions>
-  <modVersion>1.4.0.2</modVersion>
+  <modVersion>1.4.1</modVersion>
 
   <description>A living, player-driven world for RimWorld Together. Everyone keeps their own colony on a shared server, and Colony Nexus connects them: an economy, guilds, shared projects, chat and server-wide events in one tab. Nobody plays on your map; you share the world around it.
 
@@ -75,10 +75,10 @@ Docker guide: https://github.com/KNAPPE0/KMH-Server-Addon/blob/Production/DOCKER
 In testing, 1.4.0 used about a third less server CPU time and wrote about half as much to disk as 1.3.1, and joins on RimWorld 1.7 took 10-19% less time. Colony Nexus has no ads or analytics. Playing on its servers needs a Steam sign-in, and linking Discord is optional. PRIVACY.md in this mod's folder describes what is shared, with whom, and what can be turned off. Please report security issues privately on GitHub.
 
 REQUIREMENTS
-- Tested on RimWorld 1.7 with RimWorld Together 26.11.21.1 (in real games) and 26.11.2.1 (in the server's checks), and RimWorld 1.6 with 26.10.15.1. Use the same RimWorld Together release as the server.
+- Tested on RimWorld 1.7 with RimWorld Together 26.12.31.1 and 26.11.21.1, and on RimWorld 1.6 with 26.10.15.1. Use the same RimWorld Together release as the server.
 - Requires Harmony and RimWorld Together. Load order: Harmony, Core, DLCs, RimWorld Together, KMH: Colony Nexus.
 - Account linking and Prepare and join need RimWorld on Steam.
-- Colony Nexus features need a server on v1.4.0.1 (build rel-310) or v1.4.0.2 (build rel-317); on an older server they stay off until its owner updates, and a newer server asks you to update. A v1.4.0.2 server needs this v1.4.0.2 client.
+- Colony Nexus features need a server on v1.4.0.1 (build rel-310) or newer; on an older server they stay off until its owner updates, and a newer server asks you to update. A v1.4.1 server needs this v1.4.1 client.
 
 LOOKING AHEAD
 Colony Nexus 1.4.0 is one of the last major releases built on RimWorld Together. Future development is moving toward the Worldweave Engine.

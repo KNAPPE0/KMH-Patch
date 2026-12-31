@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using HarmonyLib;
 using KMHPatch.Diagnostics;
+using KMHPatch.Items;
 using KMHPatch.SubProtocol;
 using RimWorld;
 using RimWorld.Planet;
@@ -25,7 +26,7 @@ namespace KMHPatch.Patches
         private static Type _packet;
         private static PropertyInfo _out, _in, _busy, _caravan, _things, _pawns, _step, _mode, _to, _from, _endpoint, _listingMode;
         private static FieldInfo _autoReject;
-        private static MethodInfo _receiveRequest, _finish, _items, _add, _toCaravan, _toMap, _spot, _enqueue, _decode, _push, _serialize, _rtSettlementAt;
+        private static MethodInfo _receiveRequest, _finish, _items, _add, _toCaravan, _toMap, _spot, _enqueue, _decode, _push, _serialize, _rtSettlementAt, _loadPawn, _loadThing, _reject;
         private static ConstructorInfo _waitCtor, _podCtor;
         private static object _transferHeader;
         private static bool _replay, _restoreAutoReject;
@@ -82,7 +83,7 @@ namespace KMHPatch.Patches
                 _endpoint = AccessTools.Property(network, "ServerEndpoint");
                 _enqueue = AccessTools.Method(listener, "EnqueuePacket");
                 _decode = AccessTools.Method(serializer, "ConvertBytesToObject")?.MakeGenericMethod(_packet);
-                _autoReject = options == null ? null : AccessTools.Field(options, "AutorejectTransfersBool");
+                _autoReject = options == null ? null : AccessTools.Field(options, "AutorejectTransfersBool") ?? AccessTools.Field(options, "AutoRejectTransfersBool");
                 _receiveRequest = AccessTools.Method(pm, "ReceiveRequest");
                 _finish = AccessTools.Method(pm, "FinishTransfer");
                 _items = AccessTools.Method(pm, "GetAllTransferedItems");
@@ -93,6 +94,10 @@ namespace KMHPatch.Patches
                 _push = dlg == null ? null : AccessTools.Method(dlg, "PushNewDialog");
                 _waitCtor = wait == null ? null : AccessTools.Constructor(wait, new[] { typeof(string) });
                 _serialize = scribe == null ? null : AccessTools.Method(scribe, "SerializeToString");
+                MethodInfo load = scribe == null ? null : AccessTools.GetDeclaredMethods(scribe).FirstOrDefault(m => m.Name == "SerializeFromString" && m.IsGenericMethodDefinition);
+                _loadPawn = load?.MakeGenericMethod(typeof(Pawn));
+                _loadThing = load?.MakeGenericMethod(typeof(Thing));
+                _reject = AccessTools.Method(pm, "RejectRequest");
                 _rtSettlementAt = finder == null ? null : AccessTools.Method(finder, "GetRTSettlementFromTile");
                 _listingMode = listing == null ? null : AccessTools.Property(listing, "TransferMode");
                 _podCtor = podAction == null ? null : AccessTools.GetDeclaredConstructors(podAction).FirstOrDefault(c => c.GetParameters().Length == 1);
@@ -109,6 +114,11 @@ namespace KMHPatch.Patches
                 hooked += Hook(harmony, receive, prefix: nameof(GuardReply), first: true);
                 hooked += Hook(harmony, _receiveRequest, prefix: nameof(OnRequest), postfix: nameof(AfterRequest));
                 hooked += Hook(harmony, AccessTools.Method(pm, "RecoverTransferManifest"), prefix: nameof(OnRecover));
+                if (load != null)
+                {
+                    hooked += Hook(harmony, _items, prefix: nameof(LoadItems));
+                    harmony.Patch(AccessTools.Method(typeof(CrossRefHandler), "ResolveAllCrossReferences"), prefix: new HarmonyMethod(typeof(KmhPawnParcel), nameof(KmhPawnParcel.KnowThisWorld)));
+                }
                 hooked += Hook(harmony, AccessTools.Method(pm, "SendRequest"), prefix: nameof(BeforeSend));
                 hooked += Hook(harmony, _add, prefix: nameof(MoveCargoOff));
                 hooked += Hook(harmony, listing == null ? null : AccessTools.Method(listing, "Reject"), prefix: nameof(OnListingReject));
@@ -122,7 +132,7 @@ namespace KMHPatch.Patches
                 hooked += Hook(harmony, saves == null ? null : AccessTools.Method(saves, "SendSaveToServer"), postfix: nameof(AfterSaveSent));
                 Applied = hooked >= 3;
                 if (Applied) KmhDispatcher.RegisterHandler(KmhProtocol.Kind.RwtTransferAnnounce, OnAnnounce);
-                KmhLog.Info($"Transfers: replies must match the transfer they answer, gifts are queued or returned instead of destroyed, pods deliver everything ({hooked} of 13 hooks).");
+                KmhLog.Info($"Transfers: replies must match the transfer they answer, gifts are queued or returned instead of destroyed, pods deliver everything ({hooked} of 14 hooks).");
             }
             catch (Exception ex) { KmhLog.Warn($"Transfers setup threw: {ex.Message}"); }
         }
@@ -138,6 +148,114 @@ namespace KMHPatch.Patches
         private static WorldComponent_KmhTransfers Escrow => WorldComponent_KmhTransfers.Instance;
         private static object Out() => _out.GetValue(null);
         private static object In() => _in.GetValue(null);
+        // Ours: what this player sent and got back. Its ids are of this world; anything else is cleaned first.
+        private static bool _ours;
+
+        private static bool LoadItems(object __0, ref List<Thing> __result)
+        {
+            if (__0 == null || _loadPawn == null) return true;
+            var list = new List<Thing>();
+            bool ours = _ours;
+            foreach (string s in PawnsOf(__0))
+                try
+                {
+                    KmhPawnParcel.Status status = KmhPawnParcel.Status.None;
+                    string xml = ours ? s : KmhPawnParcel.Clean(s, Faction.OfPlayer.GetUniqueLoadID(), KmhPawnParcel.NextId, out status);
+                    Pawn pawn = Load(_loadPawn, xml, 1, ours) as Pawn;
+                    if (pawn?.def == null) { KmhLog.Warn("Transfers: a pawn did not load; it is left out."); continue; }
+                    if (ours) KmhPawnParcel.Rejoin(pawn); else KmhPawnParcel.Settle(pawn, status);
+                    list.Add(pawn);
+                }
+                catch (Exception ex) { KmhLog.Warn($"Transfers: a pawn did not load ({ex.InnerException?.Message ?? ex.Message})."); }
+            foreach (string s in ThingsOf(__0))
+                try { if (Load(_loadThing, ours ? s : KmhPawnParcel.CleanThing(s, KmhPawnParcel.NextId), 0, ours) is Thing t && t.def != null) list.Add(t); }
+                catch (Exception ex) { KmhLog.Warn($"Transfers: a thing did not load ({ex.InnerException?.Message ?? ex.Message})."); }
+            __result = list;
+            return false;
+        }
+
+        // Already renumbered or our own, so RWT gives no further id: a verb's or a relative's link to it would break.
+        private static object Load(MethodInfo with, string xml, int kind, bool ours)
+        {
+            ParameterInfo[] ps = with.GetParameters();
+            object[] args = ps.Select(x => x.HasDefaultValue ? x.DefaultValue : null).ToArray();
+            args[0] = xml;
+            if (args.Length > 1) args[1] = Enum.ToObject(ps[1].ParameterType, kind);
+            for (int i = 2; i < ps.Length; i++) if (ps[i].ParameterType == typeof(bool)) args[i] = true;
+            KmhPawnParcel.ComingHome = ours;
+            try { return with.Invoke(null, args); }
+            finally { KmhPawnParcel.ComingHome = false; }
+        }
+
+        // One pawn out and back in the way a foreign one comes, with its ids spoiled on the way.
+        internal static Pawn RoundTripForTest(Pawn pawn, Func<string, string> spoil, out string sent)
+        {
+            object[] args = _serialize.GetParameters().Select(x => x.HasDefaultValue ? x.DefaultValue : null).ToArray();
+            args[0] = pawn;
+            args[1] = Enum.ToObject(_serialize.GetParameters()[1].ParameterType, 1);
+            sent = spoil((string)_serialize.Invoke(null, args));
+            return (_items.Invoke(null, new[] { NewPacket(Gift, Request, 1, 2, new string[0], new[] { sent }) }) as List<Thing>)?.FirstOrDefault() as Pawn;
+        }
+
+        internal static bool CanLoadPawns => _loadPawn != null && _serialize != null && _items != null;
+
+        // The counter-offer this player accepted, until the server hands it over: called off there, neither side lost anything.
+        private static string _awaited;
+
+        private static bool ServerSettles => KmhCapabilities.Has(KmhCapabilities.TradeDelivery);
+
+        private static bool AcceptCounter(object listing)
+        {
+            object counter = In(), mine = Out();
+            if (!ServerSettles || Empty(counter) || Empty(mine) || _waitCtor == null || _push == null) return true;
+            _awaited = HashOf(counter);
+            _step.SetValue(mine, Enum.ToObject(_step.PropertyType, ReAccept));
+            _step.SetValue(counter, Enum.ToObject(_step.PropertyType, ReAccept));
+            (listing as Window)?.Close(true);
+            _push.Invoke(null, new[] { _waitCtor.Invoke(new object[] { UI.KmhText.Get("KMH_Transfer_Settling", "Completing the trade...") }) });
+            Send(counter);
+            return false;
+        }
+
+        // The traded goods: into the caravan that made the offer, like RWT does it.
+        private static bool TakeAwaited(object packet, string hash, string id)
+        {
+            if (_awaited == null || _awaited != hash) return false;
+            _awaited = null;
+            Caravan c = _caravan?.GetValue(null) as Caravan;
+            PlaceOrPark(packet, c != null && c.Spawned && !c.Destroyed && c.IsPlayerControlled ? c : null,
+                UI.KmhText.Get("KMH_Transfer_Traded_Body", "The trade went through. What you were offered is yours."), UI.KmhText.Get("KMH_Transfer_Traded_Title", "Trade completed"));
+            Escrow?.Remember(WorldComponent_KmhTransfers.Received, hash, Gift, -1, -1, "placed", id);
+            foreach (Window w in Find.WindowStack.Windows.Where(w => w.GetType() == _waitCtor.DeclaringType).ToList()) w.Close(false);
+            Finish(true);
+            AckAfterSave(id, hash, "placed", save: false);
+            return true;
+        }
+
+        // A race or kind from a mod or DLC this player does not have cannot load; it goes back whole instead of vanishing.
+        private static bool SendUnknownBack(object packet, bool counter, int mode, string hash, string id)
+        {
+            string missing = PawnsOf(packet).Select(p => KmhPawnParcel.Missing(p)).FirstOrDefault(m => m != null);
+            if (missing == null) return false;
+            WorldComponent_KmhTransfers esc = Escrow;
+            if (counter)
+            {
+                if (_reject == null) return false;
+                _in.SetValue(null, packet);
+                _reject.Invoke(null, new[] { Enum.ToObject(_reject.GetParameters()[0].ParameterType, Rebound) });
+            }
+            else if (GiftLike(mode))
+            {
+                if (esc == null) return false;
+                esc.Add(WorldComponent_KmhTransfers.Returning, mode, FromTileOf(packet), ToTileOf(packet), ThingsOf(packet), PawnsOf(packet));
+                esc.Remember(WorldComponent_KmhTransfers.Received, hash, mode, FromTileOf(packet), ToTileOf(packet), "returned", id);
+                AckAfterSave(id, hash, "returned", save: true);
+            }
+            else Send(NewPacket(Trade, Reject, FromTileOf(packet), ToTileOf(packet), ThingsOf(packet), PawnsOf(packet)));
+            Messages.Message(UI.KmhText.Get("KMH_Transfer_PawnUnknown", "You were sent someone who cannot exist in your game: {0} is from a mod or DLC you do not have. They went back.", missing), MessageTypeDefOf.NeutralEvent, false);
+            return true;
+        }
+
         private static bool Busy => _busy.GetValue(null) is true;
         private static bool AutoReject => _autoReject?.GetValue(null) is true;
         internal static int StepOf(object p) => Convert.ToInt32(_step.GetValue(p));
@@ -351,6 +469,7 @@ namespace KMHPatch.Patches
             {
                 if (__1)
                 {
+                    if (SendUnknownBack(__0, true, Rebound, null, "")) return false;
                     if (AutoReject) { _autoReject.SetValue(null, false); _restoreAutoReject = true; }
                     return true;
                 }
@@ -361,12 +480,14 @@ namespace KMHPatch.Patches
                 string hash = gift ? HashOf(__0) : null;
                 // The id this game asked for with these contents; none when the server never announced it.
                 string id = gift ? TakeExpected(_expected, hash) : "";
+                if (gift && TakeAwaited(__0, hash, id)) return false;
                 string verdict = RequestVerdict(gift, mode == Trade, busy, auto, gift && esc.Has(WorldComponent_KmhTransfers.Sent, hash));
+                if (verdict != PlaceReturned && SendUnknownBack(__0, false, mode, hash, id)) return false;
                 switch (verdict)
                 {
                     case PlaceReturned:
                         esc.Take(WorldComponent_KmhTransfers.Sent, hash);
-                        PlaceOrPark(__0, null, UI.KmhText.Get("KMH_Transfer_Back_Body", "A gift you sent was declined and came back to you."));
+                        PlaceOrPark(__0, null, UI.KmhText.Get("KMH_Transfer_Back_Body", "A gift you sent was declined and came back to you."), ours: true);
                         esc.Remember(WorldComponent_KmhTransfers.Received, hash, mode, FromTileOf(__0), ToTileOf(__0), "placed", id);
                         AckAfterSave(id, hash, "placed", save: true);
                         return false;
@@ -411,7 +532,8 @@ namespace KMHPatch.Patches
                 bool toCaravan = !returning && Convert.ToInt32(__0) == ToCaravan && ModeOf(mine) != Pod && c != null && c.Spawned && !c.Destroyed && c.IsPlayerControlled;
                 PlaceOrPark(mine, toCaravan ? c : null, returning
                     ? UI.KmhText.Get("KMH_Transfer_Kept_Body", "A gift you declined could not go back, because its sender is offline or gone. You keep it.")
-                    : UI.KmhText.Get("KMH_Transfer_Recovered_Body", "A transfer did not go through. Your things are back."));
+                    : UI.KmhText.Get("KMH_Transfer_Recovered_Body", "A transfer did not go through. Your things are back."), ours: !returning);
+                _awaited = null;
                 return false;
             }
             catch (Exception ex)
@@ -422,7 +544,7 @@ namespace KMHPatch.Patches
         }
 
         // Caravan if asked and valid, else the home map, else any caravan of the player's, else held in the save until a colony exists.
-        private static void PlaceOrPark(object packet, Caravan caravan, string body)
+        private static void PlaceOrPark(object packet, Caravan caravan, string body, string title = null, bool ours = false)
         {
             Map home = Find.AnyPlayerHomeMap;
             Caravan any = caravan ?? (home == null ? Find.WorldObjects?.Caravans?.FirstOrDefault(x => x != null && x.IsPlayerControlled && x.Spawned) : null);
@@ -432,8 +554,13 @@ namespace KMHPatch.Patches
                 Letter("KMH_Transfer_Held", "Things held", body + "\n\n" + UI.KmhText.Get("KMH_Transfer_Held_Body", "You have no colony or caravan to put them in, so they wait in your save and arrive at your next colony."), LetterDefOf.NeutralEvent);
                 return;
             }
-            Place(_items.Invoke(null, new[] { packet }) as List<Thing> ?? new List<Thing>(), caravan ?? (home == null ? any : null), home);
-            Letter("KMH_Transfer_Back", "Things returned", body, LetterDefOf.NeutralEvent);
+            List<Thing> things;
+            _ours = ours;
+            try { things = _items.Invoke(null, new[] { packet }) as List<Thing> ?? new List<Thing>(); }
+            finally { _ours = false; }
+            Place(things, caravan ?? (home == null ? any : null), home);
+            if (title != null) Find.LetterStack.ReceiveLetter(title, body, LetterDefOf.PositiveEvent);
+            else Letter("KMH_Transfer_Back", "Things returned", body, LetterDefOf.NeutralEvent);
         }
 
         private static void Place(List<Thing> things, Caravan caravan, Map home)
@@ -444,7 +571,13 @@ namespace KMHPatch.Patches
                 if (t == null) continue;
                 try
                 {
-                    if (caravan != null) _toCaravan.Invoke(null, new object[] { t, caravan });
+                    // RWT makes everyone it puts into a caravan a colonist, prisoners included.
+                    if (caravan != null && t is Pawn held && held.IsPrisoner)
+                    {
+                        if (!Find.WorldPawns.Contains(held)) Find.WorldPawns.PassToWorld(held);
+                        caravan.AddPawn(held, false);
+                    }
+                    else if (caravan != null) _toCaravan.Invoke(null, new object[] { t, caravan });
                     else _toMap.Invoke(null, new object[] { t, home, (IntVec3)_spot.Invoke(null, new object[] { home }) });
                 }
                 catch (Exception ex)
@@ -536,6 +669,7 @@ namespace KMHPatch.Patches
                     KmhLog.Info("Transfers: refused accepting a counter-offer whose trade was already closed.");
                     return false;
                 }
+                if (mode == Rebound) return AcceptCounter(__instance);
                 if (!GiftLike(mode)) return true;
                 object p = In();
                 __state = Empty(p) ? null : HashOf(p);
@@ -580,7 +714,7 @@ namespace KMHPatch.Patches
             if (offer == null || Empty(offer)) return;
             try
             {
-                PlaceOrPark(offer, null, UI.KmhText.Get("KMH_Transfer_Recovered_Body", "A transfer did not go through. Your things are back."));
+                PlaceOrPark(offer, null, UI.KmhText.Get("KMH_Transfer_Recovered_Body", "A transfer did not go through. Your things are back."), ours: true);
                 KmhLog.Info("Transfers: the connection was lost with a trade offer open; its things were put back before saving.");
             }
             catch (Exception ex) { KmhLog.Warn($"Transfers: putting back an open trade offer before saving threw ({ex.InnerException?.Message ?? ex.Message})."); }
@@ -648,8 +782,12 @@ namespace KMHPatch.Patches
             Type kind = _serialize.GetParameters()[1].ParameterType;
             foreach (Thing t in things)
             {
-                if (t is Pawn pawn) ps.Add((string)_serialize.Invoke(null, new[] { pawn, Enum.ToObject(kind, 1), -1, null }));
-                else ts.Add((string)_serialize.Invoke(null, new[] { t, Enum.ToObject(kind, 0), t.stackCount, null }));
+                bool pawn = t is Pawn;
+                // Two parameters from RWT 26.12.31.1, four before.
+                object[] args = _serialize.GetParameters().Select(x => x.HasDefaultValue ? x.DefaultValue : null).ToArray();
+                args[0] = t;
+                args[1] = Enum.ToObject(kind, pawn ? 1 : 0);
+                (pawn ? ps : ts).Add((string)_serialize.Invoke(null, args));
             }
             Escrow.Add(WorldComponent_KmhTransfers.Parked, Pod, -1, -1, ts, ps);
             foreach (Thing t in things) if (!t.Destroyed) t.Destroy();
@@ -737,7 +875,7 @@ namespace KMHPatch.Patches
                 {
                     esc.Remove(parked);
                     PlaceOrPark(NewPacket(parked.Mode, Request, parked.FromTile, parked.ToTile, parked.Things, parked.Pawns), null,
-                        UI.KmhText.Get("KMH_Transfer_Arrived_Body", "Things held in your save while you had no colony have arrived."));
+                        UI.KmhText.Get("KMH_Transfer_Arrived_Body", "Things held in your save while you had no colony have arrived."), ours: parked.FromTile == -1);
                     return;
                 }
                 if (Busy || Find.WindowStack.WindowsForcePause) return;

@@ -101,9 +101,21 @@ namespace KMHPatch.UI
             try
             {
                 if (Current.Game?.World == null) return null;
-                return Find.AnyPlayerHomeMap ?? Find.CurrentMap;
+                Map cur = Find.CurrentMap;
+                return IsOwnStore(cur) ? cur : Find.AnyPlayerHomeMap ?? cur;
             }
             catch { return null; }
+        }
+
+        // The colony being looked at, or its underground when goods are kept there. A cave with no storage of the player's is
+        // a place they are visiting, and closes with whatever was left in it.
+        private static bool IsOwnStore(Map map)
+        {
+            if (map == null) return false;
+            if (map.IsPlayerHome) return true;
+            if (!map.IsPocketMap || (map.Parent as RimWorld.Planet.PocketMapParent)?.sourceMap?.IsPlayerHome != true) return false;
+            return map.zoneManager.AllZones.Any(z => z is Zone_Stockpile)
+                || map.listerBuildings.allBuildingsColonist.Any(b => b is Building_Storage);
         }
 
         // Lets the retry hold an undeliverable grant until the player has somewhere to receive it.
@@ -333,8 +345,9 @@ namespace KMHPatch.UI
                 Map map = DeliveryMap();
                 if (map == null) { Diagnostics.KmhLog.Warn("ColonyGoods.DeliverThing: no map for a drop pod"); return false; }
                 IntVec3 cell = BestDropCell(map, t, out string where);
-                DropPodUtility.DropThingsNear(cell, map, new List<Thing> { t }, canRoofPunch: false, forbid: false);
-                NotifyLanded(map, cell, $"{t.LabelCap}", where);
+                string what = t.LabelCap;
+                SetDown(map, cell, new List<Thing> { t });
+                NotifyLanded(map, cell, what, where);
                 return true;
             }
             catch (Exception ex) { Diagnostics.KmhLog.Warn($"ColonyGoods.DeliverThing failed for {t.def?.defName}: {ex.Message}"); return false; }
@@ -382,8 +395,7 @@ namespace KMHPatch.UI
             {
                 if (Current.Game?.World == null) return null;
                 Map cur = Find.CurrentMap;
-                if (cur != null && cur.IsPlayerHome) return cur;
-                return Find.AnyPlayerHomeMap;
+                return IsOwnStore(cur) ? cur : Find.AnyPlayerHomeMap;
             }
             catch { return null; }
         }
@@ -545,11 +557,29 @@ namespace KMHPatch.UI
                 if (map == null) { Diagnostics.KmhLog.Warn("ColonyGoods.Deliver: no map for a drop pod"); return false; }
                 List<Thing> stacks = MakeStacks(def, stuff, qualityIndex, qty);
                 IntVec3 cell = BestDropCell(map, stacks.Count > 0 ? stacks[0] : null, out string where);
-                DropPodUtility.DropThingsNear(cell, map, stacks, canRoofPunch: false, forbid: false);
+                SetDown(map, cell, stacks);
                 NotifyLanded(map, cell, $"{def.label} ×{qty}", where);
                 return true;
             }
             catch (Exception ex) { Diagnostics.KmhLog.Warn($"ColonyGoods drop pod failed for {def.defName} x{qty}: {ex.Message}"); return false; }
+        }
+
+        // How far from the chosen cell a pod may come down before the goods are set down by hand instead.
+        private const int PodReach = 25;
+
+        // A pod needs open sky. With none near, the game drops it on a random square anywhere on the map, or far outside a
+        // mountain, so goods for a roofed-in store are placed at the store itself.
+        private static void SetDown(Map map, IntVec3 cell, List<Thing> things)
+        {
+            if (DropCellFinder.TryFindDropSpotNear(cell, map, out IntVec3 open, allowFogged: true, canRoofPunch: false)
+                && open.InHorDistOf(cell, PodReach))
+            {
+                DropPodUtility.DropThingsNear(cell, map, things, canRoofPunch: false, forbid: false);
+                return;
+            }
+            var crowded = new List<Thing>();
+            foreach (Thing t in things) if (!GenPlace.TryPlaceThing(t, cell, map, ThingPlaceMode.Near)) crowded.Add(t);
+            if (crowded.Count > 0) DropPodUtility.DropThingsNear(cell, map, crowded, canRoofPunch: false, forbid: false);
         }
 
         private static IntVec3 BestDropCell(Map map, Thing sample, out string where)

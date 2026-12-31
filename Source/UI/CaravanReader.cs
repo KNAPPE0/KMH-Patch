@@ -8,11 +8,13 @@ namespace KMHPatch.UI
     // Vanilla API only, depending on no RWT helper, so this stays clean-room.
     internal static class CaravanReader
     {
-        // Vanilla's selector rather than RWT session state, which can lag the player's latest selection.
+        // Vanilla's selector rather than RWT session state, which can lag the player's latest selection. A player with no map
+        // at all has only a caravan, so theirs is used without selecting it first.
         public static Caravan GetSelectedCaravan()
         {
             try
             {
+                if (Current.Game?.World == null) return null;
                 List<WorldObject> sel = Find.WorldSelector?.SelectedObjects;
                 if (sel != null)
                 {
@@ -21,6 +23,9 @@ namespace KMHPatch.UI
                         if (sel[i] is Caravan c) return c;
                     }
                 }
+                if (Find.CurrentMap == null && Find.AnyPlayerHomeMap == null)
+                    foreach (Caravan c in Find.WorldObjects.Caravans)
+                        if (c != null && c.IsPlayerControlled) return c;
             }
             catch { /* fall through */ }
             return null;

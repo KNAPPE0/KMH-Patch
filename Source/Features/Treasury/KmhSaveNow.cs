@@ -12,7 +12,7 @@ namespace KMHPatch.Features.Treasury
 
         private static bool _resolved;
         private static MethodInfo _forceSave;
-        private static PropertyInfo _saveName;
+        private static Func<string> _saveName;
         private static DateTime _lastUtc = DateTime.MinValue;
 
         internal static bool Available
@@ -125,14 +125,22 @@ namespace KMHPatch.Features.Treasury
             if (OnlineSaveNameForTest != null) return OnlineSaveNameForTest;
             if (RwtCompat.NetworkState != "Connected" || Current.ProgramState != ProgramState.Playing) return null;
             Resolve();
-            return _saveName?.GetValue(null) as string;
+            return _saveName?.Invoke();
         }
 
         // RimWorld Together uploads its own file after every save, whatever name the save asked for.
         internal static string SaveNameFor(string requested, string online) => string.IsNullOrEmpty(online) ? requested : online;
 
-        internal static PropertyInfo SaveNameOn(Type t)
-            => t?.GetProperty("CustomSaveName", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+        internal static Func<string> SaveNameOn(Type t) => TextOn(t, "CustomSaveName", "GetSaveName");
+        internal static Func<string> SavePathOn(Type t) => TextOn(t, "SaveFilePath", "GetSaveFilePath");
+
+        // A static property until RWT 26.12.24.1, a method in 26.12.31.1.
+        private static Func<string> TextOn(Type t, string property, string method)
+        {
+            const BindingFlags any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            MethodInfo m = t?.GetProperty(property, any)?.GetGetMethod(true) ?? t?.GetMethod(method, any, null, Type.EmptyTypes, null);
+            return m == null || m.ReturnType != typeof(string) ? (Func<string>)null : () => (string)m.Invoke(null, null);
+        }
 
         internal static Type RwtType()
             => RwtCompat.ResolveType("RTClient", "PM_Saves", "RTClient.PacketManagers.PM_Saves", "GameClient.PacketManagers.PM_Saves");

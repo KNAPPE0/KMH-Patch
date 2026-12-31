@@ -82,6 +82,7 @@ namespace KMHPatch.Diagnostics
                 Guard(r, "world hold", () => WorldHold(r));
                 Guard(r, "large packets", () => LargePackets(r));
                 Guard(r, "rwt transfers", () => RwtTransfers(r));
+                Guard(r, "pawn parcels", () => PawnParcels(r));
                 Guard(r, "world hold bounds", () => WorldHoldBounds(r));
                 Guard(r, "rwt market", () => RwtMarket(r));
                 Guard(r, "gravship takeoff", () => GravshipTakeoff(r));
@@ -1826,6 +1827,41 @@ namespace KMHPatch.Diagnostics
         }
 
         // The shape check reads the XML and Scribe may read another node, so what was actually built is checked too.
+        private static void PawnParcels(List<(string, bool, string)> r)
+        {
+            const string sent = "<T><N Class=\"Pawn\"><def>Human</def><id>Human7</id><faction>Faction_9</faction><kindDef>Colonist</kindDef><social><directRelations><li><def>Spouse</def><otherPawn>Thing_Human8</otherPawn></li></directRelations></social>"
+                + "<healthTracker><hediffSet><hediffs><li><loadID>3</loadID><def>Cut</def></li></hediffs></hediffSet></healthTracker><equipment><equipment><innerList><li><def>Gun_Revolver</def><id>Gun_Revolver51</id><verbs><li><loadID>Thing_Gun_Revolver51_0_Shoot</loadID></li></verbs></li></innerList></equipment></equipment>"
+                + "<guest><hostFaction>Faction_9</hostFaction><guestStatus>Prisoner</guestStatus><resistance>4</resistance></guest><royalty><titles><li><faction>Faction_2</faction></li></titles><favor><keys><li>Faction_2</li></keys><values><li>5</li></values></favor></royalty>"
+                + "<ideo><ideo>Ideo_4</ideo><previousIdeos><li>Ideo_1</li></previousIdeos><certainty>0.5</certainty></ideo></N></T>";
+            int next = 900;
+            string clean = Items.KmhPawnParcel.Clean(sent, "Faction_1", k => next++, out Items.KmhPawnParcel.Status status);
+            bool noneLeft = !Array.Exists(new[] { "Faction_", "Ideo_", "Human7<", "Human8", "Revolver51", ">3</loadID>", "guestStatus" }, clean.Contains);
+            bool kept = clean.Contains("<resistance>4</resistance>") && clean.Contains("<certainty>0.5</certainty>") && clean.Contains("<keys") && clean.Contains("Class=\"Pawn\"");
+            int at = clean.IndexOf("<id>Gun_Revolver", StringComparison.Ordinal) + 16;
+            string gun = clean.Substring(at, clean.IndexOf('<', at) - at);
+            bool verb = clean.Contains("<loadID>Thing_Gun_Revolver" + gun + "_0_Shoot</loadID>");
+            string free = Items.KmhPawnParcel.Clean(sent.Replace("Prisoner", "Guest"), "Faction_1", k => next++, out Items.KmhPawnParcel.Status colonist);
+            bool own = colonist == Items.KmhPawnParcel.Status.Free && free.Contains("<faction>Faction_1</faction>");
+            bool unknown = Items.KmhPawnParcel.Missing(sent, d => d == "Human", d => false) == "Colonist" && Items.KmhPawnParcel.Missing(sent, d => false, d => true) == "Human"
+                           && Items.KmhPawnParcel.Missing(sent, d => true, d => true) == null && Items.KmhPawnParcel.Missing("<broken", d => true, d => true) != null;
+            r.Add(("pawn parcels: nothing in a traded pawn points into the other player's world, its things and injuries get numbers of this one, and one this game cannot have is named",
+                   status == Items.KmhPawnParcel.Status.Prisoner && noneLeft && kept && verb && own && unknown,
+                   $"status {status}; other world gone {noneLeft}; the rest kept {kept}; an attack follows its weapon {verb}; a colonist joins this colony {own}; unknown race or kind named {unknown}"));
+
+            const string live = "pawn parcels: a prisoner whose holder, faith and titles do not exist here loads as this colony's prisoner and saves again";
+            if (Verse.Current.Game == null || !KMHPatch.Patches.Patch_RwtTransfers.CanLoadPawns) { r.Add(KmhSelfTestResult.Skipped(live, "needs a loaded game with RimWorld Together")); return; }
+            Verse.Pawn p = Verse.PawnGenerator.GeneratePawn(RimWorld.PawnKindDefOf.Colonist, null);
+            p.guest.SetGuestStatus(RimWorld.Faction.OfPlayer, RimWorld.GuestStatus.Prisoner);
+            Verse.Pawn back = KMHPatch.Patches.Patch_RwtTransfers.RoundTripForTest(p, x => System.Text.RegularExpressions.Regex.Replace(x, "(Faction|Ideo)_(\\d+)", "$1_9$2"), out _);
+            bool holds = back != null && back.IsPrisonerOfColony && back.guest.HostFaction == RimWorld.Faction.OfPlayer;
+            bool numbered = back != null && back.thingIDNumber != p.thingIDNumber;
+            bool faith = back != null && (!Verse.ModsConfig.IdeologyActive || back.Ideo != null && Verse.Find.IdeoManager.IdeosListForReading.Contains(back.Ideo));
+            string again = back == null ? null : Items.KmhThingScribe.Save(back);
+            r.Add((live, holds && numbered && faith && !string.IsNullOrEmpty(again), $"loaded {back != null}; held by this colony {holds}; own number {numbered}; a faith of this world {faith}; saves again {!string.IsNullOrEmpty(again)}"));
+            p.Destroy();
+            back?.Destroy();
+        }
+
         private static void RestoredItems(List<(string, bool, string)> r)
         {
             const string kinds = "restored items: what loaded must be the def it was sold as, of that def's class, and an item rather than a pawn";
@@ -3926,7 +3962,10 @@ namespace KMHPatch.Diagnostics
 
         private static void SendFrame(TcpClient client, PacketHeader header, object packet)
         {
-            byte[] body = Encryptor.Encrypt(Serializer.ConvertObjectToBytes<object>(packet));
+            // RWT 26.12.31.1 picks the key by the packet header; before it there was one key.
+            MethodInfo encrypt = HarmonyLib.AccessTools.GetDeclaredMethods(typeof(Encryptor)).Find(m => m.Name == "Encrypt");
+            byte[] plain = Serializer.ConvertObjectToBytes<object>(packet);
+            byte[] body = (byte[])encrypt.Invoke(null, encrypt.GetParameters().Length == 1 ? new object[] { plain } : new object[] { plain, header });
             NetworkStream stream = client.GetStream();
             stream.WriteByte((byte)header);
             stream.Write(BitConverter.GetBytes(body.Length), 0, 4);

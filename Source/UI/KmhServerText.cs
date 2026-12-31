@@ -13,6 +13,7 @@ namespace KMHPatch.UI
         internal static readonly (string Key, string English)[] Known =
         {
             ("KMH_ServerSays_BuildFailed", "Build failed: {0}"),
+            ("KMH_ServerSays_NothingDiscarded", "Nothing was discarded - your vault view has been refreshed."),
             ("KMH_ServerSays_QuestSiteTile", "A quest site holds that tile."),
             // Sent in all three languages, since an older client cannot translate it; German and Spanish players see theirs alone.
             ("KMH_ServerSays_ClientBuildOld", "Needs Colony Nexus {0} or newer: restart RimWorld to update. / Braucht Colony Nexus {0} oder neuer: RimWorld neu starten. / Requiere Colony Nexus {0} o posterior: reinicia RimWorld."),
@@ -360,6 +361,7 @@ namespace KMHPatch.UI
             ("KMH_ServerSays_QuestKindUnsupported", "Unsupported quest kind: {0}"),
             ("KMH_ServerSays_ListingExpiredTitle", "Listing expired"),
             ("KMH_ServerSays_ListingExpiredBody", "Your marketplace listing #{0} expired - {1} went back to your treasury."),
+            ("KMH_ServerSays_TradeUpdate", "Trading on this server needs the newest Colony Nexus on your side. Your things are back."),
             ("KMH_ServerSays_TradesOff", "Direct trades are off on this server. Your things are back. Gifts and both markets still work."),
             ("KMH_ServerSays_TransfersFull", "This server is holding too many transfers right now. Your things are back; try again later."),
             ("KMH_ServerSays_QuestReviewLate", "Quest #{0} waited too long for its poster's review and is open again. Nothing was paid; an admin can settle it."),

@@ -48,6 +48,37 @@ namespace KMHPatch.Items
             return true;
         }
 
+        // Kept one to a stack by the game, yet with nothing of its own to remember: a stone chunk, a bionic arm.
+        private static bool IsPlainSingle(Thing thing, KmhThingPayload p)
+            => p.StackCount == 1 && p.Quality == 0 && !p.Tainted && p.StuffDefName.Length == 0
+            && !(thing is MinifiedThing) && !RequiresExactState(thing.def) && thing.def.stackLimit <= 1 && IsPlainBlob(p.ScribeXml);
+
+        // Mirrors the addon's KmhItemSafety. RimWorld leaves default state out, so any field not listed here is state
+        // somebody would lose.
+        internal static bool IsPlainBlob(string xml)
+        {
+            try
+            {
+                var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null, MaxCharactersInDocument = 4L * 1024 * 1024 };
+                XDocument doc;
+                using (var reader = XmlReader.Create(new System.IO.StringReader(xml), settings)) doc = XDocument.Load(reader);
+                if (doc.Root == null || doc.Root.Elements("t").Count() != 1) return false;
+                foreach (XElement field in doc.Root.Element("t").Elements())
+                {
+                    string name = field.Name.LocalName;
+                    if (field.HasElements) return false;
+                    if (name == "questTags") { if ((string)field.Attribute("IsNull") == "True") continue; return false; }
+                    if (field.HasAttributes) return false;
+                    if (name is "def" or "id" or "health" or "stackCount" or "map" or "pos" or "rot" or "spawnedTick" or "despawnedTick"
+                        or "tickDelta" or "beenRevealed" or "seenByPlayer" or "forbidden") continue;
+                    if (name == "faction" && field.Value.Trim() == "null") continue;
+                    return false;
+                }
+                return true;
+            }
+            catch (XmlException) { return false; }
+        }
+
         // A far weaker claim than merging: RimWorld already holds these units in one stack, so they interchange.
         public static bool IsSplittableStack(Thing thing)
         {
@@ -103,6 +134,7 @@ namespace KMHPatch.Items
                 {
                     p.ScribeXml = xml;
                     p.Fidelity  = KmhThingPayload.FidelityFull;
+                    if (!p.Mergeable) p.Mergeable = IsPlainSingle(thing, p);
                 }
                 else if (thing is MinifiedThing || RequiresExactState(thing.def))
                 {

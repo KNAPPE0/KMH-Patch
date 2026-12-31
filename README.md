@@ -18,7 +18,7 @@
 </p>
 
 <p align="center"><sub>
-  v1.4.0.2 &nbsp;&middot;&nbsp; RimWorld 1.7 and 1.6 &nbsp;&middot;&nbsp; RimWorld Together 26.11.21.1 &nbsp;&middot;&nbsp; Sign in with Steam to play
+  v1.4.1 &nbsp;&middot;&nbsp; RimWorld 1.7 and 1.6 &nbsp;&middot;&nbsp; RimWorld Together 26.12.31.1 &nbsp;&middot;&nbsp; Sign in with Steam to play
 </sub></p>
 
 ## Community
@@ -72,19 +72,20 @@ To update, let Steam update the Workshop copy, or replace the folder and restart
 
 | RimWorld | RimWorld Together | Status |
 |:--|:--|:--|
-| 1.7 | 26.11.21.1 | Tested with v1.4.0.1 rel-308 in real games; what the official servers run |
+| 1.7 | 26.12.31.1 | Tested with v1.4.1 rel-318 in the game and in the server's checks |
+| 1.7 | 26.11.21.1 | Tested with v1.4.1 rel-318 in the game and in the server's checks; what the official servers run |
 | 1.7 | 26.11.2.1 | Tested with v1.4.0.1 rel-308 in the server's in-process checks |
 | 1.7 | 26.10.20.1 | Supported, not tested for this build |
-| 1.6 | 26.10.15.1 | Tested with v1.4.0.1 rel-308 |
+| 1.6 | 26.10.15.1 | Tested with v1.4.1 rel-318 in the game |
 
 - Your RimWorld Together must be the same release as the server's; the browser shows each server's versions before you
   join. Below 26.5.24.1 Colony Nexus does not start and says why, leaving RimWorld Together running normally.
-- The v1.4.0.2 rel-317 client uses protocol v4 and works on v1.4.0.1 rel-310 and v1.4.0.2 rel-317 game servers. A
-  v1.4.0.2 server asks an older copy of the mod to update through the Steam Workshop; on an older server, the mod asks
+- The v1.4.1 rel-318 client uses protocol v4 and works on game servers from v1.4.0.1 rel-310 on. A
+  v1.4.1 server asks an older copy of the mod to update through the Steam Workshop; on an older server, the mod asks
   you to have its owner update. This is separate from saves, which stay compatible both ways.
   The dashboard shows the release reported by the server. Hover over the version to see both build tags.
 - **Trading.** Vault and market rows combine stacks RimWorld would stack. Choose an exact amount, and use **i** to see
-  real stock, condition and price. On a v1.4.0.2 server a market purchase is exact: a changed listing charges nothing.
+  real stock, condition and price. A market purchase is exact: a changed listing charges nothing.
 - On RimWorld Together 26.6.23.1 and newer, Colony Nexus talks to the server over its own port (the API transport, on
   by default), because RimWorld Together's chat is not a reliable carrier there.
 

@@ -17,6 +17,9 @@ namespace KMHPatch.SubProtocol
         // The client acknowledges RWT gifts it holds, places or returns, and asks for undelivered ones when its game is up.
         public const string RwtTransfers = "rwt_transfers";
 
+        // The client waits for the server to hand over an accepted counter-offer, so a trade happens on both sides or on neither.
+        public const string TradeDelivery = "trade_delivery";
+
         // Declared only when the market hooks applied; otherwise the server would undo a placed delivery.
         public const string RwtMarket = "rwt_market";
 
@@ -30,7 +33,7 @@ namespace KMHPatch.SubProtocol
             {
                 var all = new List<string> { DurableNotifications, Features.Enforcement.EnforcementAdmission.Capability, SelfHydrates, LargePackets, QuestSites };
                 // A game whose transfer hooks failed cannot answer announcements or confirm saves, so the server sends it RWT's way.
-                if (Patches.Patch_RwtTransfers.Applied) all.Add(RwtTransfers);
+                if (Patches.Patch_RwtTransfers.Applied) { all.Add(RwtTransfers); all.Add(TradeDelivery); }
                 if (Patches.Patch_RwtMarket.Applied) all.Add(RwtMarket);
                 return all;
             }
