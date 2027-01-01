@@ -460,7 +460,8 @@ namespace KMHPatch.RwtFixes
         }
 
         private static bool OnSurface(PlanetTile tile) => tile.Valid && tile.LayerDef == PlanetLayerDefOf.Surface;
-        private static bool CaravanOnSurface(Caravan __instance) => OnSurface(__instance.Tile);
+        // By place, not by name: RWT's hook is static, so "__instance" here would be null instead of its caravan.
+        private static bool CaravanOnSurface(Caravan __1) => OnSurface(__1.Tile);
     }
 
     internal static class Caravans
@@ -484,7 +485,9 @@ namespace KMHPatch.RwtFixes
                 guests.Remove(g);
                 WorldObject shown = Find.WorldObjects.AllWorldObjects.FirstOrDefault(o => o.def == RTWorldObjectDefOf.RTCaravan && o.Tile == g.Tile);
                 if (shown == null) continue;
-                Find.WorldObjects.AllWorldObjects.Remove(shown);
+                // From RWT 26.12.31.1 a caravan is a MapParent in all of the holder's lists; before, it is in this one only.
+                if (Find.WorldObjects.Contains(shown)) Find.WorldObjects.Remove(shown);
+                else Find.WorldObjects.AllWorldObjects.Remove(shown);
                 Find.World.renderer.SetDirty<WorldDrawLayer>(Find.WorldGrid.FirstLayerOfDef(PlanetLayerDefOf.Surface));
             }
             return false;

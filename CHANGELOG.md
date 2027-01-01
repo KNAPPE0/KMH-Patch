@@ -3,6 +3,13 @@
 All notable changes to the KMH: Colony Nexus client mod (called KMH Patch before v1.3.1). Versions follow the
 KMH build number shared with the Colony Nexus Server Addon.
 
+## v1.4.1.1, build rel-319
+
+Hotfix for v1.4.1. Protocol v4 is unchanged and servers need no update for it.
+
+- **Caravans have their buttons again.** In v1.4.1 a caravan had none at all: no Launch, Trade, Settle or Split. A caravan with a shuttle could not take off again. Caravans and shuttles that were stuck are still there with everything in them, and the buttons return with this version.
+- Caravans of other players that have left no longer stay on the map until you load again.
+
 ## v1.4.1, build rel-318
 
 Works with RimWorld Together 26.12.31.1 and keeps working with 26.11.21.1 (RimWorld 1.7) and 26.10.15.1 (RimWorld 1.6). Protocol v4 is unchanged: this client plays on v1.4.0.1, v1.4.0.2 and v1.4.1 servers, and a v1.4.1 server asks older clients to update through the Steam Workshop.

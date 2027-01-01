@@ -1030,6 +1030,7 @@ Dejará de ser tu amigo, no podrá volver a solicitarlo y no podrá verte.</KMH_
   <!-- What's New -->
   <KMH_WhatsNew_Title>Novedades de {0} v{1}</KMH_WhatsNew_Title>
   <KMH_WhatsNew_ChatTitle>{0} · Comercio, tesoro, conexión y mundos</KMH_WhatsNew_ChatTitle>
+  <KMH_WhatsNew_Caravans>Las caravanas vuelven a tener todos sus botones. En la v1.4.1 faltaban, y por eso un transbordador no podía despegar por segunda vez. En una caravana atascada no se ha perdido nada.</KMH_WhatsNew_Caravans>
   <KMH_WhatsNew_Trades>Los intercambios y regalos pueden llevar colonos, prisioneros y animales. Llegan sin vínculos con el otro mundo, y un intercambio es todo o nada: si se cancela, cada parte recupera lo suyo. Ambos jugadores y el servidor necesitan v1.4.1.</KMH_WhatsNew_Trades>
   <KMH_WhatsNew_Chunks>Los trozos de piedra y otros objetos sueltos comparten una fila en el tesoro. Con «Destruir objetos» destruyes lo que ya no quieres en tu bóveda (servidor v1.4.1).</KMH_WhatsNew_Chunks>
   <KMH_WhatsNew_Underground>Los depósitos y las entregas también funcionan en el subsuelo de tu colonia si guardas bienes allí. Si solo tienes una caravana y ninguna colonia, el tesoro usa esa caravana.</KMH_WhatsNew_Underground>

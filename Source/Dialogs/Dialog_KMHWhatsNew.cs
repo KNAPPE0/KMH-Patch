@@ -19,6 +19,7 @@ namespace KMHPatch.Dialogs
         // This release only; each line is something a player can see or do.
         internal static string[] Highlights() => new[]
         {
+            KmhText.Get("KMH_WhatsNew_Caravans", "Caravans have all their buttons again. In v1.4.1 they were missing, so a shuttle could not take off a second time. Nothing in a stuck caravan is lost."),
             KmhText.Get("KMH_WhatsNew_Trades", "Trades and gifts can carry colonists, prisoners and animals. They arrive without ties to the other world, and a trade is all or nothing: if it is called off, both sides get their own things back. Both players and the server need v1.4.1."),
             KmhText.Get("KMH_WhatsNew_Chunks", "Stone chunks and other single items share one row in the treasury. With Discard items you can destroy what you no longer want in your vault (v1.4.1 server)."),
             KmhText.Get("KMH_WhatsNew_Underground", "Deposits and deliveries also work in the underground of your colony when you store goods there. With only a caravan and no colony, the treasury uses that caravan."),

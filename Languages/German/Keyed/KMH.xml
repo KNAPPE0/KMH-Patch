@@ -1030,6 +1030,7 @@ Die Freundschaft endet, es kann nicht erneut angefragt werden und du bist nicht 
   <!-- What's New -->
   <KMH_WhatsNew_Title>Neu in {0} v{1}</KMH_WhatsNew_Title>
   <KMH_WhatsNew_ChatTitle>{0} · Handel, Schatzkammer, Beitreten und Welten</KMH_WhatsNew_ChatTitle>
+  <KMH_WhatsNew_Caravans>Karawanen haben wieder alle ihre Knöpfe. In v1.4.1 fehlten sie, deshalb konnte eine Raumfähre kein zweites Mal starten. In einer festsitzenden Karawane ist nichts verloren.</KMH_WhatsNew_Caravans>
   <KMH_WhatsNew_Trades>Tausch und Geschenke können Kolonisten, Gefangene und Tiere enthalten. Sie kommen ohne Bindungen an die andere Welt an, und ein Tausch gilt ganz oder gar nicht: Wird er abgebrochen, bekommen beide Seiten ihre Sachen zurück. Beide Spieler und der Server brauchen v1.4.1.</KMH_WhatsNew_Trades>
   <KMH_WhatsNew_Chunks>Gesteinsbrocken und andere Einzelstücke teilen sich eine Zeile in der Schatzkammer. Mit „Gegenstände vernichten“ zerstörst du, was du in deinem Tresor nicht mehr willst (Server mit v1.4.1).</KMH_WhatsNew_Chunks>
   <KMH_WhatsNew_Underground>Einlagern und Liefern klappt auch im Untergrund deiner Kolonie, wenn du dort Waren lagerst. Hast du nur eine Karawane und keine Kolonie, nutzt die Schatzkammer diese Karawane.</KMH_WhatsNew_Underground>

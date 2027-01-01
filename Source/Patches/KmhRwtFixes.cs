@@ -10,7 +10,7 @@ namespace KMHPatch.Patches
     // The repairs for RWT itself are bound to its newer types, so they sit in their own assembly inside this one.
     internal static class KmhRwtFixes
     {
-        internal const string Resource = "KMHPatch.RwtFixes.dll", Marker = "rwt.clientfixes";
+        internal const string Resource = "KMHPatch.RwtFixes.dll", Marker = "rwt.clientfixes", HarmonyId = "knappe.kmh.rwtfixes";
         internal static readonly Version First = new Version(26, 11, 21, 1), Newest = new Version(26, 12, 31, 1);
         internal static string Said { get; private set; } = "";
 

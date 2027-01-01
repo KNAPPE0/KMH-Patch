@@ -93,6 +93,7 @@ namespace KMHPatch.Diagnostics
 #if RWT_RT
                 Guard(r, "rwt browser", () => RwtBrowser(r));
                 Guard(r, "rwt job queue", () => RwtJobQueue(r));
+                Guard(r, "rwt fix hooks", () => RwtFixHooks(r));
 #endif
             }
             finally { try { Directory.Delete(scratch, true); } catch (Exception) { } }
@@ -3913,6 +3914,49 @@ namespace KMHPatch.Diagnostics
         }
 
 #if RWT_RT
+        private static readonly string[] HarmonyNames = { "__instance", "__result", "__state", "__exception", "__args", "__originalMethod", "__runOriginal" };
+
+        // RWT's hooks are static and name their own arguments "__instance" and "__result"; to a hook on them those names mean
+        // Harmony's values, so "__instance" is always null there. Such an argument is asked for by its place: __0, __1.
+        private static string HookFault(MethodBase target, MethodInfo hook)
+        {
+            foreach (ParameterInfo p in hook.GetParameters())
+                if (p.Name == "__instance" ? target.IsStatic : Array.IndexOf(HarmonyNames, p.Name) >= 0 && Array.Exists(target.GetParameters(), own => own.Name == p.Name))
+                    return $"{hook.DeclaringType?.Name}.{hook.Name} asks for {p.Name} of {target.DeclaringType?.Name}.{target.Name}";
+            return null;
+        }
+
+        private static void SampleTarget(ref string __result, object __instance) { }
+        private static bool SampleByName(object __instance) => __instance != null;
+        private static bool SampleByPlace(object __1) => __1 != null;
+
+        private static void RwtFixHooks(List<(string, bool, string)> r)
+        {
+            MethodInfo target = typeof(KmhClientHardeningChecks).GetMethod(nameof(SampleTarget), Hidden);
+            string byName = HookFault(target, typeof(KmhClientHardeningChecks).GetMethod(nameof(SampleByName), Hidden));
+            string byPlace = HookFault(target, typeof(KmhClientHardeningChecks).GetMethod(nameof(SampleByPlace), Hidden));
+            r.Add(("RWT fixes: a hook that asks a static method for __instance is recognised, one that asks by place is fine", byName != null && byPlace == null,
+                   $"by name: {byName ?? "not noticed"}; by place: {byPlace ?? "fine"}"));
+
+            const string name = "RWT fixes: every hook gets the argument it asks for";
+            if (KMHPatch.Patches.KmhRwtFixes.Said.Length == 0) { r.Add(KmhSelfTestResult.Skipped(name, "the fixes are not on with this RWT")); return; }
+            int hooks = 0;
+            var wrong = new List<string>();
+            foreach (MethodBase m in Harmony.GetAllPatchedMethods())
+            {
+                HarmonyLib.Patches on = Harmony.GetPatchInfo(m);
+                if (on == null) continue;
+                foreach (Patch p in System.Linq.Enumerable.Concat(System.Linq.Enumerable.Concat(on.Prefixes, on.Postfixes), on.Finalizers))
+                {
+                    if (p.owner != KMHPatch.Patches.KmhRwtFixes.HarmonyId) continue;
+                    hooks++;
+                    string fault = HookFault(m, p.PatchMethod);
+                    if (fault != null) wrong.Add(fault);
+                }
+            }
+            r.Add((name, hooks > 0 && wrong.Count == 0, wrong.Count > 0 ? string.Join("; ", wrong) : $"{hooks} hooks checked"));
+        }
+
         private sealed class BrowserMock : IDisposable
         {
             private readonly TcpListener _listener = new TcpListener(IPAddress.Loopback, 0);
